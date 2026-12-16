@@ -18,7 +18,7 @@ class QdrantPayloadIndex:
         self._client = client
 
     def run(self):
-        name = config_reader.get_config().rag.collection
+        name = config_reader.get_config().rag.collection_prefix
         client = self._client or qdrant_manager.get_client()
         existing = client.get_collection(name).payload_schema.get(FIELD)
         if existing is not None:

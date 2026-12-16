@@ -53,7 +53,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         config = config_reader.load(args.config)
         registry = wiring.registry(config)
         check_registry(registry)
-        return run(wiring.index(config), registry, config.rag.collection, args.yes)
+        return run(wiring.index(config), registry, config.rag.collection_prefix, args.yes)
     except (config_reader.ConfigError, DependencyUnavailable, StartupError) as exc:
         print(exc, file=sys.stderr)
         return EXIT_ERROR

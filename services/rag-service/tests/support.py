@@ -29,7 +29,7 @@ port=50051
 max_workers=8
 
 [rag]
-collection="pdf-fixed"
+collection_prefix="pdf-fixed"
 embedding_model="qwen3-embedding"
 embedding_dim=4096
 llm_model="openai/gpt-oss-120b"

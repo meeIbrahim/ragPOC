@@ -29,7 +29,7 @@ def embedder(config: Config) -> OllamaEmbedder:
 
 
 def index(config: Config) -> QdrantIndex:
-    return QdrantIndex(qdrant_manager.build_client(config), collection=config.rag.collection)
+    return QdrantIndex(qdrant_manager.build_client(config), collection=config.rag.collection_prefix)
 
 
 def registry(config: Config) -> SqliteIndexRegistry:

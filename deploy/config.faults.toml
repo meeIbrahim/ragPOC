@@ -31,7 +31,7 @@ port=50051
 max_workers=8
 
 [rag]
-collection="pdf-fixed"
+collection_prefix="pdf-fixed"
 embedding_model="qwen3-embedding:4b"
 # Output size of the embedding model (4b = 2560). The Qdrant collection is created with it;
 # changing it means dropping and re-creating the collection.

@@ -87,7 +87,7 @@ def test_parses_all_sections(tmp_path):
     assert cfg.minio.ingestion_bucket == "ingestion-bucket"
     assert cfg.sqlite.dir == "./sqlite_db"
     assert cfg.qdrant.url == "http://localhost:6333"
-    assert cfg.rag.collection == "pdf-fixed"
+    assert cfg.rag.collection_prefix == "pdf-fixed"
     assert cfg.rag.embedding_model == "qwen3-embedding"
     assert cfg.rag.embedding_dim == 4096
     assert cfg.rag.call_timeout == timedelta(seconds=60)
@@ -134,7 +134,7 @@ def test_skip_dim_check_marker_is_read_when_present(tmp_path):
 def test_config_is_immutable(tmp_path):
     cfg = load(write(tmp_path, VALID_TOML))
     with pytest.raises(dataclasses.FrozenInstanceError):
-        cfg.rag.collection = "other"
+        cfg.rag.collection_prefix = "other"
     with pytest.raises(dataclasses.FrozenInstanceError):
         cfg.rag.consumer.poison_threshold = 9
 
@@ -150,15 +150,15 @@ def test_invalid_toml_is_a_config_error(tmp_path):
 
 
 def test_path_comes_from_rag_config_env(tmp_path, monkeypatch):
-    path = write(tmp_path, broken('collection="pdf-fixed"', 'collection="from-env"'))
+    path = write(tmp_path, broken('collection_prefix="pdf-fixed"', 'collection_prefix="from-env"'))
     monkeypatch.setenv("RAG_CONFIG", str(path))
-    assert load().rag.collection == "from-env"
+    assert load().rag.collection_prefix == "from-env"
 
 
 def test_default_path_is_the_repo_config(monkeypatch):
     monkeypatch.delenv("RAG_CONFIG", raising=False)
     assert config_reader.default_path() == REPO_ROOT / "config.toml"
-    assert load().rag.collection  # the real file loads
+    assert load().rag.collection_prefix  # the real file loads
 
 
 def test_get_config_is_cached(monkeypatch):
@@ -210,7 +210,7 @@ REJECTIONS = [
     ("zero job_timeout", 'job_timeout="15m"', 'job_timeout="0s"', "rag.consumer.job_timeout"),
     ("zero poison_threshold", "poison_threshold=3\nconsumer_cleanup_idle", "poison_threshold=0\nconsumer_cleanup_idle", "rag.consumer.poison_threshold"),
     ("zero call_timeout", 'call_timeout="60s"', 'call_timeout="0s"', "rag.call_timeout"),
-    ("missing collection", 'collection="pdf-fixed"', "", "rag.collection"),
+    ("missing collection", 'collection_prefix="pdf-fixed"', "", "rag.collection_prefix"),
     ("missing embedding_model", 'embedding_model="qwen3-embedding"', 'model="qwen3-embedding"', "rag.embedding_model"),
     ("negative embedding_dim", "embedding_dim=4096", "embedding_dim=-1", "rag.embedding_dim"),
     ("missing sqlite.dir", 'dir="./sqlite_db"', "", "sqlite.dir"),
@@ -278,8 +278,25 @@ def test_missing_consumer_section_reports_every_key(tmp_path):
 
 
 def test_reports_all_problems_together(tmp_path):
-    body = broken("max_attempts=3", "max_attempts=0").replace('collection="pdf-fixed"', "")
+    body = broken("max_attempts=3", "max_attempts=0").replace('collection_prefix="pdf-fixed"', "")
     with pytest.raises(ConfigError) as excinfo:
         load(write(tmp_path, body))
     assert "ingestion.max_attempts" in str(excinfo.value)
-    assert "rag.collection" in str(excinfo.value)
+    assert "rag.collection_prefix" in str(excinfo.value)
+
+
+# ---- [rag].collection became [rag].collection_prefix (feature 6, T1)
+
+def test_the_collection_prefix_key_loads(tmp_path):
+    path = write(tmp_path, broken('collection_prefix="pdf-fixed"', 'collection_prefix="from-prefix"'))
+    assert load(path).rag.collection_prefix == "from-prefix"
+
+
+@pytest.mark.parametrize("replacement", ['collection="pdf-fixed"', 'collection="pdf-fixed"\ncollection_prefix="pdf-fixed"'],
+                         ids=["old-key-alone", "both-keys"])
+def test_the_old_collection_key_is_refused_and_names_the_new_one(tmp_path, replacement):
+    path = write(tmp_path, broken('collection_prefix="pdf-fixed"', replacement))
+    with pytest.raises(ConfigError) as excinfo:
+        load(path)
+    assert "rag.collection_prefix" in str(excinfo.value)
+    assert "rename rag.collection" in str(excinfo.value)

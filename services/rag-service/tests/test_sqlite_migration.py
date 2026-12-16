@@ -41,7 +41,7 @@ def default_rag() -> config_reader.RagConfig:
     base = config_reader.load(REPO_DIR / "deploy" / "config.compose.toml").rag
     rag = dataclasses.replace(
         base,
-        collection="pdf-fixed",
+        collection_prefix="pdf-fixed",
         chunk_size=1000,
         chunk_overlap=150,
         embedding_model="qwen3-embedding:4b",

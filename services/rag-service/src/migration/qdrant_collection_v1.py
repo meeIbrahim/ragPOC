@@ -23,7 +23,7 @@ class QdrantCollection:
             )
 
         client = self._client or qdrant_manager.get_client()
-        name = config.collection
+        name = config.collection_prefix
         if client.collection_exists(name):
             self._check_existing(name, dim, client.get_collection(name).config.params.vectors)
             logger.info("Collection %s already initialized", name)

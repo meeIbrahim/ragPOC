@@ -32,7 +32,7 @@ PARSER_VERSION = "pypdf==6.16.2;langchain-text-splitters==1.1.2"
 INDEX_FIELDS = {"chunk_size", "chunk_overlap", "embedding_model", "embedding_dim", "query_instruction"}
 # Query-time or runtime only (S22). A new RagConfig field fails T4 until it is listed in one set.
 NOT_INDEX_FIELDS = {
-    "collection", "llm_model", "top_k", "call_timeout", "min_score", "embed_batch_size",
+    "collection_prefix", "llm_model", "top_k", "call_timeout", "min_score", "embed_batch_size",
     "reasoning_effort", "max_query_chars", "max_document_ids", "system_prompt", "consumer",
 }
 
@@ -171,8 +171,8 @@ def test_t9_parser_packages_are_pinned_with_double_equals_to_installed_versions(
 
 def test_t20_index_name_is_prefix_and_fingerprint_and_follows_index_inputs():
     rag = _default_rag()
-    assert fingerprint.index_name(rag) == f"{rag.collection}-{PINNED_FINGERPRINT}"
+    assert fingerprint.index_name(rag) == f"{rag.collection_prefix}-{PINNED_FINGERPRINT}"
     assert fingerprint.index_name(rag) == "pdf-fixed-c988179ffe06"
     changed = dataclasses.replace(rag, chunk_size=rag.chunk_size + 1)
     assert fingerprint.index_name(changed) != fingerprint.index_name(rag)
-    assert fingerprint.index_name(changed).startswith(f"{rag.collection}-")
+    assert fingerprint.index_name(changed).startswith(f"{rag.collection_prefix}-")

@@ -94,7 +94,7 @@ class RagConsumerConfig:
 
 @dataclass(frozen=True)
 class RagConfig:
-    collection: str
+    collection_prefix: str
     embedding_model: str
     embedding_dim: int
     llm_model: str
@@ -165,7 +165,7 @@ _KNOWN: dict[str, Any] = {
     # modelled only to keep it out of unknown_keys.
     "rag_grpc": _leaves("port", "max_workers", "host"),
     "rag": {
-        **_leaves("collection", "embedding_model", "embedding_dim", "llm_model", "top_k",
+        **_leaves("collection_prefix", "embedding_model", "embedding_dim", "llm_model", "top_k",
                   "chunk_size", "chunk_overlap", "call_timeout", "min_score", "embed_batch_size",
                   "query_instruction", "reasoning_effort", "max_query_chars", "max_document_ids",
                   "system_prompt"),
@@ -358,9 +358,11 @@ class _Reader:
             max_file_bytes=self.integer(consumer_path, "max_file_bytes", 1),
             allow_skip_dim_check=self.optional_flag(consumer_path, "allow_skip_dim_check"),
         )
+        if "collection" in self._table(("rag",)):
+            self.problems.append("rag.collection was renamed: rename rag.collection to rag.collection_prefix")
         chunk_size = self.integer(("rag",), "chunk_size", 1)
         rag = RagConfig(
-            collection=self.text(("rag",), "collection"),
+            collection_prefix=self.text(("rag",), "collection_prefix"),
             embedding_model=self.text(("rag",), "embedding_model"),
             # 0 is allowed here: the Qdrant migration insists on a real size, the consumer does not.
             embedding_dim=self.integer(("rag",), "embedding_dim", 0),

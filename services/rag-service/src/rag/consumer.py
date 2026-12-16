@@ -70,7 +70,7 @@ def _real_processor(config: config_reader.Config) -> Processor:
     """The real ingest service, after the startup checks (spec R5). Raises StartupError."""
     log_fingerprint(config.rag, logger)  # before any check, so it shows when startup then fails
     check_registry(wiring.registry(config))
-    check_collection(wiring.index(config), config.rag.collection)
+    check_collection(wiring.index(config), config.rag.collection_prefix)
     # The fault runbook points Ollama at a black hole to prove the watchdog; it needs the
     # environment flag AND the marker that only its config file sets, so a stray variable in a
     # normal deployment does nothing.

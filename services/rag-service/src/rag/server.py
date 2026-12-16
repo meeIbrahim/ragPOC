@@ -45,7 +45,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     try:
         llm = wiring.llm(config)  # first: no key means nothing else is worth checking
-        check_collection(wiring.index(config), config.rag.collection)
+        check_collection(wiring.index(config), config.rag.collection_prefix)
         check_embedding_dim(wiring.embedder(config), config.rag.embedding_dim, config.rag.embedding_model)
     except StartupError as exc:
         logger.error("%s", exc)

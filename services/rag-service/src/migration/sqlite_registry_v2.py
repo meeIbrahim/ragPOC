@@ -71,7 +71,7 @@ def migrate_registry(rag: RagConfig, db_dir: str | os.PathLike[str]) -> None:
 
         for statement in _CREATE_TABLES:
             conn.execute(statement)
-        legacy_path = Path(db_dir) / f"{rag.collection}.db"
+        legacy_path = Path(db_dir) / f"{rag.collection_prefix}.db"
         if fingerprint != LEGACY_FINGERPRINT:
             rows: list[tuple] = []
             outcome = f"legacy file skipped: fingerprint {fingerprint} is not {LEGACY_FINGERPRINT}"
