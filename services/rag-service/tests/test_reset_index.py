@@ -1,7 +1,10 @@
 """R8b `python -m rag.tools.reset_index`: dry run without --yes, clear with it (spec D10, E25)."""
 
+from pathlib import Path
+
 from fakes import FakeIndex, FakeRegistry
 from rag.ports import Point
+from rag.transport.status_event import Namespace
 from rag.tools import reset_index
 
 
@@ -25,7 +28,7 @@ def test_without_yes_it_reports_and_deletes_nothing_E25(capsys):
 def test_with_yes_it_clears_both(capsys):
     index, registry = filled()
     assert reset_index.run(index, registry, collection="pdf-fixed", yes=True) == 0
-    assert index.count() == 0 and registry.count() == 0
+    assert index.count() == 0 and registry.count(Namespace.USER) == 0
     assert "deleted 3 points" in capsys.readouterr().out
 
 
@@ -36,7 +39,7 @@ def test_the_registry_rows_go_before_the_points():
     index, registry = filled()
     order = []
     index.clear = lambda: order.append("points")
-    registry.clear = lambda: order.append("rows")
+    registry.clear = lambda namespace: order.append("rows")
     reset_index.run(index, registry, collection="pdf-fixed", yes=True)
     assert order == ["rows", "points"]
 
@@ -46,6 +49,16 @@ def test_a_missing_collection_still_clears_the_registry(capsys):
     index, registry = filled()
     index.exists = False
     assert reset_index.run(index, registry, collection="pdf-fixed", yes=True) == 0
-    assert registry.count() == 0
+    assert registry.count(Namespace.USER) == 0
     assert "count" not in index.names() and "clear" not in index.names()
     assert "does not exist" in capsys.readouterr().out
+
+
+def test_t23_an_unmigrated_registry_exits_2_names_the_fix_and_creates_no_file(rag_config, monkeypatch, capsys):
+    index = FakeIndex()
+    monkeypatch.setattr(reset_index.wiring, "index", lambda config: index)
+    assert reset_index.main(["--yes"]) == 2
+    assert "make run_migrations" in capsys.readouterr().err
+    assert index.calls == []
+    directory = Path(rag_config.sqlite.dir)
+    assert not directory.exists() or list(directory.glob("*")) == []

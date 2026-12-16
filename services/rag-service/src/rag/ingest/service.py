@@ -24,7 +24,7 @@ from rag.ports import (
     VectorIndex,
     extension,
 )
-from rag.transport.status_event import IngestEvent, Reason
+from rag.transport.status_event import IngestEvent, Namespace, Reason
 from rag.transport.watchdog import Deadline
 
 
@@ -58,7 +58,9 @@ class IngestService:
     def process(self, event: IngestEvent, deadline: Deadline) -> Outcome:
         # A row means the document is completely indexed: a redelivery or a second upload of the
         # same content reports INDEXED again without redoing the work (PRD 5.2.1).
-        if self._registry.exists(event.hash):
+        # Until features 6 and 7 route by namespace, every point goes to the one user collection,
+        # so an eval row here would claim an index that does not exist: always the user namespace.
+        if self._registry.exists(event.hash, Namespace.USER):
             return Indexed(chunk_count=None)
 
         # Both checks come before the fetch, so an unsupported or oversized file costs nothing.
@@ -94,6 +96,6 @@ class IngestService:
 
         # No deadline check here: the expensive work is done, and registering is one row.
         self._registry.register(
-            IndexedDocument(event.hash, event.filename, event.bucket_path, len(points), self._now())
+            IndexedDocument(event.hash, Namespace.USER, event.filename, event.bucket_path, len(points), self._now())
         )
         return Indexed(chunk_count=len(points))

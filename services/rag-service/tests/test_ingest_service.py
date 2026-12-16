@@ -10,7 +10,7 @@ from rag.ingest.errors import PermanentError, TransientError
 from rag.ingest.outcome import Failed, Indexed, run_job
 from rag.ingest.service import IngestService, IngestSettings
 from rag.ports import DependencyUnavailable, IndexedDocument
-from rag.transport.status_event import Reason
+from rag.transport.status_event import Namespace, Reason
 from rag.transport.watchdog import Deadline
 from support import ingest_event
 
@@ -63,7 +63,7 @@ def test_happy_path_runs_every_step_in_order_and_registers_the_document():
     assert h.blobs.calls == [("get", (h.event.bucket_path, 1000))]
     assert h.embedder.names() == ["embed_documents", "embed_documents"]  # 4 chunks, batches of 2
     assert h.index.names() == ["delete_by_hash", "upsert"]
-    assert h.registry.calls[1][1][0] == IndexedDocument(h.event.hash, "guide.TXT", h.event.bucket_path, 4, NOW)
+    assert h.registry.calls[1][1][0] == IndexedDocument(h.event.hash, Namespace.USER, "guide.TXT", h.event.bucket_path, 4, NOW)
 
 
 def test_points_carry_the_hash_filename_index_and_text():
@@ -172,7 +172,7 @@ def test_a_crash_after_upsert_then_a_rerun_leaves_no_duplicates_E2():
 def test_fewer_chunks_on_reindex_leave_no_stale_points_E3():
     h = Harness()
     h.run()
-    h.registry.clear()
+    h.registry.clear(Namespace.USER)
     h.parser.text = "short text"
     h.run()
     assert h.index.count_for(h.event.hash) == 1
@@ -187,3 +187,14 @@ def test_delete_happens_before_upsert_and_register_after():
     h.registry.register = lambda doc: (order.append("register"), original_register(doc))
     h.run()
     assert order == ["delete", "upsert", "register"]
+
+
+def test_t21_an_eval_event_still_checks_and_registers_the_user_namespace():
+    # Until features 6 and 7 every point goes to the one user collection, so an eval row would
+    # claim an index that does not exist. Feature 7 replaces this test.
+    h = Harness()
+    h.event = ingest_event(filename="guide.TXT", size=len(TEXT), namespace=Namespace.EVAL)
+    h.blobs.objects[h.event.bucket_path] = TEXT.encode()
+    assert h.run() == Indexed(chunk_count=4)
+    assert h.registry.calls[0] == ("exists", (h.event.hash, Namespace.USER))
+    assert h.registry.calls[1][1][0].namespace is Namespace.USER

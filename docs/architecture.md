@@ -143,7 +143,9 @@ erDiagram
 
 The three `retries` columns count different things: hashing attempts on `upload_intent`, ingest
 attempts on `document_store` (sent to Python as `attempts` and echoed back), and publish attempts
-on `outbox`. Python keeps its own `indexed_documents` table and never reads Go's database.
+on `outbox`. Python keeps its own SQLite registry and never reads Go's database. The registry file is named after
+the index fingerprint and holds `indexed_documents` (keyed on `(hash, namespace)`) and
+`ingest_failures` (the last failure per `(hash, namespace)`).
 
 ## 4. Upload, hash and publish
 

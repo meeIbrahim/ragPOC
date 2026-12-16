@@ -15,6 +15,7 @@ from rag.adapters.parsers import parser_for
 from rag.adapters.qdrant_index import QdrantIndex
 from rag.adapters.sqlite_index_registry import SqliteIndexRegistry
 from rag.core import minio_client, qdrant_manager
+from rag.core.fingerprint import index_name
 from rag.core.config_reader import Config
 from rag.core.startup import StartupError
 from rag.ingest.service import IngestService, IngestSettings
@@ -32,7 +33,7 @@ def index(config: Config) -> QdrantIndex:
 
 
 def registry(config: Config) -> SqliteIndexRegistry:
-    return SqliteIndexRegistry(config.rag.collection, config.sqlite.dir)
+    return SqliteIndexRegistry(index_name(config.rag), config.sqlite.dir)
 
 
 def blob_store(config: Config) -> MinioBlobStore:

@@ -78,6 +78,16 @@ def test_the_flag_wins_over_the_environment(wired, monkeypatch):
 # ---- no mode: the real ingest service (spec R5, D6)
 
 
+_REAL_REGISTRY = entry.wiring.registry
+
+
+class MigratedRegistry:
+    path = "registry.db"
+
+    def is_migrated(self) -> bool:
+        return True
+
+
 class RealParts:
     """Fakes standing in for rag.core.wiring, so the real path runs without any dependency."""
 
@@ -87,6 +97,7 @@ class RealParts:
         self.embedder = FakeEmbedder(dim=dim)
         self.index = FakeIndex(exists=exists)
         self.service = object()
+        self.registry = MigratedRegistry()
 
 
 @pytest.fixture
@@ -95,6 +106,7 @@ def real(wired, monkeypatch):
     monkeypatch.setattr(entry.wiring, "embedder", lambda config: parts.embedder)
     monkeypatch.setattr(entry.wiring, "index", lambda config: parts.index)
     monkeypatch.setattr(entry.wiring, "ingest_service", lambda config: parts.service)
+    monkeypatch.setattr(entry.wiring, "registry", lambda config: parts.registry)
     monkeypatch.delenv("RAG_SKIP_DIM_CHECK", raising=False)
     return parts
 
@@ -321,3 +333,33 @@ def test_stub_mode_does_not_log_a_fingerprint_because_it_builds_no_index(wired, 
     with caplog.at_level(logging.INFO):
         assert entry.main(["--mode", "indexed"]) == 0
     assert not [r for r in caplog.records if "fingerprint" in r.getMessage()]
+
+
+# ---- unmigrated registry (registry-namespace spec, requirement 19, T22)
+
+def _sqlite_files(rag_config):
+    from pathlib import Path
+
+    directory = Path(rag_config.sqlite.dir)
+    return sorted(p.name for p in directory.glob("*")) if directory.exists() else []
+
+
+def test_t22_an_unmigrated_registry_exits_2_before_any_other_check_and_creates_no_file(
+    real, wired, monkeypatch, caplog
+):
+    monkeypatch.setattr(entry.wiring, "registry", _REAL_REGISTRY)
+    with caplog.at_level(logging.ERROR):
+        assert entry.main([]) == 2
+    assert "make run_migrations" in caplog.text
+    assert FakeStreamConsumer.instances == []
+    assert real.index.names() == [] and real.embedder.names() == []
+    assert _sqlite_files(wired) == []
+
+
+def test_t22_stub_mode_starts_without_a_registry(wired, monkeypatch):
+    def forbidden(config):
+        raise AssertionError("stub mode must not build a registry")
+
+    monkeypatch.setattr(entry.wiring, "registry", forbidden)
+    assert entry.main(["--mode", "indexed"]) == 0
+    assert _sqlite_files(wired) == []

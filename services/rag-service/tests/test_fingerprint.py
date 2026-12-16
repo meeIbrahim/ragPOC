@@ -167,3 +167,12 @@ def test_t9_parser_packages_are_pinned_with_double_equals_to_installed_versions(
             f"{name} must be pinned exactly to the installed version: a lockfile refresh "
             "must not change the index fingerprint"
         )
+
+
+def test_t20_index_name_is_prefix_and_fingerprint_and_follows_index_inputs():
+    rag = _default_rag()
+    assert fingerprint.index_name(rag) == f"{rag.collection}-{PINNED_FINGERPRINT}"
+    assert fingerprint.index_name(rag) == "pdf-fixed-c988179ffe06"
+    changed = dataclasses.replace(rag, chunk_size=rag.chunk_size + 1)
+    assert fingerprint.index_name(changed) != fingerprint.index_name(rag)
+    assert fingerprint.index_name(changed).startswith(f"{rag.collection}-")

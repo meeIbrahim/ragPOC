@@ -20,6 +20,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
 
+from rag.transport.status_event import Namespace, Reason
+
 Vector = list[float]
 
 
@@ -69,9 +71,10 @@ class Hit:
 
 @dataclass(frozen=True)
 class IndexedDocument:
-    """A row of indexed_documents: its presence means the document is fully indexed."""
+    """A row of indexed_documents: its presence means the document is fully indexed in that namespace."""
 
     hash: str
+    namespace: Namespace
     filename: str
     object_path: str
     chunk_count: int
@@ -133,13 +136,38 @@ class LLM(Protocol):
         ...
 
 
+@dataclass(frozen=True)
+class IngestFailure:
+    """The last ingest failure for a (hash, namespace). It is kept next to a success row, not
+    instead of it: the reader decides that INDEXED wins (PRD 6.5)."""
+
+    hash: str
+    namespace: Namespace
+    attempts: int
+    reason: Reason
+    retryable: bool
+    failed_at: datetime
+
+
 class IndexRegistry(Protocol):
-    def exists(self, hash: str) -> bool: ...
+    # No namespace has a default: a caller that forgets it must fail, not silently mean user.
+    def exists(self, hash: str, namespace: Namespace) -> bool: ...
 
     def register(self, document: IndexedDocument) -> None:
-        """Insert the row; an existing row for the hash is kept as is."""
+        """Insert the row; an existing row for the (hash, namespace) is kept as is."""
         ...
 
-    def count(self) -> int: ...
+    def record_failure(self, failure: IngestFailure) -> None:
+        """Replace the row for the (hash, namespace), unless its attempts are lower than the
+        stored ones: a late failure of an older attempt never hides a newer one."""
+        ...
 
-    def clear(self) -> None: ...
+    def failure(self, hash: str, namespace: Namespace) -> IngestFailure | None:
+        """The stored failure, whether or not a success row exists."""
+        ...
+
+    def count(self, namespace: Namespace) -> int: ...
+
+    def clear(self, namespace: Namespace) -> None:
+        """Delete the namespace's success rows and failure rows together."""
+        ...

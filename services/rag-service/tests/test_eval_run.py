@@ -85,3 +85,19 @@ def test_an_outage_during_the_run_is_a_setup_error_not_below_bar(corpus, monkeyp
     monkeypatch.setattr(run_eval, "ingest_corpus", down)
     assert run_eval.main(["--corpus", str(path), "--questions", str(questions),
                           "--negatives", str(path / "none.jsonl")]) == 2
+
+
+def test_t23_an_unmigrated_registry_is_a_setup_error_that_creates_no_file(corpus, rag_config, monkeypatch, capsys):
+    path, digest = corpus
+    questions = path / "q.jsonl"
+    questions.write_text('{"id": "q1", "question": "On which weekday?", "file": "keeper.txt", "expected_hash": "%s"}\n' % digest)
+
+    def forbidden(config):
+        raise AssertionError("the registry check comes before any connection")
+
+    monkeypatch.setattr(run_eval.ingest_file, "connect", forbidden)
+    assert run_eval.main(["--corpus", str(path), "--questions", str(questions),
+                          "--negatives", str(path / "none.jsonl")]) == 2
+    assert "make run_migrations" in capsys.readouterr().err
+    directory = Path(rag_config.sqlite.dir)
+    assert not directory.exists() or list(directory.glob("*")) == []
