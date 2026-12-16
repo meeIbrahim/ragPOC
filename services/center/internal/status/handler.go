@@ -48,7 +48,9 @@ func NewHandler(store Store, maxAttempts int, entryTimeout time.Duration, logger
 //
 // It returns true for every entry that is finished, including malformed ones and stale ones:
 // retrying the same bytes can never succeed, and leaving them pending would redeliver them
-// forever. It returns false only when the database call failed, so the entry is retried.
+// forever. Events outside the user namespace are finished without a store call, because
+// document_store holds user documents only. It returns false only when the database call
+// failed, so the entry is retried.
 func (h *Handler) Handle(ctx context.Context, entry events.StreamEntry) (ack bool) {
 	log := h.logger.With("entry", entry.ID)
 
@@ -67,6 +69,13 @@ func (h *Handler) Handle(ctx context.Context, entry events.StreamEntry) (ack boo
 		return true
 	}
 	log = log.With("hash", clip(ev.Hash), "attempts", ev.Attempts, "status", ev.Status)
+
+	// Only user events may reach the store: an eval event for a hash that matches a PROCESSING
+	// user document at the same attempt would change that document (PRD S17).
+	if ev.Namespace != events.NamespaceUser {
+		log.Info("skipping status event outside the user namespace", "namespace", ev.Namespace)
+		return true
+	}
 
 	// The store call is bounded by the entry timeout but not by shutdown: cancelling it would
 	// fail the entry being handled, leave it pending and spend one of its poison deliveries.
