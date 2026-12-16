@@ -77,7 +77,7 @@ FAULTS_CONFIG="$IN/dim1024.toml" "${DC[@]}" run --rm --no-deps rag-consumer; ech
 
 Expected:
 - Exit 2.
-- An `ERROR` saying: `embedding model 'qwen3-embedding:4b' outputs 2560 dimensions but [rag].embedding_dim is 1024: set embedding_dim to the model's size and re-create the Qdrant collection ...`
+- An `ERROR` saying: `embedding model 'qwen3-embedding:4b' outputs 2560 dimensions but [rag].embedding_dim is 1024: set embedding_dim to the model's size, run `make run_migrations`, then re-ingest ...`
 
 ## Teardown
 

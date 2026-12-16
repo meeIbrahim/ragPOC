@@ -86,4 +86,3 @@ def check_registry(registry: MigratedRegistry) -> None:
             f"the registry {registry.path} is not migrated: stop the consumer if it is running, "
             "then run `make run_migrations`"
         )
-

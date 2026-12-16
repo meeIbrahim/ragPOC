@@ -47,7 +47,7 @@ def test_t5_a_legacy_collection_gets_the_user_alias_and_eval_is_a_new_collection
     ensure_collections(default_rag(), server, rows(user=2))
     assert server.aliases == {USER: LEGACY}
     assert set(server.collections) == {LEGACY, EVAL}
-    assert creates(server) == [EVAL, USER] or creates(server) == [USER, EVAL]
+    assert creates(server) == [USER, EVAL]
     assert LEGACY not in creates(server)
 
 

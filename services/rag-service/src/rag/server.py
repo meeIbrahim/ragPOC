@@ -1,7 +1,7 @@
 """Entry point of the query server: `python -m rag.server [--config PATH]`.
 
 Serves rag.v1.RagEngineService on [rag_grpc].port after checking that GROQ_API_KEY is set, the
-Qdrant collection exists, and the embedding model's output size matches [rag].embedding_dim.
+Qdrant collections for both namespaces exist, and the embedding model's output size matches [rag].embedding_dim.
 
 Exit codes: 0 after a normal stop, 1 when a dependency is unreachable at startup (a restart may
 help), 2 for a usage, configuration or setup error (nothing is started), 130 after Ctrl-C.
