@@ -93,6 +93,23 @@ def test_schema_enums_match_the_python_enums():
     assert set(STATUS_SCHEMA["properties"]["status"]["enum"]) == {s.value for s in Status}
 
 
+def test_both_schemas_declare_the_same_optional_namespace():
+    # Missing means user, so an event from a producer that predates the field stays valid.
+    for schema in (INGEST_SCHEMA, STATUS_SCHEMA):
+        assert schema["properties"]["namespace"]["enum"] == ["user", "eval"]
+        assert "namespace" not in schema["required"]
+
+
+INVALID_NAMESPACES = ["prod", "USER", "", None, 1, True, {}]
+
+
+@pytest.mark.parametrize("namespace", INVALID_NAMESPACES, ids=json.dumps)
+def test_both_schemas_reject_an_invalid_namespace(namespace):
+    status = json.loads((FIXTURES / "status_indexed.json").read_text())
+    assert not INGEST_VALIDATOR.is_valid(go_ingest() | {"namespace": namespace})
+    assert not STATUS_VALIDATOR.is_valid(status | {"namespace": namespace})
+
+
 def test_entry_event_types_match_the_contract():
     assert INGEST_EVENT_TYPE == "IngestionRequest"
     assert STATUS_EVENT_TYPE == "IngestionStatus"

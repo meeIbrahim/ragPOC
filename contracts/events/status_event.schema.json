@@ -24,6 +24,10 @@
       "maximum": 2147483647,
       "description": "Echoed unchanged from the ingest event."
     },
+    "namespace": {
+      "enum": ["user", "eval"],
+      "description": "Index namespace. Missing means user. Center always writes user (decision 6). The status event echoes the ingest event's value."
+    },
     "retryable": {
       "type": "boolean",
       "description": "Required when status is FAILED. false for POISON_MESSAGE."
