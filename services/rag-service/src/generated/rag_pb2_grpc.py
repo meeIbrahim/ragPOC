@@ -45,6 +45,16 @@ class RagEngineServiceStub:
                 request_serializer=rag__pb2.AskStreamRequest.SerializeToString,
                 response_deserializer=rag__pb2.AskStreamResponse.FromString,
                 _registered_method=True)
+        self.Retrieve = channel.unary_unary(
+                '/rag.v1.RagEngineService/Retrieve',
+                request_serializer=rag__pb2.RetrieveRequest.SerializeToString,
+                response_deserializer=rag__pb2.RetrieveResponse.FromString,
+                _registered_method=True)
+        self.IndexStatus = channel.unary_unary(
+                '/rag.v1.RagEngineService/IndexStatus',
+                request_serializer=rag__pb2.IndexStatusRequest.SerializeToString,
+                response_deserializer=rag__pb2.IndexStatusResponse.FromString,
+                _registered_method=True)
 
 
 class RagEngineServiceServicer:
@@ -66,6 +76,23 @@ class RagEngineServiceServicer:
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def Retrieve(self, request, context):
+        """Top-k chunks for a query, best first, with no LLM call (PRD S23, 6.4). INVALID_ARGUMENT for an
+        empty query, k outside [1, [rag].max_k], a negative min_score or an unknown namespace.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def IndexStatus(self, request, context):
+        """Index state of the given hashes in one namespace, plus the recipe's config fingerprint
+        (PRD S24, 6.4). An empty hashes list returns only the fingerprint: the reachability probe.
+        INVALID_ARGUMENT above [rag].max_document_ids hashes or for an unknown namespace.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
 
 def add_RagEngineServiceServicer_to_server(servicer, server):
     rpc_method_handlers = {
@@ -78,6 +105,16 @@ def add_RagEngineServiceServicer_to_server(servicer, server):
                     servicer.AskStream,
                     request_deserializer=rag__pb2.AskStreamRequest.FromString,
                     response_serializer=rag__pb2.AskStreamResponse.SerializeToString,
+            ),
+            'Retrieve': grpc.unary_unary_rpc_method_handler(
+                    servicer.Retrieve,
+                    request_deserializer=rag__pb2.RetrieveRequest.FromString,
+                    response_serializer=rag__pb2.RetrieveResponse.SerializeToString,
+            ),
+            'IndexStatus': grpc.unary_unary_rpc_method_handler(
+                    servicer.IndexStatus,
+                    request_deserializer=rag__pb2.IndexStatusRequest.FromString,
+                    response_serializer=rag__pb2.IndexStatusResponse.SerializeToString,
             ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
@@ -135,6 +172,60 @@ class RagEngineService:
             '/rag.v1.RagEngineService/AskStream',
             rag__pb2.AskStreamRequest.SerializeToString,
             rag__pb2.AskStreamResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def Retrieve(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/rag.v1.RagEngineService/Retrieve',
+            rag__pb2.RetrieveRequest.SerializeToString,
+            rag__pb2.RetrieveResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def IndexStatus(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/rag.v1.RagEngineService/IndexStatus',
+            rag__pb2.IndexStatusRequest.SerializeToString,
+            rag__pb2.IndexStatusResponse.FromString,
             options,
             channel_credentials,
             insecure,

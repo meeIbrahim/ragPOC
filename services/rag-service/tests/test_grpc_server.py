@@ -163,3 +163,18 @@ def test_reflection_lists_the_service(make_stub):
     names = {s.name for r in responses for s in r.list_services_response.service}
     assert SERVICE_NAME in names
     assert SERVICE_NAME == "rag.v1.RagEngineService"
+
+
+@pytest.mark.parametrize(
+    "call, request_message",
+    [
+        ("Retrieve", lambda: rag_pb2.RetrieveRequest(query="What?", k=10)),
+        ("IndexStatus", lambda: rag_pb2.IndexStatusRequest()),
+    ],
+)
+def test_T7_the_slice_1a_rpcs_are_unimplemented_until_their_handlers_land(make_stub, call, request_message):
+    # An old recipe answers UNIMPLEMENTED, not UNAVAILABLE, so analytics can tell "old" from "down".
+    stub, _ = make_stub()
+    with pytest.raises(grpc.RpcError) as excinfo:
+        getattr(stub, call)(request_message(), timeout=5)
+    assert excinfo.value.code() is grpc.StatusCode.UNIMPLEMENTED

@@ -19,8 +19,10 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	RagEngineService_Ask_FullMethodName       = "/rag.v1.RagEngineService/Ask"
-	RagEngineService_AskStream_FullMethodName = "/rag.v1.RagEngineService/AskStream"
+	RagEngineService_Ask_FullMethodName         = "/rag.v1.RagEngineService/Ask"
+	RagEngineService_AskStream_FullMethodName   = "/rag.v1.RagEngineService/AskStream"
+	RagEngineService_Retrieve_FullMethodName    = "/rag.v1.RagEngineService/Retrieve"
+	RagEngineService_IndexStatus_FullMethodName = "/rag.v1.RagEngineService/IndexStatus"
 )
 
 // RagEngineServiceClient is the client API for RagEngineService service.
@@ -34,6 +36,13 @@ type RagEngineServiceClient interface {
 	// Streaming call. Message 1 carries context_used and an empty answer; later messages carry
 	// only answer deltas (PRD L16).
 	AskStream(ctx context.Context, in *AskStreamRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[AskStreamResponse], error)
+	// Top-k chunks for a query, best first, with no LLM call (PRD S23, 6.4). INVALID_ARGUMENT for an
+	// empty query, k outside [1, [rag].max_k], a negative min_score or an unknown namespace.
+	Retrieve(ctx context.Context, in *RetrieveRequest, opts ...grpc.CallOption) (*RetrieveResponse, error)
+	// Index state of the given hashes in one namespace, plus the recipe's config fingerprint
+	// (PRD S24, 6.4). An empty hashes list returns only the fingerprint: the reachability probe.
+	// INVALID_ARGUMENT above [rag].max_document_ids hashes or for an unknown namespace.
+	IndexStatus(ctx context.Context, in *IndexStatusRequest, opts ...grpc.CallOption) (*IndexStatusResponse, error)
 }
 
 type ragEngineServiceClient struct {
@@ -73,6 +82,26 @@ func (c *ragEngineServiceClient) AskStream(ctx context.Context, in *AskStreamReq
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type RagEngineService_AskStreamClient = grpc.ServerStreamingClient[AskStreamResponse]
 
+func (c *ragEngineServiceClient) Retrieve(ctx context.Context, in *RetrieveRequest, opts ...grpc.CallOption) (*RetrieveResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RetrieveResponse)
+	err := c.cc.Invoke(ctx, RagEngineService_Retrieve_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *ragEngineServiceClient) IndexStatus(ctx context.Context, in *IndexStatusRequest, opts ...grpc.CallOption) (*IndexStatusResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(IndexStatusResponse)
+	err := c.cc.Invoke(ctx, RagEngineService_IndexStatus_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // RagEngineServiceServer is the server API for RagEngineService service.
 // All implementations must embed UnimplementedRagEngineServiceServer
 // for forward compatibility.
@@ -84,6 +113,13 @@ type RagEngineServiceServer interface {
 	// Streaming call. Message 1 carries context_used and an empty answer; later messages carry
 	// only answer deltas (PRD L16).
 	AskStream(*AskStreamRequest, grpc.ServerStreamingServer[AskStreamResponse]) error
+	// Top-k chunks for a query, best first, with no LLM call (PRD S23, 6.4). INVALID_ARGUMENT for an
+	// empty query, k outside [1, [rag].max_k], a negative min_score or an unknown namespace.
+	Retrieve(context.Context, *RetrieveRequest) (*RetrieveResponse, error)
+	// Index state of the given hashes in one namespace, plus the recipe's config fingerprint
+	// (PRD S24, 6.4). An empty hashes list returns only the fingerprint: the reachability probe.
+	// INVALID_ARGUMENT above [rag].max_document_ids hashes or for an unknown namespace.
+	IndexStatus(context.Context, *IndexStatusRequest) (*IndexStatusResponse, error)
 	mustEmbedUnimplementedRagEngineServiceServer()
 }
 
@@ -99,6 +135,12 @@ func (UnimplementedRagEngineServiceServer) Ask(context.Context, *AskRequest) (*A
 }
 func (UnimplementedRagEngineServiceServer) AskStream(*AskStreamRequest, grpc.ServerStreamingServer[AskStreamResponse]) error {
 	return status.Error(codes.Unimplemented, "method AskStream not implemented")
+}
+func (UnimplementedRagEngineServiceServer) Retrieve(context.Context, *RetrieveRequest) (*RetrieveResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method Retrieve not implemented")
+}
+func (UnimplementedRagEngineServiceServer) IndexStatus(context.Context, *IndexStatusRequest) (*IndexStatusResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method IndexStatus not implemented")
 }
 func (UnimplementedRagEngineServiceServer) mustEmbedUnimplementedRagEngineServiceServer() {}
 func (UnimplementedRagEngineServiceServer) testEmbeddedByValue()                          {}
@@ -150,6 +192,42 @@ func _RagEngineService_AskStream_Handler(srv interface{}, stream grpc.ServerStre
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type RagEngineService_AskStreamServer = grpc.ServerStreamingServer[AskStreamResponse]
 
+func _RagEngineService_Retrieve_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RetrieveRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RagEngineServiceServer).Retrieve(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RagEngineService_Retrieve_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RagEngineServiceServer).Retrieve(ctx, req.(*RetrieveRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RagEngineService_IndexStatus_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(IndexStatusRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RagEngineServiceServer).IndexStatus(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RagEngineService_IndexStatus_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RagEngineServiceServer).IndexStatus(ctx, req.(*IndexStatusRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // RagEngineService_ServiceDesc is the grpc.ServiceDesc for RagEngineService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -160,6 +238,14 @@ var RagEngineService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "Ask",
 			Handler:    _RagEngineService_Ask_Handler,
+		},
+		{
+			MethodName: "Retrieve",
+			Handler:    _RagEngineService_Retrieve_Handler,
+		},
+		{
+			MethodName: "IndexStatus",
+			Handler:    _RagEngineService_IndexStatus_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

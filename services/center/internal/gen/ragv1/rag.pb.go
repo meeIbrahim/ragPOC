@@ -21,6 +21,113 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+// Which index a call targets (PRD S6). Ingest and status events carry the strings "user" / "eval".
+type Namespace int32
+
+const (
+	// Treated as NAMESPACE_USER, so callers built before the field existed keep their behaviour.
+	Namespace_NAMESPACE_UNSPECIFIED Namespace = 0
+	Namespace_NAMESPACE_USER        Namespace = 1
+	Namespace_NAMESPACE_EVAL        Namespace = 2
+)
+
+// Enum value maps for Namespace.
+var (
+	Namespace_name = map[int32]string{
+		0: "NAMESPACE_UNSPECIFIED",
+		1: "NAMESPACE_USER",
+		2: "NAMESPACE_EVAL",
+	}
+	Namespace_value = map[string]int32{
+		"NAMESPACE_UNSPECIFIED": 0,
+		"NAMESPACE_USER":        1,
+		"NAMESPACE_EVAL":        2,
+	}
+)
+
+func (x Namespace) Enum() *Namespace {
+	p := new(Namespace)
+	*p = x
+	return p
+}
+
+func (x Namespace) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (Namespace) Descriptor() protoreflect.EnumDescriptor {
+	return file_rag_v1_rag_proto_enumTypes[0].Descriptor()
+}
+
+func (Namespace) Type() protoreflect.EnumType {
+	return &file_rag_v1_rag_proto_enumTypes[0]
+}
+
+func (x Namespace) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use Namespace.Descriptor instead.
+func (Namespace) EnumDescriptor() ([]byte, []int) {
+	return file_rag_v1_rag_proto_rawDescGZIP(), []int{0}
+}
+
+type DocumentStatus int32
+
+const (
+	// Never sent.
+	DocumentStatus_DOCUMENT_STATUS_UNSPECIFIED DocumentStatus = 0
+	// A registry row exists for (hash, namespace). Wins over any recorded failure.
+	DocumentStatus_DOCUMENT_STATUS_INDEXED DocumentStatus = 1
+	// The last attempt failed; attempts, reason and retryable are set.
+	DocumentStatus_DOCUMENT_STATUS_FAILED DocumentStatus = 2
+	// Neither: never received, still processing, or the event was lost.
+	DocumentStatus_DOCUMENT_STATUS_NOT_INDEXED DocumentStatus = 3
+)
+
+// Enum value maps for DocumentStatus.
+var (
+	DocumentStatus_name = map[int32]string{
+		0: "DOCUMENT_STATUS_UNSPECIFIED",
+		1: "DOCUMENT_STATUS_INDEXED",
+		2: "DOCUMENT_STATUS_FAILED",
+		3: "DOCUMENT_STATUS_NOT_INDEXED",
+	}
+	DocumentStatus_value = map[string]int32{
+		"DOCUMENT_STATUS_UNSPECIFIED": 0,
+		"DOCUMENT_STATUS_INDEXED":     1,
+		"DOCUMENT_STATUS_FAILED":      2,
+		"DOCUMENT_STATUS_NOT_INDEXED": 3,
+	}
+)
+
+func (x DocumentStatus) Enum() *DocumentStatus {
+	p := new(DocumentStatus)
+	*p = x
+	return p
+}
+
+func (x DocumentStatus) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (DocumentStatus) Descriptor() protoreflect.EnumDescriptor {
+	return file_rag_v1_rag_proto_enumTypes[1].Descriptor()
+}
+
+func (DocumentStatus) Type() protoreflect.EnumType {
+	return &file_rag_v1_rag_proto_enumTypes[1]
+}
+
+func (x DocumentStatus) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use DocumentStatus.Descriptor instead.
+func (DocumentStatus) EnumDescriptor() ([]byte, []int) {
+	return file_rag_v1_rag_proto_rawDescGZIP(), []int{1}
+}
+
 type AskRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Query string                 `protobuf:"bytes,1,opt,name=query,proto3" json:"query,omitempty"`
@@ -29,7 +136,9 @@ type AskRequest struct {
 	// Reserved and ignored: v1 is single-turn (PRD L9).
 	ChatHistory []string `protobuf:"bytes,3,rep,name=chat_history,json=chatHistory,proto3" json:"chat_history,omitempty"`
 	// Content hashes to search within. Empty searches every indexed document.
-	DocumentIds   []string `protobuf:"bytes,4,rep,name=document_ids,json=documentIds,proto3" json:"document_ids,omitempty"`
+	DocumentIds []string `protobuf:"bytes,4,rep,name=document_ids,json=documentIds,proto3" json:"document_ids,omitempty"`
+	// Index to search. Unspecified searches the user namespace.
+	Namespace     Namespace `protobuf:"varint,5,opt,name=namespace,proto3,enum=rag.v1.Namespace" json:"namespace,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -90,6 +199,13 @@ func (x *AskRequest) GetDocumentIds() []string {
 		return x.DocumentIds
 	}
 	return nil
+}
+
+func (x *AskRequest) GetNamespace() Namespace {
+	if x != nil {
+		return x.Namespace
+	}
+	return Namespace_NAMESPACE_UNSPECIFIED
 }
 
 type AskResponse struct {
@@ -153,7 +269,9 @@ type AskStreamRequest struct {
 	// Reserved and ignored: v1 is single-turn (PRD L9).
 	ChatHistory []string `protobuf:"bytes,3,rep,name=chat_history,json=chatHistory,proto3" json:"chat_history,omitempty"`
 	// Content hashes to search within. Empty searches every indexed document.
-	DocumentIds   []string `protobuf:"bytes,4,rep,name=document_ids,json=documentIds,proto3" json:"document_ids,omitempty"`
+	DocumentIds []string `protobuf:"bytes,4,rep,name=document_ids,json=documentIds,proto3" json:"document_ids,omitempty"`
+	// Index to search. Unspecified searches the user namespace.
+	Namespace     Namespace `protobuf:"varint,5,opt,name=namespace,proto3,enum=rag.v1.Namespace" json:"namespace,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -214,6 +332,13 @@ func (x *AskStreamRequest) GetDocumentIds() []string {
 		return x.DocumentIds
 	}
 	return nil
+}
+
+func (x *AskStreamRequest) GetNamespace() Namespace {
+	if x != nil {
+		return x.Namespace
+	}
+	return Namespace_NAMESPACE_UNSPECIFIED
 }
 
 // Dedicated response for the streaming endpoint
@@ -339,25 +464,401 @@ func (x *Source) GetFilename() string {
 	return ""
 }
 
+type RetrieveRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Query string                 `protobuf:"bytes,1,opt,name=query,proto3" json:"query,omitempty"`
+	// Number of hits wanted, from 1 to [rag].max_k.
+	K         int32     `protobuf:"varint,2,opt,name=k,proto3" json:"k,omitempty"`
+	Namespace Namespace `protobuf:"varint,3,opt,name=namespace,proto3,enum=rag.v1.Namespace" json:"namespace,omitempty"`
+	// Hits scoring below this are dropped; 0 means no threshold. Applied as given: never replaced
+	// by [rag].min_score, so a run's parameters are fully explicit (PRD S22).
+	MinScore      float32 `protobuf:"fixed32,4,opt,name=min_score,json=minScore,proto3" json:"min_score,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RetrieveRequest) Reset() {
+	*x = RetrieveRequest{}
+	mi := &file_rag_v1_rag_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RetrieveRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RetrieveRequest) ProtoMessage() {}
+
+func (x *RetrieveRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_rag_v1_rag_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RetrieveRequest.ProtoReflect.Descriptor instead.
+func (*RetrieveRequest) Descriptor() ([]byte, []int) {
+	return file_rag_v1_rag_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *RetrieveRequest) GetQuery() string {
+	if x != nil {
+		return x.Query
+	}
+	return ""
+}
+
+func (x *RetrieveRequest) GetK() int32 {
+	if x != nil {
+		return x.K
+	}
+	return 0
+}
+
+func (x *RetrieveRequest) GetNamespace() Namespace {
+	if x != nil {
+		return x.Namespace
+	}
+	return Namespace_NAMESPACE_UNSPECIFIED
+}
+
+func (x *RetrieveRequest) GetMinScore() float32 {
+	if x != nil {
+		return x.MinScore
+	}
+	return 0
+}
+
+type RetrieveResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Best first; at most k, fewer when the index or min_score leaves fewer.
+	Hits          []*RetrieveHit `protobuf:"bytes,1,rep,name=hits,proto3" json:"hits,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RetrieveResponse) Reset() {
+	*x = RetrieveResponse{}
+	mi := &file_rag_v1_rag_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RetrieveResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RetrieveResponse) ProtoMessage() {}
+
+func (x *RetrieveResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_rag_v1_rag_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RetrieveResponse.ProtoReflect.Descriptor instead.
+func (*RetrieveResponse) Descriptor() ([]byte, []int) {
+	return file_rag_v1_rag_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *RetrieveResponse) GetHits() []*RetrieveHit {
+	if x != nil {
+		return x.Hits
+	}
+	return nil
+}
+
+type RetrieveHit struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 1-based position in hits.
+	Rank int32 `protobuf:"varint,1,opt,name=rank,proto3" json:"rank,omitempty"`
+	// The chunk text.
+	Text string `protobuf:"bytes,2,opt,name=text,proto3" json:"text,omitempty"`
+	// Content hash of the document the chunk came from.
+	DocHash       string  `protobuf:"bytes,3,opt,name=doc_hash,json=docHash,proto3" json:"doc_hash,omitempty"`
+	Score         float32 `protobuf:"fixed32,4,opt,name=score,proto3" json:"score,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RetrieveHit) Reset() {
+	*x = RetrieveHit{}
+	mi := &file_rag_v1_rag_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RetrieveHit) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RetrieveHit) ProtoMessage() {}
+
+func (x *RetrieveHit) ProtoReflect() protoreflect.Message {
+	mi := &file_rag_v1_rag_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RetrieveHit.ProtoReflect.Descriptor instead.
+func (*RetrieveHit) Descriptor() ([]byte, []int) {
+	return file_rag_v1_rag_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *RetrieveHit) GetRank() int32 {
+	if x != nil {
+		return x.Rank
+	}
+	return 0
+}
+
+func (x *RetrieveHit) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
+func (x *RetrieveHit) GetDocHash() string {
+	if x != nil {
+		return x.DocHash
+	}
+	return ""
+}
+
+func (x *RetrieveHit) GetScore() float32 {
+	if x != nil {
+		return x.Score
+	}
+	return 0
+}
+
+type IndexStatusRequest struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Namespace Namespace              `protobuf:"varint,1,opt,name=namespace,proto3,enum=rag.v1.Namespace" json:"namespace,omitempty"`
+	// Content hashes to report on, at most [rag].max_document_ids.
+	Hashes        []string `protobuf:"bytes,2,rep,name=hashes,proto3" json:"hashes,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *IndexStatusRequest) Reset() {
+	*x = IndexStatusRequest{}
+	mi := &file_rag_v1_rag_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *IndexStatusRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*IndexStatusRequest) ProtoMessage() {}
+
+func (x *IndexStatusRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_rag_v1_rag_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use IndexStatusRequest.ProtoReflect.Descriptor instead.
+func (*IndexStatusRequest) Descriptor() ([]byte, []int) {
+	return file_rag_v1_rag_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *IndexStatusRequest) GetNamespace() Namespace {
+	if x != nil {
+		return x.Namespace
+	}
+	return Namespace_NAMESPACE_UNSPECIFIED
+}
+
+func (x *IndexStatusRequest) GetHashes() []string {
+	if x != nil {
+		return x.Hashes
+	}
+	return nil
+}
+
+type IndexStatusResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The recipe's config fingerprint (PRD 6.5).
+	Fingerprint string `protobuf:"bytes,1,opt,name=fingerprint,proto3" json:"fingerprint,omitempty"`
+	// One entry per requested hash, in request order (duplicates included).
+	Documents     []*DocumentState `protobuf:"bytes,2,rep,name=documents,proto3" json:"documents,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *IndexStatusResponse) Reset() {
+	*x = IndexStatusResponse{}
+	mi := &file_rag_v1_rag_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *IndexStatusResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*IndexStatusResponse) ProtoMessage() {}
+
+func (x *IndexStatusResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_rag_v1_rag_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use IndexStatusResponse.ProtoReflect.Descriptor instead.
+func (*IndexStatusResponse) Descriptor() ([]byte, []int) {
+	return file_rag_v1_rag_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *IndexStatusResponse) GetFingerprint() string {
+	if x != nil {
+		return x.Fingerprint
+	}
+	return ""
+}
+
+func (x *IndexStatusResponse) GetDocuments() []*DocumentState {
+	if x != nil {
+		return x.Documents
+	}
+	return nil
+}
+
+type DocumentState struct {
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Hash   string                 `protobuf:"bytes,1,opt,name=hash,proto3" json:"hash,omitempty"`
+	Status DocumentStatus         `protobuf:"varint,2,opt,name=status,proto3,enum=rag.v1.DocumentStatus" json:"status,omitempty"`
+	// Set only when status is FAILED: the failed attempt's number, as carried in the ingest event.
+	Attempts int32 `protobuf:"varint,3,opt,name=attempts,proto3" json:"attempts,omitempty"`
+	// Set only when status is FAILED: a status-event reason value from
+	// contracts/events/status_event.schema.json, for example "CORRUPT_FILE".
+	Reason string `protobuf:"bytes,4,opt,name=reason,proto3" json:"reason,omitempty"`
+	// Set only when status is FAILED.
+	Retryable     bool `protobuf:"varint,5,opt,name=retryable,proto3" json:"retryable,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DocumentState) Reset() {
+	*x = DocumentState{}
+	mi := &file_rag_v1_rag_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DocumentState) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DocumentState) ProtoMessage() {}
+
+func (x *DocumentState) ProtoReflect() protoreflect.Message {
+	mi := &file_rag_v1_rag_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DocumentState.ProtoReflect.Descriptor instead.
+func (*DocumentState) Descriptor() ([]byte, []int) {
+	return file_rag_v1_rag_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *DocumentState) GetHash() string {
+	if x != nil {
+		return x.Hash
+	}
+	return ""
+}
+
+func (x *DocumentState) GetStatus() DocumentStatus {
+	if x != nil {
+		return x.Status
+	}
+	return DocumentStatus_DOCUMENT_STATUS_UNSPECIFIED
+}
+
+func (x *DocumentState) GetAttempts() int32 {
+	if x != nil {
+		return x.Attempts
+	}
+	return 0
+}
+
+func (x *DocumentState) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *DocumentState) GetRetryable() bool {
+	if x != nil {
+		return x.Retryable
+	}
+	return false
+}
+
 var File_rag_v1_rag_proto protoreflect.FileDescriptor
 
 const file_rag_v1_rag_proto_rawDesc = "" +
 	"\n" +
-	"\x10rag/v1/rag.proto\x12\x06rag.v1\"\x81\x01\n" +
+	"\x10rag/v1/rag.proto\x12\x06rag.v1\"\xb2\x01\n" +
 	"\n" +
 	"AskRequest\x12\x14\n" +
 	"\x05query\x18\x01 \x01(\tR\x05query\x12\x17\n" +
 	"\auser_id\x18\x02 \x01(\tR\x06userId\x12!\n" +
 	"\fchat_history\x18\x03 \x03(\tR\vchatHistory\x12!\n" +
-	"\fdocument_ids\x18\x04 \x03(\tR\vdocumentIds\"X\n" +
+	"\fdocument_ids\x18\x04 \x03(\tR\vdocumentIds\x12/\n" +
+	"\tnamespace\x18\x05 \x01(\x0e2\x11.rag.v1.NamespaceR\tnamespace\"X\n" +
 	"\vAskResponse\x12\x16\n" +
 	"\x06answer\x18\x01 \x01(\tR\x06answer\x121\n" +
-	"\fcontext_used\x18\x02 \x03(\v2\x0e.rag.v1.SourceR\vcontextUsed\"\x87\x01\n" +
+	"\fcontext_used\x18\x02 \x03(\v2\x0e.rag.v1.SourceR\vcontextUsed\"\xb8\x01\n" +
 	"\x10AskStreamRequest\x12\x14\n" +
 	"\x05query\x18\x01 \x01(\tR\x05query\x12\x17\n" +
 	"\auser_id\x18\x02 \x01(\tR\x06userId\x12!\n" +
 	"\fchat_history\x18\x03 \x03(\tR\vchatHistory\x12!\n" +
-	"\fdocument_ids\x18\x04 \x03(\tR\vdocumentIds\"^\n" +
+	"\fdocument_ids\x18\x04 \x03(\tR\vdocumentIds\x12/\n" +
+	"\tnamespace\x18\x05 \x01(\x0e2\x11.rag.v1.NamespaceR\tnamespace\"^\n" +
 	"\x11AskStreamResponse\x12\x16\n" +
 	"\x06answer\x18\x01 \x01(\tR\x06answer\x121\n" +
 	"\fcontext_used\x18\x02 \x03(\v2\x0e.rag.v1.SourceR\vcontextUsed\"\x8a\x01\n" +
@@ -366,10 +867,45 @@ const file_rag_v1_rag_proto_rawDesc = "" +
 	"documentId\x12\x18\n" +
 	"\asnippet\x18\x02 \x01(\tR\asnippet\x12)\n" +
 	"\x10similarity_score\x18\x03 \x01(\x02R\x0fsimilarityScore\x12\x1a\n" +
-	"\bfilename\x18\x04 \x01(\tR\bfilename2\x86\x01\n" +
+	"\bfilename\x18\x04 \x01(\tR\bfilename\"\x83\x01\n" +
+	"\x0fRetrieveRequest\x12\x14\n" +
+	"\x05query\x18\x01 \x01(\tR\x05query\x12\f\n" +
+	"\x01k\x18\x02 \x01(\x05R\x01k\x12/\n" +
+	"\tnamespace\x18\x03 \x01(\x0e2\x11.rag.v1.NamespaceR\tnamespace\x12\x1b\n" +
+	"\tmin_score\x18\x04 \x01(\x02R\bminScore\";\n" +
+	"\x10RetrieveResponse\x12'\n" +
+	"\x04hits\x18\x01 \x03(\v2\x13.rag.v1.RetrieveHitR\x04hits\"f\n" +
+	"\vRetrieveHit\x12\x12\n" +
+	"\x04rank\x18\x01 \x01(\x05R\x04rank\x12\x12\n" +
+	"\x04text\x18\x02 \x01(\tR\x04text\x12\x19\n" +
+	"\bdoc_hash\x18\x03 \x01(\tR\adocHash\x12\x14\n" +
+	"\x05score\x18\x04 \x01(\x02R\x05score\"]\n" +
+	"\x12IndexStatusRequest\x12/\n" +
+	"\tnamespace\x18\x01 \x01(\x0e2\x11.rag.v1.NamespaceR\tnamespace\x12\x16\n" +
+	"\x06hashes\x18\x02 \x03(\tR\x06hashes\"l\n" +
+	"\x13IndexStatusResponse\x12 \n" +
+	"\vfingerprint\x18\x01 \x01(\tR\vfingerprint\x123\n" +
+	"\tdocuments\x18\x02 \x03(\v2\x15.rag.v1.DocumentStateR\tdocuments\"\xa5\x01\n" +
+	"\rDocumentState\x12\x12\n" +
+	"\x04hash\x18\x01 \x01(\tR\x04hash\x12.\n" +
+	"\x06status\x18\x02 \x01(\x0e2\x16.rag.v1.DocumentStatusR\x06status\x12\x1a\n" +
+	"\battempts\x18\x03 \x01(\x05R\battempts\x12\x16\n" +
+	"\x06reason\x18\x04 \x01(\tR\x06reason\x12\x1c\n" +
+	"\tretryable\x18\x05 \x01(\bR\tretryable*N\n" +
+	"\tNamespace\x12\x19\n" +
+	"\x15NAMESPACE_UNSPECIFIED\x10\x00\x12\x12\n" +
+	"\x0eNAMESPACE_USER\x10\x01\x12\x12\n" +
+	"\x0eNAMESPACE_EVAL\x10\x02*\x8b\x01\n" +
+	"\x0eDocumentStatus\x12\x1f\n" +
+	"\x1bDOCUMENT_STATUS_UNSPECIFIED\x10\x00\x12\x1b\n" +
+	"\x17DOCUMENT_STATUS_INDEXED\x10\x01\x12\x1a\n" +
+	"\x16DOCUMENT_STATUS_FAILED\x10\x02\x12\x1f\n" +
+	"\x1bDOCUMENT_STATUS_NOT_INDEXED\x10\x032\x8d\x02\n" +
 	"\x10RagEngineService\x12.\n" +
 	"\x03Ask\x12\x12.rag.v1.AskRequest\x1a\x13.rag.v1.AskResponse\x12B\n" +
-	"\tAskStream\x12\x18.rag.v1.AskStreamRequest\x1a\x19.rag.v1.AskStreamResponse0\x01Br\n" +
+	"\tAskStream\x12\x18.rag.v1.AskStreamRequest\x1a\x19.rag.v1.AskStreamResponse0\x01\x12=\n" +
+	"\bRetrieve\x12\x17.rag.v1.RetrieveRequest\x1a\x18.rag.v1.RetrieveResponse\x12F\n" +
+	"\vIndexStatus\x12\x1a.rag.v1.IndexStatusRequest\x1a\x1b.rag.v1.IndexStatusResponseBr\n" +
 	"\n" +
 	"com.rag.v1B\bRagProtoP\x01Z!center-service/internal/gen/ragv1\xa2\x02\x03RXX\xaa\x02\x06Rag.V1\xca\x02\x06Rag\\V1\xe2\x02\x12Rag\\V1\\GPBMetadata\xea\x02\aRag::V1b\x06proto3"
 
@@ -385,26 +921,46 @@ func file_rag_v1_rag_proto_rawDescGZIP() []byte {
 	return file_rag_v1_rag_proto_rawDescData
 }
 
-var file_rag_v1_rag_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
+var file_rag_v1_rag_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
+var file_rag_v1_rag_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
 var file_rag_v1_rag_proto_goTypes = []any{
-	(*AskRequest)(nil),        // 0: rag.v1.AskRequest
-	(*AskResponse)(nil),       // 1: rag.v1.AskResponse
-	(*AskStreamRequest)(nil),  // 2: rag.v1.AskStreamRequest
-	(*AskStreamResponse)(nil), // 3: rag.v1.AskStreamResponse
-	(*Source)(nil),            // 4: rag.v1.Source
+	(Namespace)(0),              // 0: rag.v1.Namespace
+	(DocumentStatus)(0),         // 1: rag.v1.DocumentStatus
+	(*AskRequest)(nil),          // 2: rag.v1.AskRequest
+	(*AskResponse)(nil),         // 3: rag.v1.AskResponse
+	(*AskStreamRequest)(nil),    // 4: rag.v1.AskStreamRequest
+	(*AskStreamResponse)(nil),   // 5: rag.v1.AskStreamResponse
+	(*Source)(nil),              // 6: rag.v1.Source
+	(*RetrieveRequest)(nil),     // 7: rag.v1.RetrieveRequest
+	(*RetrieveResponse)(nil),    // 8: rag.v1.RetrieveResponse
+	(*RetrieveHit)(nil),         // 9: rag.v1.RetrieveHit
+	(*IndexStatusRequest)(nil),  // 10: rag.v1.IndexStatusRequest
+	(*IndexStatusResponse)(nil), // 11: rag.v1.IndexStatusResponse
+	(*DocumentState)(nil),       // 12: rag.v1.DocumentState
 }
 var file_rag_v1_rag_proto_depIdxs = []int32{
-	4, // 0: rag.v1.AskResponse.context_used:type_name -> rag.v1.Source
-	4, // 1: rag.v1.AskStreamResponse.context_used:type_name -> rag.v1.Source
-	0, // 2: rag.v1.RagEngineService.Ask:input_type -> rag.v1.AskRequest
-	2, // 3: rag.v1.RagEngineService.AskStream:input_type -> rag.v1.AskStreamRequest
-	1, // 4: rag.v1.RagEngineService.Ask:output_type -> rag.v1.AskResponse
-	3, // 5: rag.v1.RagEngineService.AskStream:output_type -> rag.v1.AskStreamResponse
-	4, // [4:6] is the sub-list for method output_type
-	2, // [2:4] is the sub-list for method input_type
-	2, // [2:2] is the sub-list for extension type_name
-	2, // [2:2] is the sub-list for extension extendee
-	0, // [0:2] is the sub-list for field type_name
+	0,  // 0: rag.v1.AskRequest.namespace:type_name -> rag.v1.Namespace
+	6,  // 1: rag.v1.AskResponse.context_used:type_name -> rag.v1.Source
+	0,  // 2: rag.v1.AskStreamRequest.namespace:type_name -> rag.v1.Namespace
+	6,  // 3: rag.v1.AskStreamResponse.context_used:type_name -> rag.v1.Source
+	0,  // 4: rag.v1.RetrieveRequest.namespace:type_name -> rag.v1.Namespace
+	9,  // 5: rag.v1.RetrieveResponse.hits:type_name -> rag.v1.RetrieveHit
+	0,  // 6: rag.v1.IndexStatusRequest.namespace:type_name -> rag.v1.Namespace
+	12, // 7: rag.v1.IndexStatusResponse.documents:type_name -> rag.v1.DocumentState
+	1,  // 8: rag.v1.DocumentState.status:type_name -> rag.v1.DocumentStatus
+	2,  // 9: rag.v1.RagEngineService.Ask:input_type -> rag.v1.AskRequest
+	4,  // 10: rag.v1.RagEngineService.AskStream:input_type -> rag.v1.AskStreamRequest
+	7,  // 11: rag.v1.RagEngineService.Retrieve:input_type -> rag.v1.RetrieveRequest
+	10, // 12: rag.v1.RagEngineService.IndexStatus:input_type -> rag.v1.IndexStatusRequest
+	3,  // 13: rag.v1.RagEngineService.Ask:output_type -> rag.v1.AskResponse
+	5,  // 14: rag.v1.RagEngineService.AskStream:output_type -> rag.v1.AskStreamResponse
+	8,  // 15: rag.v1.RagEngineService.Retrieve:output_type -> rag.v1.RetrieveResponse
+	11, // 16: rag.v1.RagEngineService.IndexStatus:output_type -> rag.v1.IndexStatusResponse
+	13, // [13:17] is the sub-list for method output_type
+	9,  // [9:13] is the sub-list for method input_type
+	9,  // [9:9] is the sub-list for extension type_name
+	9,  // [9:9] is the sub-list for extension extendee
+	0,  // [0:9] is the sub-list for field type_name
 }
 
 func init() { file_rag_v1_rag_proto_init() }
@@ -417,13 +973,14 @@ func file_rag_v1_rag_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_rag_v1_rag_proto_rawDesc), len(file_rag_v1_rag_proto_rawDesc)),
-			NumEnums:      0,
-			NumMessages:   5,
+			NumEnums:      2,
+			NumMessages:   11,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
 		GoTypes:           file_rag_v1_rag_proto_goTypes,
 		DependencyIndexes: file_rag_v1_rag_proto_depIdxs,
+		EnumInfos:         file_rag_v1_rag_proto_enumTypes,
 		MessageInfos:      file_rag_v1_rag_proto_msgTypes,
 	}.Build()
 	File_rag_v1_rag_proto = out.File
