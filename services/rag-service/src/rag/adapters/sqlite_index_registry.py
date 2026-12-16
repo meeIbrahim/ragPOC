@@ -8,6 +8,10 @@ from datetime import UTC
 from rag.db.sqlite_manager import SQLiteManager
 from rag.ports import IndexedDocument
 
+# The PRAGMA user_version of a migrated registry file. The migration sets it in the same
+# transaction as the tables, so a half-migrated file is never at this version.
+SCHEMA_VERSION = 1
+
 
 class SqliteIndexRegistry:
     def __init__(self, collection: str, db_dir: str | os.PathLike[str]) -> None:
