@@ -299,3 +299,28 @@ def test_the_publish_budget_bounds_one_attempt_by_connect_plus_read_timeout(wire
     kwargs = FakeRedis.created[0].kwargs
     bound = kwargs["socket_connect_timeout"] + kwargs["socket_timeout"]
     assert FakeStreamConsumer.instances[0].settings.call_timeout == bound
+
+
+# ---- index fingerprint log line (config-fingerprint spec, requirement 8, T12)
+
+def test_real_mode_logs_the_index_fingerprint_and_its_inputs(real, wired, caplog):
+    from support import assert_fingerprint_logged_once
+
+    with caplog.at_level(logging.INFO):
+        assert entry.main([]) == 0
+    assert_fingerprint_logged_once(caplog, wired.rag)
+
+
+def test_real_mode_logs_the_fingerprint_even_when_the_collection_is_missing(real, wired, caplog):
+    from support import assert_fingerprint_logged_once
+
+    real.index.exists = False
+    with caplog.at_level(logging.INFO):
+        assert entry.main([]) == 2
+    assert_fingerprint_logged_once(caplog, wired.rag)
+
+
+def test_stub_mode_does_not_log_a_fingerprint_because_it_builds_no_index(wired, caplog):
+    with caplog.at_level(logging.INFO):
+        assert entry.main(["--mode", "indexed"]) == 0
+    assert not [r for r in caplog.records if "fingerprint" in r.getMessage()]
