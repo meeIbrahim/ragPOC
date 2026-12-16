@@ -5,6 +5,10 @@ Each failure is a StartupError whose message says how to fix it; entry points lo
 
 from __future__ import annotations
 
+import logging
+
+from rag.core import fingerprint
+from rag.core.config_reader import RagConfig
 from rag.ports import DependencyUnavailable, Embedder, ModelNotAvailable, VectorIndex
 
 
@@ -17,6 +21,14 @@ class StartupError(Exception):
     def __init__(self, message: str, transient: bool = False) -> None:
         super().__init__(message)
         self.transient = transient
+
+
+def log_fingerprint(rag: RagConfig, logger: logging.Logger) -> None:
+    """One INFO line with the live index fingerprint and its inputs, so an operator can confirm it
+    (feature 6's alias depends on it). Call it before any dependency check, so it is visible even
+    when startup then fails. The JSON is the exact string that is hashed; it holds no secrets."""
+    inputs = fingerprint.canonical_json(fingerprint.fingerprint_inputs(rag))
+    logger.info("index fingerprint %s %s", fingerprint.config_fingerprint(rag), inputs)
 
 
 def check_embedding_dim(embedder: Embedder, expected: int, model: str) -> None:

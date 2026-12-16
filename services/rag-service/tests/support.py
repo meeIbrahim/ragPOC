@@ -1,8 +1,10 @@
 """Shared test fixtures data."""
 
+import hashlib
 import json
 from pathlib import Path
 
+from rag.core import fingerprint
 from rag.transport.status_event import IngestEvent
 
 VALID_TOML = """
@@ -87,3 +89,21 @@ def ingest_event(**changes) -> IngestEvent:
     """The Go ingest fixture, optionally with fields replaced (attempts, hash, filename...)."""
     document = json.loads((FIXTURE_DIR / "ingest_event.json").read_text()) | changes
     return IngestEvent.parse(json.dumps(document))
+
+
+FINGERPRINT_INPUT_KEYS = {
+    "chunk_size", "chunk_overlap", "embedding_model", "embedding_dim", "query_instruction",
+    "chunker_version", "parser_version",
+}
+
+
+def assert_fingerprint_logged_once(caplog, rag):
+    lines = [r.getMessage() for r in caplog.records if r.getMessage().startswith("index fingerprint ")]
+    assert len(lines) == 1, lines
+    _, _, value, payload = lines[0].split(" ", 3)
+    inputs = json.loads(payload)
+    assert set(inputs) == FINGERPRINT_INPUT_KEYS
+    assert inputs == fingerprint.fingerprint_inputs(rag)
+    # The logged JSON is the string that is hashed, so an operator can check it with shasum.
+    assert value == hashlib.sha256(payload.encode("ascii")).hexdigest()[:12]
+    assert value == fingerprint.config_fingerprint(rag)

@@ -5,6 +5,7 @@ import logging
 import pytest
 
 from fakes import FakeEmbedder, FakeIndex
+from support import assert_fingerprint_logged_once
 from rag import server as entry
 from rag.ports import DependencyUnavailable
 
@@ -89,3 +90,25 @@ def test_ctrl_c_stops_the_server_and_exits_130(parts):
     parts["server"] = FakeServer(interrupt=True)
     assert entry.main([]) == 130
     assert parts["server"].stopped
+
+
+# ---- index fingerprint log line (config-fingerprint spec, requirement 8, T12)
+
+def test_logs_the_index_fingerprint_and_its_inputs_on_a_normal_start(parts, rag_config, caplog):
+    with caplog.at_level(logging.INFO):
+        assert entry.main([]) == 0
+    assert_fingerprint_logged_once(caplog, rag_config.rag)
+
+
+def test_logs_the_fingerprint_even_when_the_collection_is_missing(parts, rag_config, caplog):
+    parts["index"].exists = False
+    with caplog.at_level(logging.INFO):
+        assert entry.main([]) == 2
+    assert_fingerprint_logged_once(caplog, rag_config.rag)
+
+
+def test_logs_the_fingerprint_even_when_the_groq_key_is_unset(parts, rag_config, monkeypatch, caplog):
+    monkeypatch.delenv("GROQ_API_KEY")
+    with caplog.at_level(logging.INFO):
+        assert entry.main([]) == 2
+    assert_fingerprint_logged_once(caplog, rag_config.rag)

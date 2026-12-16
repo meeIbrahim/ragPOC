@@ -15,7 +15,7 @@ import sys
 from collections.abc import Sequence
 
 from rag.core import config_reader, logging_setup, wiring
-from rag.core.startup import StartupError, check_collection, check_embedding_dim
+from rag.core.startup import StartupError, check_collection, check_embedding_dim, log_fingerprint
 from rag.transport.grpc_server import SERVICE_NAME, serve
 
 logger = logging.getLogger(__name__)
@@ -41,6 +41,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         logger.error("%s", exc)
         return EXIT_USAGE
     config_reader.warn_unknown_keys(config, logger)
+    log_fingerprint(config.rag, logger)
 
     try:
         llm = wiring.llm(config)  # first: no key means nothing else is worth checking
