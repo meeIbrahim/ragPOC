@@ -101,3 +101,37 @@ def test_t23_an_unmigrated_registry_is_a_setup_error_that_creates_no_file(corpus
     assert "make run_migrations" in capsys.readouterr().err
     directory = Path(rag_config.sqlite.dir)
     assert not directory.exists() or list(directory.glob("*")) == []
+
+
+def test_t22_a_missing_user_collection_exits_2_before_anything_is_published(corpus, rag_config, monkeypatch, capsys):
+    from fakes import FakeIndex
+    from rag.core.fingerprint import collection_name
+    from rag.transport.status_event import Namespace
+
+    path, digest = corpus
+    questions = path / "q.jsonl"
+    questions.write_text('{"id": "q1", "question": "On which weekday?", "file": "keeper.txt", "expected_hash": "%s"}\n' % digest)
+
+    class Migrated:
+        path = "registry.db"
+
+        def is_migrated(self):
+            return True
+
+    def forbidden(config):
+        raise AssertionError("the collection check comes before any connection")
+
+    requested = []
+
+    def index_for(config, namespace):
+        requested.append(namespace)
+        return FakeIndex(exists=False)
+
+    monkeypatch.setattr(run_eval.wiring, "registry", lambda config: Migrated())
+    monkeypatch.setattr(run_eval.wiring, "index", index_for)
+    monkeypatch.setattr(run_eval.ingest_file, "connect", forbidden)
+    assert run_eval.main(["--corpus", str(path), "--questions", str(questions),
+                          "--negatives", str(path / "none.jsonl")]) == 2
+    err = capsys.readouterr().err
+    assert "make run_migrations" in err and collection_name(rag_config.rag, Namespace.USER) in err
+    assert requested == [Namespace.USER]

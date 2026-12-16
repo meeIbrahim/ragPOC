@@ -6,12 +6,14 @@ Each failure is a StartupError whose message says how to fix it; entry points lo
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from pathlib import Path
 from typing import Protocol
 
 from rag.core import fingerprint
 from rag.core.config_reader import RagConfig
 from rag.ports import DependencyUnavailable, Embedder, ModelNotAvailable, VectorIndex
+from rag.transport.status_event import Namespace
 
 
 class StartupError(Exception):
@@ -59,6 +61,15 @@ def check_collection(index: VectorIndex, name: str) -> None:
         raise StartupError(f"Qdrant collection {name!r} does not exist: run `make run_migrations`")
 
 
+def check_collections(rag: RagConfig, index_for: Callable[[Namespace], VectorIndex]) -> None:
+    """Both namespaces' names must resolve. Nothing is created here: only `make run_migrations`
+    creates collections, because a process that cannot see the registry would otherwise replace
+    lost user vectors with an empty collection. `index_for` is passed in because wiring imports
+    this module."""
+    for namespace in Namespace:
+        check_collection(index_for(namespace), fingerprint.collection_name(rag, namespace))
+
+
 class MigratedRegistry(Protocol):
     @property
     def path(self) -> Path: ...
@@ -75,3 +86,4 @@ def check_registry(registry: MigratedRegistry) -> None:
             f"the registry {registry.path} is not migrated: stop the consumer if it is running, "
             "then run `make run_migrations`"
         )
+

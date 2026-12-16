@@ -15,12 +15,13 @@ from rag.adapters.parsers import parser_for
 from rag.adapters.qdrant_index import QdrantIndex
 from rag.adapters.sqlite_index_registry import SqliteIndexRegistry
 from rag.core import minio_client, qdrant_manager
-from rag.core.fingerprint import index_name
 from rag.core.config_reader import Config
+from rag.core.fingerprint import collection_name, index_name
 from rag.core.startup import StartupError
 from rag.ingest.service import IngestService, IngestSettings
 from rag.ports import LLM
 from rag.query.service import QueryService, QuerySettings
+from rag.transport.status_event import Namespace
 
 
 def embedder(config: Config) -> OllamaEmbedder:
@@ -28,8 +29,8 @@ def embedder(config: Config) -> OllamaEmbedder:
     return OllamaEmbedder(client, model=config.rag.embedding_model, query_instruction=config.rag.query_instruction)
 
 
-def index(config: Config) -> QdrantIndex:
-    return QdrantIndex(qdrant_manager.build_client(config), collection=config.rag.collection_prefix)
+def index(config: Config, namespace: Namespace) -> QdrantIndex:
+    return QdrantIndex(qdrant_manager.build_client(config), collection=collection_name(config.rag, namespace))
 
 
 def registry(config: Config) -> SqliteIndexRegistry:
@@ -54,7 +55,8 @@ def ingest_service(config: Config) -> IngestService:
         registry=registry(config),
         blobs=blob_store(config),
         embedder=embedder(config),
-        index=index(config),
+        # Feature 7 routes by event.namespace; until then everything goes to the user collection.
+        index=index(config, Namespace.USER),
         settings=IngestSettings(
             chunk_size=config.rag.chunk_size,
             chunk_overlap=config.rag.chunk_overlap,
@@ -69,7 +71,7 @@ def query_service(config: Config, llm_adapter: LLM | None = None) -> QueryServic
     """llm_adapter defaults to Groq; the retrieval eval passes its own (it never calls the LLM)."""
     return QueryService(
         embedder=embedder(config),
-        index=index(config),
+        index=index(config, Namespace.USER),
         llm=llm_adapter if llm_adapter is not None else llm(config),
         settings=QuerySettings(
             top_k=config.rag.top_k,

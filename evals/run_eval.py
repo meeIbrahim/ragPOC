@@ -33,7 +33,8 @@ from rag.core import config_reader, wiring
 from rag.core.config_reader import Config
 from rag.ingest.errors import IngestError
 from rag.ports import DependencyUnavailable
-from rag.core.startup import StartupError, check_registry
+from rag.core.fingerprint import collection_name
+from rag.core.startup import StartupError, check_collection, check_registry
 from rag.query.service import QueryUnavailable
 from rag.transport.status_event import Namespace
 from rag.tools import ingest_file
@@ -112,6 +113,8 @@ def check_questions(questions: list[Question], corpus: Path) -> list[str]:
 def ingest_corpus(config: Config, files: list[Path]) -> list[str]:
     registry = wiring.registry(config)
     check_registry(registry)
+    # Without it the consumer refuses to start, and this would wait a full job timeout for it.
+    check_collection(wiring.index(config, Namespace.USER), collection_name(config.rag, Namespace.USER))
     minio, redis_client = ingest_file.connect(config)
     wait = (config.rag.consumer.job_timeout + config.rag.consumer.watchdog_grace).total_seconds()
     failures = []
