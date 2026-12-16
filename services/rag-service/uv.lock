@@ -1084,10 +1084,10 @@ requires-dist = [
     { name = "groq", specifier = ">=0.30" },
     { name = "grpcio", specifier = ">=1.80.0" },
     { name = "grpcio-reflection", specifier = ">=1.80.0" },
-    { name = "langchain-text-splitters", specifier = ">=0.3.11" },
+    { name = "langchain-text-splitters", specifier = "==1.1.2" },
     { name = "minio", specifier = ">=7.2.20" },
     { name = "ollama", specifier = ">=0.6.2" },
-    { name = "pypdf", specifier = ">=6.16.1" },
+    { name = "pypdf", specifier = "==6.16.2" },
     { name = "qdrant-client", specifier = ">=1.16.1" },
     { name = "redis", specifier = ">=8,<9" },
 ]

@@ -4,6 +4,15 @@ from __future__ import annotations
 
 from langchain_text_splitters import Language, RecursiveCharacterTextSplitter
 
+# Version of OUR parse and split code: bump it on any change in this file or in
+# rag/adapters/parsers.py (for example how PDF pages are joined) that changes the chunks of some
+# document. Library changes are covered by the parser version in the fingerprint instead.
+# A bump changes the index fingerprint, so it creates a new, empty index, also for the user
+# namespace. Until slice 3's backfill exists, do not bump for the default recipe unless every
+# user document is re-ingested by hand (create the new collection, ingest_file --namespace
+# user, then switch).
+CHUNKER_VERSION = 1
+
 
 def split(text: str, extension: str, size: int, overlap: int) -> list[str]:
     """Markdown splits on headings first, so a section stays with its heading; other text uses

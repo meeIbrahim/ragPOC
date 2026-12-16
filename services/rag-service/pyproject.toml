@@ -8,10 +8,15 @@ dependencies = [
     "groq>=0.30",
     "grpcio>=1.80.0",
     "grpcio-reflection>=1.80.0",
-    "langchain-text-splitters>=0.3.11",
+    # Exact pins on purpose: pypdf and langchain-text-splitters are inputs of the index
+    # fingerprint (rag.core.fingerprint). Changing either one, like bumping CHUNKER_VERSION,
+    # creates a new, empty index, including for the user namespace. Until slice 3 backfill
+    # exists, do not bump for the default recipe unless every user document is re-ingested by
+    # hand (create the new collection, ingest_file --namespace user, then switch).
+    "langchain-text-splitters==1.1.2",
     "minio>=7.2.20",
     "ollama>=0.6.2",
-    "pypdf>=6.16.1",
+    "pypdf==6.16.2",
     "qdrant-client>=1.16.1",
     "redis>=8,<9",
 ]
