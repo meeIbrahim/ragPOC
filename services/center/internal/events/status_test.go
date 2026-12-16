@@ -244,3 +244,56 @@ func TestDecodeStatusErrorNamesTheProblem(t *testing.T) {
 		t.Fatalf("error = %v, want it to name the unknown reason", err)
 	}
 }
+
+// A missing namespace means user: events from a producer that predates the field keep their
+// meaning (PRD section 10).
+func TestDecodeStatusNamespace(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		fields string
+		want   Namespace
+	}{
+		{"absent", ``, NamespaceUser},
+		{"user", `,"namespace":"user"`, NamespaceUser},
+		{"eval", `,"namespace":"eval"`, NamespaceEval},
+		{"other case key is ignored", `,"Namespace":"eval"`, NamespaceUser},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ev, err := DecodeStatus(payload(`"status":"INDEXED","attempts":0` + tc.fields))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if ev.Namespace != tc.want {
+				t.Errorf("Namespace = %q, want %q", ev.Namespace, tc.want)
+			}
+		})
+	}
+}
+
+// A present but broken namespace must never be read as user: applying a possibly-eval event to
+// a user document with the same hash is the corruption the field exists to prevent (S17).
+func TestDecodeStatusRejectsAnInvalidNamespace(t *testing.T) {
+	long := strings.Repeat("x", 5000)
+	for _, tc := range []struct {
+		name, value, want string
+	}{
+		{"unknown", `"prod"`, `unknown namespace "prod"`},
+		{"upper case", `"USER"`, `unknown namespace "USER"`},
+		{"empty", `""`, `unknown namespace ""`},
+		{"null", `null`, `namespace must be "user" or "eval", got null`},
+		{"number", `1`, `field "namespace"`},
+		{"boolean", `true`, `field "namespace"`},
+		{"object", `{}`, `field "namespace"`},
+		{"long value is clipped", `"` + long + `"`, `unknown namespace "` + long[:maxEchoed] + `..."`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := DecodeStatus(payload(`"status":"INDEXED","attempts":0,"namespace":` + tc.value))
+			if !errors.Is(err, ErrInvalidStatusEvent) {
+				t.Fatalf("DecodeStatus error = %v, want ErrInvalidStatusEvent", err)
+			}
+			if !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("error = %v, want it to contain %q", err, tc.want)
+			}
+		})
+	}
+}

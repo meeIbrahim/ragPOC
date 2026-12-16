@@ -47,6 +47,20 @@ var knownReasons = map[FailureReason]struct{}{
 	ReasonInternal:              {},
 }
 
+// Namespace is the index a document belongs to. Both events carry it; a status event echoes the
+// ingest event's value.
+type Namespace string
+
+const (
+	NamespaceUser Namespace = "user"
+	NamespaceEval Namespace = "eval"
+)
+
+var knownNamespaces = map[Namespace]struct{}{
+	NamespaceUser: {},
+	NamespaceEval: {},
+}
+
 // ErrInvalidStatusEvent marks a payload the consumer must discard and acknowledge: retrying
 // the same bytes can never succeed.
 var ErrInvalidStatusEvent = errors.New("invalid status event")
@@ -60,6 +74,8 @@ type StatusEvent struct {
 	// Attempts is the attempt number echoed from the ingest event. It is the CAS key against
 	// document_store.retries, never a count Python keeps.
 	Attempts int
+	// Namespace is NamespaceUser when the payload has none (a producer that predates the field).
+	Namespace Namespace
 	// Retryable and Reason are required on FAILED and ignored on INDEXED. Retryable is a
 	// pointer so an absent value is distinguishable from false.
 	Retryable *bool
@@ -87,6 +103,11 @@ const maxEchoed = 64
 // null counts as absent. created_at is only logged, so an unparsable one is treated as absent
 // rather than discarding a valid status. Unknown fields are ignored so a newer producer does not break this
 // consumer, but unknown schema versions, statuses and reasons are rejected.
+//
+// namespace is the exception to "null counts as absent": only a missing key means user. A null,
+// empty or unknown value is rejected, because reading a broken eval event as user would apply it
+// to a user document with the same hash (PRD S17).
+//
 // Every error wraps ErrInvalidStatusEvent.
 func DecodeStatus(payload []byte) (StatusEvent, error) {
 	var fields map[string]json.RawMessage
@@ -101,6 +122,7 @@ func DecodeStatus(payload []byte) (StatusEvent, error) {
 	ev := StatusEvent{
 		ID:         d.str("id"),
 		Hash:       d.str("hash"),
+		Namespace:  d.namespace(),
 		Status:     Outcome(d.str("status")),
 		Reason:     FailureReason(d.str("reason")),
 		Detail:     d.str("detail"),
@@ -166,8 +188,13 @@ func (r *fieldReader) raw(key string) (json.RawMessage, bool) {
 }
 
 func (r *fieldReader) fail(key string, err error) {
+	r.reject("field %q: %v", key, err)
+}
+
+// reject records the first error; later ones are dropped.
+func (r *fieldReader) reject(format string, args ...any) {
 	if r.err == nil {
-		r.err = invalid("field %q: %v", key, err)
+		r.err = invalid(format, args...)
 	}
 }
 
@@ -181,6 +208,30 @@ func (r *fieldReader) str(key string) string {
 		r.fail(key, err)
 	}
 	return s
+}
+
+// namespace reads the raw map itself: raw and str fold null and "" into "absent", which would
+// turn a broken value into user.
+func (r *fieldReader) namespace() Namespace {
+	v, ok := r.fields["namespace"]
+	if !ok {
+		return NamespaceUser
+	}
+	if string(v) == "null" {
+		r.reject(`namespace must be "user" or "eval", got null`)
+		return ""
+	}
+	var s string
+	if err := json.Unmarshal(v, &s); err != nil {
+		r.fail("namespace", err)
+		return ""
+	}
+	ns := Namespace(s)
+	if _, known := knownNamespaces[ns]; !known {
+		r.reject("unknown namespace %q", clip(json.RawMessage(s)))
+		return ""
+	}
+	return ns
 }
 
 func (r *fieldReader) boolean(key string) *bool {
