@@ -2,13 +2,14 @@
 
 | | |
 |---|---|
-| Status | Draft rev 3, for spec writing |
+| Status | Draft rev 3.1, for spec writing |
 | Date | 2026-12-16 |
 | Owner | Ibrahim |
 | Suggested repo path | `docs/rag-eval-prd.md`; analytics code in `services/analytics/`; recipe contract changes in `protos/`, `contracts/events/` and `services/rag-service/`; registry and indexing changes in `services/center/`; UI in `services/web/` |
 | Related | `docs/rag-eval-prd-rev2.md` (rev 2, kept for history), `docs/05 Design change 2026-12-16 registry and per-service indexing.md`, `docs/architecture.md`, `docs/rag-poc-prd.md` (system PRD), project design doc (Key decisions, crash windows) |
 | Changes from rev 1 | Evaluation moves from a standalone harness into the app as an **analytics service**. Adds a **service registry** with heartbeats, **per-service indexing** (`document_index`), an **`eval` namespace**, per-service ingest streams with **holding**, and a UI. Delivered as thin slices; the judge and CI gate move to the last slice |
 | Changes from rev 2 | Decided by Ibrahim on 2026-12-16 after a code review of rev 2. (1) **Analytics ingests the eval corpus itself** (MinIO put + XADD to the recipe's ingest stream + new `IndexStatus` RPC); center never stores eval documents (challenges S6, S7, S8). (2) **Center skips `namespace=eval` status events.** (3) The **React SPA exists and is kept** (S15 and Q7 were wrong). (4) The **center `/ask` proxy exists**; user questions go to a **default recipe**. (5) New **`Retrieve`** RPC (no LLM call, explicit `k` and `min_score`) and **`IndexStatus`** RPC; `namespace` on `Ask*` requests. (6) Python keeps **`(hash, namespace)`** in its registry and **one Qdrant collection per namespace and fingerprint**; `pdf-fixed` is kept through a **Qdrant alias**. (7) **Config fingerprint** rule fixed (resolves Q4). (8) Run states `QUEUED → PREPARING → COLLECTING → SCORING → COMPLETE / INCOMPLETE / FAILED` with `failure_reason`; runs resume. (9) **One active run globally**; further triggers are queued in a run outbox. (10) **Results outlive recipes.** (11) **Exact McNemar test pulled forward to slice 1c** (challenges E8). (12) **New slice order 1a, 1b, 1c, 1d**, then 2, 3, 5, 6; the JTBD is met at 1c. (13) Analytics API and store tables defined. (14) The recipe **records the last ingest failure per `(hash, namespace)`** and `IndexStatus` returns it (resolves Q13). Smaller fixes to §6.1, §10 and §12 |
+| Changes in rev 3.1 | Decided by Ibrahim on 2026-12-16 in a review pass over the three slice 1 epics. (1) Coverage is counted through **matched word 3-grams** (refines E3, §7.1). (2) `lint` also requires each evidence passage to occur **contiguously** in its document (§11). (3) **Proto design approved** (Gate P): namespace and document status as enums, plain `min_score`, `hashes` capped at 100 (§6.4). (4) Matcher, golden schema, manifest and `lint` live in **`services/analytics`** (uv, Python 3.13), built with the golden set ahead of slice 1b (§11). (5) **Retiring a service is deferred** (Q3). (6) Q8 (a) and (b) resolved. (7) τ starts at 0.8 and is tuned in slice 1b (Q9). Second pass: (8) collections created **at startup**, `[rag].collection` renamed to **`collection_prefix`** (§6.5). (9) One **parser version string** shared by the fingerprint and the corpus manifest (§6.5). (10) The reference parser reaches analytics only through a **`golden` dependency group** (§11). (11) Cancel **deletes** the queued row (S19). (12) C7 and the `document_index.namespace` column approved. (13) Readiness timings set (Q11). (14) Retire stopgap: a `make` script deletes all registered services (Q3). (15) `/compare` takes run ids (§6.6) |
 
 ## 0. Instructions for the spec-writing agent
 
@@ -71,11 +72,11 @@ Rows changed in rev 3 are marked **(rev 3)**; the reason and the old wording are
 | S16 | **(rev 3, new)** **Analytics drives eval-corpus ingestion directly.** Per run it puts each manifest document into the MinIO ingestion bucket at `aa/bb/<hash>`, XADDs an ingest event with `namespace=eval` to the recipe's ingest stream, polls readiness with `IndexStatus`, and re-XADDs with `attempts+1` on a retryable failure or no progress, up to a cap | See C1. Center never stores eval documents, so eval doesn't depend on slice 3 and can't collide with user documents |
 | S17 | **(rev 3, new)** **Center skips `namespace=eval` status events**: it XACKs them without touching the DB. A missing namespace means `user` | Center's CAS is `(hash, retries)` on `document_store`. An eval `INDEXED` event for a hash that matches a `PROCESSING` user document at the same attempt would mark the user document `INDEXED`; an eval retryable `FAILED` would insert a phantom user outbox row |
 | S18 | **(rev 3, new)** User `/ask` goes to a **default recipe** set in center config, with `namespace=user`. Eval recipes are never asked user questions in v1 | One answer path for users; recipes under evaluation can be broken without users noticing |
-| S19 | **(rev 3, new)** **One active run globally**, enforced by the analytics DB (section 6.6). Triggers (manual and, from slice 5, automatic) go into a **run outbox**: a trigger while a run is active is **queued** (`QUEUED`) and dispatched FIFO when the active run ends | All recipes share one host Ollama, so parallel runs skew latency and slow each other's indexing |
+| S19 | **(rev 3, new)** **One active run globally**, enforced by the analytics DB (section 6.6). Triggers (manual and, from slice 5, automatic) go into a **run outbox**: a trigger while a run is active is **queued** (`QUEUED`) and dispatched FIFO when the active run ends. *Rev 3.1:* cancelling a queued run **deletes** its row (`WHERE status = 'QUEUED'`); there is no `CANCELLED` status and no audit row in v1 | All recipes share one host Ollama, so parallel runs skew latency and slow each other's indexing |
 | S20 | **(rev 3, new)** **Eval results outlive recipes.** Runs, records and scores stay in the analytics store after a recipe is stopped or retired. Retiring may delete index rows and Qdrant collections, never runs. The UI shows offline recipes with their results | Comparing against an old recipe is the point; its numbers must not vanish when its processes stop |
 | S21 | **(rev 3, new)** Python namespace isolation: `indexed_documents` keyed on **`(hash, namespace)`**; **one Qdrant collection per namespace** named `<prefix>-<fingerprint>-<namespace>`. The existing `pdf-fixed` collection stays as the default recipe's `user` namespace through a **Qdrant alias**, so nothing is re-indexed | See C3. Today `exists(hash)` would skip the same bytes in the other namespace yet report `INDEXED`, and a config-fixed collection name plus deterministic point ids would let two recipes overwrite each other's points |
 | S22 | **(rev 3, new)** The **config fingerprint covers the index only** (rule in section 6.5). Query-time parameters (`k`, `min_score`) are not in it; analytics passes them explicitly and records them in the run | Resolves Q4. Two recipes that build the same index are the same index; query parameters are part of a run, not a recipe |
-| S23 | **(rev 3, new)** The recipe contract gains **`Retrieve`** and **`IndexStatus`** unary RPCs on `RagEngineService`, and `namespace` on `AskRequest` / `AskStreamRequest`. All changes are additive (section 6.4) | Resolves Q5. Still needs design review of the proto change |
+| S23 | **(rev 3, new)** The recipe contract gains **`Retrieve`** and **`IndexStatus`** unary RPCs on `RagEngineService`, and `namespace` on `AskRequest` / `AskStreamRequest`. All changes are additive (section 6.4) | Resolves Q5. Proto design approved in rev 3.1 (section 6.4) |
 | S24 | **(rev 3, new)** The recipe **records the last ingest failure per `(hash, namespace)`** (`attempts`, `reason`, `retryable`) before publishing the `FAILED` status event, and `IndexStatus` returns `INDEXED`, `FAILED` or `NOT_INDEXED` (sections 6.4, 6.5) | Today the registry only records successes, so analytics could not tell a retryable failure from a slow document, and runs would end in a bare timeout. The recipe is the source of truth for its own index, and readiness keeps one source that survives analytics restarts. Resolves Q13 |
 
 ### 3.2 Evaluation decisions (E), carried from rev 1
@@ -84,7 +85,7 @@ Rows changed in rev 3 are marked **(rev 3)**; the reason and the old wording are
 |---|---|---|
 | E1 | Labels never reference a service's chunk ids | Chunk ids change with chunking and differ between services |
 | E2 | A golden item = `question`, `golden_answer`, `evidence: [{doc_hash, text}]`; **any one** evidence passage counts | Finer than document labels; works for every service; handles facts repeated across documents |
-| E3 | Retrieval matching is **deterministic**: normalize text, then token coverage of the evidence over the **union** of the top-k chunks; hit at coverage ≥ τ | Free and reproducible; handles formatting differences and split evidence. Cosine similarity and per-chunk LLM judging rejected |
+| E3 | Retrieval matching is **deterministic**: normalize text, then token coverage of the evidence over the **union** of the top-k chunks; hit at coverage ≥ τ. *Rev 3.1:* coverage is counted through matched word 3-grams (§7.1) | Free and reproducible; handles formatting differences and split evidence. Cosine similarity and per-chunk LLM judging rejected |
 | E4 | Analytics computes retrieval metrics itself; **ranx is a test reference** (on fixtures where evidence sits in one chunk). **(rev 3)** ranx stays in a test-only dependency group; runtime code does not import it | ranx metrics are verified against TREC Eval; ranx pulls numba, which is heavy for a runtime image |
 | E5 | Judged metrics (correctness, groundedness, abstention) use **DeepEval** with a **local Ollama judge**: **`gpt-oss-20b`** on the MacBook Air M4 (rev 3, Q9) (slice 6) | No per-run cost; data stays local |
 | E6 | The judge must agree with **≥ 30 hand grades** (TPR/TNR) before its scores are shown as trusted; until then they are labelled `UNVALIDATED` | A local judge is weaker and must be checked |
@@ -107,7 +108,7 @@ Each row was raised by analysis of rev 2 against the code. Status "decided" mean
 | C4 | S15, Q7 | "The UI is new, minimal, served by center"; Q7 suggested htmx | Extend the existing React SPA (S15) | The SPA exists in `services/web` and center already serves it | Decided |
 | C5 | E8 | Paired significance test in slice 6 | Exact McNemar on hit flips in slice 1c (E8) | Without a test, the first A vs B comparison invites reading noise as signal | Decided |
 | C6 | Slice plan (not a locked decision) | Slices 1 to 6, UI in slice 4, comparison in slice 5 | Slices 1a, 1b, 1c, 1d, then 2, 3, 5, 6 (section 11) | The JTBD needs two recipes and a comparison, not the registry. Rev 2 reached it only at slice 5 | Decided |
-| C7 | S8, for slice 3 | Backfill gives every registered service every user document | Registration may declare `namespaces`, so eval-only recipes skip user documents | Every eval recipe would index every user upload for nothing and hold outbox rows when stopped | **Pending Ibrahim's approval** (recommendation, not decided) |
+| C7 | S8, for slice 3 | Backfill gives every registered service every user document | Registration may declare `namespaces`, so eval-only recipes skip user documents | Every eval recipe would index every user upload for nothing and hold outbox rows when stopped | Decided (rev 3.1) |
 
 ## 4. Users and use cases
 
@@ -173,12 +174,12 @@ The spec finalizes names and types, and writes **versioned migrations** with `CH
 `rag_service` (slice 2)
 - `id` (uuid, PK), `name`, `config_fingerprint`, **UNIQUE (`name`, `config_fingerprint`)**
 - `query_endpoint`, `ingest_stream`
-- `status`: `HEALTHY | UNHEALTHY | RETIRED`
+- `status`: `HEALTHY | UNHEALTHY` (`RETIRED` deferred with Q3)
 - `last_heartbeat_at`, `registered_at`, `updated_at`
 
 `document_index` (slice 3)
 - PK (`hash`, `service_id`, `namespace`); FKs to `document_store.hash` and `rag_service.id`
-- `namespace`: `user` only in v1 (eval documents never enter center). The spec decides whether to keep the column constrained to `user`, so the key matches the event fields, or drop it; recommendation: keep it, **pending Ibrahim's approval**
+- `namespace`: `user` only in v1 (eval documents never enter center). The column is kept, constrained to `user`, so the key matches the event fields (decided, rev 3.1)
 - `status`: `PROCESSING | INDEXED | FAILED`
 - `retries` (ingestion attempt number, the CAS key), `failure_reason`, `created_at`, `updated_at`
 
@@ -195,9 +196,9 @@ Changed:
 - `POST /services/{id}/heartbeat` → `204`; unknown id → `404`, and the service registers again.
 - `GET /services` → list with status, last heartbeat, user indexing counts (for the UI and analytics).
 - `GET /services/{id}/documents` → user-namespace index status per document.
-- `POST /services/{id}/retire` (required in slice 2, see Q3).
+- `POST /services/{id}/retire`: **deferred** (Q3).
 
-Recommendations for slices 2–3 from the rev 2 analysis, **pending Ibrahim's approval**:
+Decisions for slices 2–3 from the rev 2 analysis (lag items resolved with Q2; C7 decided in rev 3.1):
 - **Lag is read by center via `XINFO GROUPS`** (Redis 7.4 in compose reports the `lag` field), not reported in the heartbeat. `rag-server` and `rag-consumer` are separate processes, so a heartbeating server can't see a dead consumer.
 - **Hold when the group does not exist yet or `lag` is nil** (Redis can't compute lag after some trims). Holding is the cheaper failure.
 - **Config-validated invariant:** `lag_threshold + [go.outbox].batch_size < ingest stream MAXLEN`, so the backfill burst for a new service can't be trimmed before it is read.
@@ -229,15 +230,22 @@ AskRequest, AskStreamRequest: + namespace    // empty = user
 - `IndexStatus` statuses: `INDEXED` (a registry row exists for `(hash, namespace)`), `FAILED` (the last attempt failed; carries the event's `attempts`, the status-event `reason` and `retryable`), `NOT_INDEXED` (neither: never received, still processing, or the event was lost). `INDEXED` wins over any recorded failure.
 - `IndexStatus` with an empty `hashes` list doubles as the slice-1 reachability probe. Returning the fingerprint lets analytics check recipe identity on every run and on resume.
 - Errors follow today's mapping (`INVALID_ARGUMENT`, `UNAVAILABLE`).
-- The proto change needs **design review** before slice 1a code.
+- **Proto design approved (Gate P, Ibrahim, 2026-12-16):**
+  - `namespace` is an enum `Namespace { NAMESPACE_UNSPECIFIED = 0; NAMESPACE_USER = 1; NAMESPACE_EVAL = 2; }`; `UNSPECIFIED` is treated as `user`. Events keep the strings `user` / `eval`.
+  - `IndexStatus` document status is an enum with `UNSPECIFIED = 0` (never sent), `INDEXED`, `FAILED`, `NOT_INDEXED`. `reason` uses the same string values as the status event's `reason` enum.
+  - `min_score` is a plain `float`, applied as given; `0` means no threshold. `Retrieve` never falls back to `[rag].min_score`. Negative → `INVALID_ARGUMENT`.
+  - `IndexStatus.hashes` is capped by `[rag].max_document_ids` (100); above it → `INVALID_ARGUMENT`.
+  - The feature spec still carries the full `.proto` diff.
 
 ### 6.5 Python namespace isolation and config fingerprint (slice 1a)
 
 - **Registry:** `indexed_documents` keyed on `(hash, namespace)`. `exists`, `register` and counts take the namespace. Note: the registry DB file is named after the collection today (`<db_dir>/<collection>.db`); the spec decides the file layout and migrates today's `pdf-fixed.db` rows to `namespace = user`.
 - **Failure record (S24):** the registry also keeps the last ingest failure per `(hash, namespace)`: `attempts`, `reason`, `retryable`, `failed_at`. The stream consumer writes it **before** publishing the `FAILED` status event, for both job failures and `POISON_MESSAGE`. A failure with `attempts` lower than the recorded one is ignored (attempts only grow, as in center's CAS). A later success leaves the failure row in place but `IndexStatus` reports `INDEXED`. The record is kept for every namespace; center ignores it and stays the source of truth for `user` documents.
-- **Collections:** one per namespace, named `<prefix>-<fingerprint>-<namespace>`, created on first use with the configured `embedding_dim`. The consumer picks the collection from the event's namespace; `Retrieve` and `Ask` pick it from the request's.
+- **Collections:** one per namespace, named `<prefix>-<fingerprint>-<namespace>`, with the configured `embedding_dim`. *Rev 3.1:* both processes (and `make run_migrations`) ensure both namespace collections and the `hash` payload index **at startup**, tolerating "already exists"; nothing is created on the request path.
+- **Prefix config:** `[rag].collection` is renamed to **`[rag].collection_prefix`**; config validation fails with a clear message if the old key is still set. The default recipe's prefix stays `pdf-fixed`, so its names read `pdf-fixed-<fp>-user` and `pdf-fixed-<fp>-eval` (rev 3.1). The consumer picks the collection from the event's namespace; `Retrieve` and `Ask` pick it from the request's.
 - **Alias:** the default recipe's `user` collection name is a **Qdrant alias** for the existing `pdf-fixed` collection, so user documents are not re-indexed. This holds only if the fingerprint computed for today's config is the one the alias is created for; the spec includes the one-off alias step and a check that refuses to start if the `user` name resolves to nothing while `indexed_documents` has `user` rows.
-- **Fingerprint rule:** canonical JSON (sorted keys, no whitespace) of `chunk_size`, `chunk_overlap`, `embedding_model`, `embedding_dim`, `query_instruction`, a `CHUNKER_VERSION` constant and the package/parser version; sha256, truncated to **12 hex characters**. A test fails if chunking output for a fixed input changes without a `CHUNKER_VERSION` bump. Bumping the parser version (for example `pypdf`) changes the fingerprint and so creates a new index, including for `user`; the spec states how that bump is rolled out for the default recipe.
+- **Fingerprint rule:** canonical JSON (sorted keys, no whitespace) of `chunk_size`, `chunk_overlap`, `embedding_model`, `embedding_dim`, `query_instruction`, a `CHUNKER_VERSION` constant and the parser version; sha256, truncated to **12 hex characters**. A test fails if chunking output for a fixed input changes without a `CHUNKER_VERSION` bump. Bumping the parser version (for example `pypdf`) changes the fingerprint and so creates a new index, including for `user`; the spec states how that bump is rolled out for the default recipe.
+- **Parser version string (rev 3.1):** the installed versions of `pypdf` and `langchain-text-splitters`, read with `importlib.metadata`, both pinned to exact versions in `pyproject.toml`. Not the `rag-service` package version, which would create a new index on every release. The corpus manifest (golden set) records the same string.
 - `k` and `min_score` are not in the fingerprint (S22).
 
 ### 6.6 Analytics store and API
@@ -270,15 +278,15 @@ provenance: human | synthetic_reviewed
   - `GET /runs?recipe=` → run history.
   - `GET /runs/{id}` → run identity, status, progress, `failure_reason`, metrics.
   - `GET /runs/{id}/questions` → per-question results and retrieved contexts.
-  - `GET /compare?a=&b=` → per-metric deltas, per-question flips and the McNemar p-value; refuses (`409` with a reason) when golden version, corpus hash or `k` differ.
+  - `GET /compare?a=&b=` (`a`, `b` are run ids; rev 3.1) → per-metric deltas, per-question flips and the McNemar p-value; refuses (`409` with a reason) when golden version, corpus hash or `k` differ.
 
 ## 7. Metrics
 
 ### 7.1 Retrieval (slice 1b onward)
 
 - **Normalization:** lowercase, Unicode NFKC, collapse whitespace, strip punctuation (exact rules in the spec, covered by tests).
-- **Coverage(e, k):** the share of evidence passage `e`'s normalized tokens found in the union of the top-k chunks' tokens.
-- **Hit@k:** 1 if any evidence passage reaches coverage ≥ τ (start 0.8).
+- **Coverage(e, k):** the share of evidence passage `e`'s normalized tokens that are covered. A token is covered when it lies inside at least one of the passage's word 3-grams that also appears in a retrieved chunk. 3-grams are formed per chunk (never across chunk boundaries) and unioned over the top-k chunks. Stopwords are kept. *(Rev 3.1, decided:* plain token-set coverage gave 1.0 to a chunk holding every passage word in unrelated sentences.*)*
+- **Hit@k:** 1 if any evidence passage reaches coverage ≥ τ. τ starts at 0.8 and is read from config; it is tuned in slice 1b on the coverage of known-correct and known-wrong chunks from the first baseline run (Q9).
 - **Recall@k** for k ∈ {1, 3, 5, 10}, all computed from one `Retrieve` call with `k = 10` and `min_score = 0`; **MRR** = 1 / (smallest k at which Hit@k = 1), else 0; **mean coverage@k**.
 - `unanswerable` items are left out of retrieval metrics.
 - On fixtures where every evidence passage sits in one chunk, Recall@k and MRR must equal ranx's output.
@@ -358,7 +366,7 @@ A design pass (`/spartan:ux prototype`) comes first and covers every state below
 | Two triggers race | Two `QUEUED` inserts, or two dispatchers promoting at once | Same recipe: `one_queued_per_recipe` keeps one, the second caller gets the existing run. Promotion: `one_active_run` lets only one `QUEUED → PREPARING` update succeed; the loser leaves its row `QUEUED` |
 | Analytics dies with runs `QUEUED` | Queue rows in the store | On start, resume the active run (if any), then the dispatcher continues FIFO |
 | Recipe config changes (new fingerprint) | New collection, new recipe identity | New runs belong to the new recipe; the old one is shown offline with its results (S20). A run in flight across the change is `FAILED` ("recipe config changed") |
-| Recipe retired | Index rows and collections may be deleted | Runs, records and scores stay (S20) |
+| Recipe retired (retire deferred, Q3) | Index rows and collections may be deleted | Runs, records and scores stay (S20) |
 | Analytics service down | Center can't proxy | Center returns `503` for `/eval/*`; the rest of the app is unaffected |
 | Golden set or corpus edited between runs | Versions differ | Compare refuses with a reason; the UI flags the stale golden version |
 | **Registry (slice 2)** | | |
@@ -372,7 +380,7 @@ A design pass (`/spartan:ux prototype`) comes first and covers every state below
 | Service stops heartbeating | Marked `UNHEALTHY` after 3 intervals | Its outbox rows are held (no retries spent); publishing resumes on the next heartbeat |
 | Service heartbeats but its consumer is dead or behind | Group lag over threshold | Rows held until lag drops (backpressure); lag read via `XINFO GROUPS` (recommendation) |
 | Consumer group missing or lag nil | Lag unknown | Rows held (recommendation) |
-| Service never comes back | Held rows forever | Retire (Q3) |
+| Service never comes back | Held rows forever | Retire is deferred (Q3); stopgap: a `make` script deletes all registered services, and running services register again on their next start |
 | Outbox worker dies after `XADD`, before marking published | Event in stream, row `CLAIMED` | Sweeper demotes; duplicate absorbed by `(hash, service_id, namespace, attempts)` |
 | Status event arrives for a stale attempt | CAS matches 0 rows | Log, `XACK` |
 | `document_store` rebuild in the slice 3 migration | Foreign keys on would cascade-delete outbox rows | Rebuild with foreign keys off in one transaction, then `foreign_key_check` |
@@ -386,19 +394,22 @@ Slice-1-era recipes are reached through analytics config. "Health" before slice 
 **Slice 1a: Recipe contracts**
 - `namespace` in ingest and status events (schemas and fixtures).
 - Python: registry on `(hash, namespace)` with the failure record (S24), one collection per namespace and fingerprint, fingerprint rule with `CHUNKER_VERSION` test, `pdf-fixed` alias for the default recipe's `user` collection.
-- `Retrieve` and `IndexStatus` RPCs, `max_k` config, `namespace` on `Ask*` requests (after proto design review).
+- `Retrieve` and `IndexStatus` RPCs, `max_k` config, `namespace` on `Ask*` requests (proto design approved, section 6.4).
 - `rag.tools.ingest_file` gains `--namespace`.
 - Center: skips eval status events; `/ask` sends `namespace = user` to the default recipe.
 - *Accept:* `ingest_file --namespace eval` indexes into the eval collection; `Retrieve` returns the top 10 with `min_score = 0`; the existing e2e suite stays green.
 
 **Golden set** (authored in parallel with 1a)
-- 20–30 reviewed evidence items. `lint` comes first: every evidence passage must reach coverage 1.0 in its own document's text as extracted by the reference extractor (`rag.adapters.parsers`). The parser version is recorded in the corpus manifest.
+- 20–30 reviewed evidence items. `lint` comes first: every evidence passage must reach coverage 1.0 in its own document's text as extracted by the reference extractor (`rag.adapters.parsers`). The parser version (same string as the fingerprint, §6.5) is recorded in the corpus manifest. Analytics reaches the extractor through a uv path dependency on `rag-service` in a **`golden` dependency group** used only by `lint` and `corpus text`; the analytics runtime image installs without it (rev 3.1).
+- `lint` also requires each evidence passage's normalized token sequence to occur **contiguously** in its document (rev 3.1, decided).
+- Matcher, golden schema and loader, corpus manifest and `lint` are built in **`services/analytics`** (uv, Python 3.13) as part of the golden set work, so slice 1b scores with the same matcher that lint uses (rev 3.1, decided).
 - Markdown and text documents first; NIST PDF items only after lint passes on them.
-- Corpus: Q10 (recommendation: reuse `evals/corpus` for slice 1).
+- Corpus: `evals/corpus` (Q10, resolved). Its 40 existing questions are drafts; each item needs evidence passages.
 
 **Slice 1b: Analytics core against recipe A**
-- Golden set + `lint`, corpus manifest, store, ingestion driver, readiness, collect, score, analytics API, single-run executor, resume, ranx parity tests.
-- *Accept:* a run reaches `COMPLETE`; two runs on an unchanged recipe give identical retrieval metrics; metrics match ranx on single-chunk fixtures.
+- Golden set + `lint`, corpus manifest, store, ingestion driver, readiness, collect, score, analytics API, resume, ranx parity tests.
+- **Run outbox** (S19): triggers insert `QUEUED` runs; one dispatcher promotes FIFO with one active run at a time; one queued run per recipe (idempotent trigger); `POST /runs/{id}/cancel` for queued runs.
+- *Accept:* a run reaches `COMPLETE`; two runs on an unchanged recipe give identical retrieval metrics; metrics match ranx on single-chunk fixtures; a trigger while a run is active is queued and runs after it; cancelling a queued run removes it.
 
 **Slice 1c: Recipe B and compare**
 - Compose `recipe-b` profile: a second `rag-consumer` + `rag-server` with their own config and ingest stream. It is eval-only by construction, because center only publishes user documents to the default recipe's stream.
@@ -412,15 +423,15 @@ Slice-1-era recipes are reached through analytics config. "Health" before slice 
 
 **Slice 2: Registry and heartbeats**
 - `rag_service` table, register / heartbeat / list APIs, health sweeper; both Python processes register on startup and heartbeat. Analytics reads recipes from the registry instead of config.
-- **Retire is required here:** every config change creates a new `service_id`, and dead `UNHEALTHY` services would accumulate held outbox rows per user upload once slice 3 lands.
-- *Accept:* restart keeps the same id; a stopped service turns `UNHEALTHY` after 3 intervals and `HEALTHY` on return; center restart doesn't mark live services unhealthy; a retired service gets no new rows.
+- **Retire is deferred (Q3, Ibrahim, 2026-12-16).** Known cost: every config change creates a new `service_id`, and dead `UNHEALTHY` services accumulate held outbox rows per user upload once slice 3 lands. Until retire lands, the `make` cleanup script (Q3) deletes all registered services; running ones register again.
+- *Accept:* restart keeps the same id; a stopped service turns `UNHEALTHY` after 3 intervals and `HEALTHY` on return; center restart doesn't mark live services unhealthy.
 
 **Slice 3: Per-service user indexing**
 - `document_index` for `user` + data migration (section 6.1 risks), outbox per `(hash, service_id, namespace)`, backfill sweep, per-service streams with an hours-sized cap, holding (unhealthy or lag over threshold), status consumer keyed on `(hash, service_id, namespace, attempts)`. `GET /documents` and `ResolveUploads` move to `document_index`.
 - *Accept:* a second service registering gets every existing user document indexed; stopping one service holds only its rows while the other keeps indexing; the slice 3 rows in section 10 pass; mutation check: removing the `claimed_by` fence or the hold condition turns a test red.
 
 **Slice 5: Automatic runs**
-- Automatic trigger (Q8) when a recipe appears or changes.
+- A fingerprint worker in analytics (Q8) enqueues a run into the existing run outbox (from slice 1b) for every fingerprint not yet covered. Golden-set-change triggers are deferred.
 - *Accept:* registering a service with a new config fingerprint leads to a `COMPLETE` run with no manual steps.
 
 **Slice 6: Judge, calibration and CI gate**
@@ -433,15 +444,15 @@ Rev 2's slice 4 (UI) is now slice 1d; rev 2's slice 5 comparison moved to 1c.
 
 - **Q1.** *Resolved (Ibrahim, 2026-12-16):* 10 s heartbeat interval, 30 s timeout (3 missed intervals, S3).
 - **Q2.** *Resolved (Ibrahim, 2026-12-16):* center reads lag via `XINFO GROUPS`, holds when the group is missing or lag is nil, and validates `lag_threshold + batch_size < MAXLEN` (section 6.2). The threshold value itself is set in the slice 3 spec.
-- **Q3.** Retiring a service (now **required in slice 2**): a manual `RETIRED` status that stops backfill and releases or blocks its held rows; cleanup of its index rows and Qdrant collections; never its eval results (S20).
+- **Q3.** *Deferred (Ibrahim, 2026-12-16).* Retiring a service: a manual `RETIRED` status that stops backfill and releases or blocks its held rows; cleanup of its index rows and Qdrant collections; never its eval results (S20). Stopgap (decided): this is a POC, so a script runnable via `make` deletes all registered services (and their held rows); it is acceptable that running services register again on their next start (section 10).
 - **Q4.** *Resolved:* the fingerprint covers the index only (S22, rule in section 6.5).
-- **Q5.** *Resolved:* `Retrieve` and `IndexStatus` unary RPCs on `RagEngineService` (S23). The proto change still needs design review.
+- **Q5.** *Resolved:* `Retrieve` and `IndexStatus` unary RPCs on `RagEngineService` (S23). Proto design approved in rev 3.1 (section 6.4).
 - **Q6.** *Resolved, reframed:* querying from the UI already works through `/ask`; it goes to a default recipe (S18). Eval recipes are not queryable by users in v1.
 - **Q7.** *Resolved:* extend the existing React SPA (S15).
-- **Q8.** *Resolved (Ibrahim, 2026-12-16), slice 5:* a worker in the analytics service ensures every new fingerprint gets an eval run. Runs go through a **run outbox** in the analytics store, and only one entry is processed at a time (consistent with S19). Triggering on a golden-set change is **deferred**. Open details for the slice 5 spec, with recommendations pending approval: (a) a fingerprint counts as covered when it has a `COMPLETE`, active or queued run under the current golden version and corpus hash, so the worker never queues a duplicate; (b) a `FAILED` or `INCOMPLETE` automatic run is not retried automatically, to avoid loops against a broken recipe, and a manual run retries it; (c) *resolved:* a manual trigger while a run is active is queued in the run outbox (S19); the run outbox therefore arrives in slice 1b, and slice 5 only adds the fingerprint worker as a second producer.
-- **Q9.** Partly resolved (Ibrahim, 2026-12-16): Python packaging is **uv**. Hardware is a local MacBook Air M4 running Ollama with the Qwen3 embedding model (`qwen3-embedding:4b`). Judge model *resolved:* **`gpt-oss-20b` on local Ollama** (about 16 GB; `gpt-oss-120b` needs roughly 60–65 GB, more than a MacBook Air M4 offers, and running it on Groq would break E5's local, no-cost judge). The judge model digest is recorded per run (section 7.3). Still open: coverage threshold τ and tokenization (start τ = 0.8, tuned on the coverage distribution), CI gate parameters.
+- **Q8.** *Resolved (Ibrahim, 2026-12-16), slice 5:* a worker in the analytics service ensures every new fingerprint gets an eval run. Runs go through a **run outbox** in the analytics store, and only one entry is processed at a time (consistent with S19). Triggering on a golden-set change is **deferred**. Details, *resolved (Ibrahim, 2026-12-16)*: (a) a fingerprint counts as covered when it has a `COMPLETE`, active or queued run under the current golden version and corpus hash, so the worker never queues a duplicate; (b) a `FAILED` or `INCOMPLETE` automatic run is not retried automatically, to avoid loops against a broken recipe, and a manual run retries it; (c) *resolved:* a manual trigger while a run is active is queued in the run outbox (S19); the run outbox therefore arrives in slice 1b, and slice 5 only adds the fingerprint worker as a second producer.
+- **Q9.** Partly resolved (Ibrahim, 2026-12-16): Python packaging is **uv**. Hardware is a local MacBook Air M4 running Ollama with the Qwen3 embedding model (`qwen3-embedding:4b`). Judge model *resolved:* **`gpt-oss-20b` on local Ollama** (about 16 GB; `gpt-oss-120b` needs roughly 60–65 GB, more than a MacBook Air M4 offers, and running it on Groq would break E5's local, no-cost judge). The judge model digest is recorded per run (section 7.3). τ and tokenization *resolved (rev 3.1)*: τ starts at 0.8 and is tuned in slice 1b on real retrieved chunks; coverage is counted through matched word 3-grams (§7.1). Still open: CI gate parameters.
 - **Q10.** *Resolved (Ibrahim, 2026-12-16):* reuse `evals/corpus` (NIST CSF 2.0 PDF, Jekyll and Hyde, Rust ownership, Kubernetes pods; licences already recorded in its README). Ibrahim will revisit its 40 questions as drafts for the golden set; each needs evidence passages. E10's FRR and SR Linux docs are reconsidered for slice 6.
-- **Q11.** Retry cap *resolved (Ibrahim, 2026-12-16):* 3, matching the recipe's `[ingestion].max_attempts`. Still open: progress window and readiness timeout (the NIST PDF takes the longest to embed; measure, then set).
+- **Q11.** Retry cap *resolved (Ibrahim, 2026-12-16):* 3, matching the recipe's `[ingestion].max_attempts`. Progress window and readiness timeout *resolved (rev 3.1)*: both configurable, starting at a 10 min progress window and a 45 min readiness timeout. Measure the NIST PDF's indexing time on the M4 in slice 1b, then set the window to about 2× the slowest document and the timeout to about 1.5× the whole corpus.
 - **Q12.** *Resolved (Ibrahim, 2026-12-16):* any error → `INCOMPLETE`. With ~30 questions, one missing record changes recall by about 3 points.
 - **Q13.** *Resolved (Ibrahim, 2026-12-16):* the recipe records the last failure per `(hash, namespace)` and `IndexStatus` returns it (S24). Rejected alternative: analytics runs its own consumer group on `ingest.status`. That would survive restarts too (Redis keeps a group's position), but it duplicates center's status worker in Python, gives readiness a second source, and depends on the status stream's `maxlen` not trimming past the group. Revisit when external sidecar recipes arrive (slice 2 onward), because then each sidecar must implement the failure record.
 
