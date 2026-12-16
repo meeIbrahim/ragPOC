@@ -54,7 +54,7 @@ def accepted(validator: jsonschema.Draft202012Validator, path: Path) -> bool:
 
 def test_fixture_sets_are_not_empty():
     # A glob that matches nothing would make every test below pass for no reason.
-    assert len(INGEST_FIXTURES) == 3
+    assert len(INGEST_FIXTURES) == 5
     assert len(VALID_STATUS_FIXTURES) == 7
     assert len(INVALID_STATUS_FIXTURES) >= 14
 
@@ -192,9 +192,22 @@ def test_ingest_parse_rejects_an_invalid_namespace(namespace):
         IngestEvent.parse(json.dumps(go_ingest() | {"namespace": namespace}))
 
 
-@pytest.mark.parametrize("name", ["ingest_event.json", "ingest_event_millis.json", "ingest_event_whole_second.json"])
-def test_go_ingest_fixtures_parse_as_user(name):
-    assert IngestEvent.parse((FIXTURES / name).read_bytes()).namespace is Namespace.USER
+@pytest.mark.parametrize(
+    ("name", "namespace"),
+    [
+        ("ingest_event.json", Namespace.USER),
+        ("ingest_event_millis.json", Namespace.USER),
+        ("ingest_event_whole_second.json", Namespace.USER),
+        ("ingest_event_eval.json", Namespace.EVAL),
+        ("ingest_event_no_namespace.json", Namespace.USER),  # an old producer (PRD section 10)
+    ],
+)
+def test_ingest_fixtures_parse_with_their_namespace(name, namespace):
+    assert IngestEvent.parse((FIXTURES / name).read_bytes()).namespace is namespace
+
+
+def test_the_legacy_ingest_fixture_has_no_namespace():
+    assert "namespace" not in fixture_dict("ingest_event_no_namespace.json")
 
 
 @pytest.mark.parametrize("missing", ["id", "hash", "filename", "bucket_path", "size", "attempts", "created_at", "schema_version"])

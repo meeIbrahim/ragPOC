@@ -41,6 +41,9 @@ func ingestFixtures() []struct {
 	millis.Attempts, millis.Filename = 1, "Notes.TXT"
 	whole.CreatedAt = time.Date(2026, 10, 14, 10, 0, 0, 0, time.UTC)
 	whole.Attempts, whole.Filename = 2, "README.md"
+	// Center never publishes eval events; this pins the bytes another producer has to match.
+	eval := nanos
+	eval.Namespace = NamespaceEval
 
 	return []struct {
 		file          string
@@ -50,6 +53,7 @@ func ingestFixtures() []struct {
 		{"ingest_event.json", nanos, "2026-10-14T10:00:00.123456789Z"},
 		{"ingest_event_millis.json", millis, "2026-10-14T10:00:00.123Z"},
 		{"ingest_event_whole_second.json", whole, "2026-10-14T10:00:00Z"},
+		{"ingest_event_eval.json", eval, "2026-10-14T10:00:00.123456789Z"},
 	}
 }
 
@@ -96,6 +100,24 @@ func TestIngestEventFixtures(t *testing.T) {
 				t.Errorf("round trip mismatch: %+v", back)
 			}
 		})
+	}
+}
+
+// ingest_event_no_namespace.json is what center sent before the field existed. Go can no longer
+// produce it, so it is hand-written and must stay out of the list that -update rewrites.
+func TestLegacyIngestFixtureHasNoNamespace(t *testing.T) {
+	const legacy = "ingest_event_no_namespace.json"
+	for _, fx := range ingestFixtures() {
+		if fx.file == legacy {
+			t.Fatalf("%s is generated; -update would add a namespace to it", legacy)
+		}
+	}
+	var ev StreamIngestionEvent
+	if err := json.Unmarshal(readFixture(t, legacy), &ev); err != nil {
+		t.Fatal(err)
+	}
+	if ev.Namespace != "" || ev.Hash != testHash {
+		t.Errorf("event = %+v; want the test hash and no namespace", ev)
 	}
 }
 
