@@ -119,6 +119,9 @@ func TestAskStreamSendsQueryAndHashes(t *testing.T) {
 					t.Errorf("document_ids = %v, want %v", req.GetDocumentIds(), tc.hashes)
 				}
 			}
+			if got := req.GetNamespace(); got != ragv1.Namespace_NAMESPACE_USER {
+				t.Errorf("namespace = %v, want NAMESPACE_USER stated explicitly (PRD S18)", got)
+			}
 			if req.GetUserId() != "" || len(req.GetChatHistory()) != 0 {
 				t.Errorf("user_id/chat_history = %q/%v, want empty (PRD L8, L9)", req.GetUserId(), req.GetChatHistory())
 			}

@@ -43,11 +43,15 @@ type fakeStore struct {
 	deadline time.Time
 	hadDL    bool
 
+	pings      int
 	pingErr    error
 	ctxErrSeen error
 }
 
-func (f *fakeStore) Ping(ctx context.Context) error { return f.pingErr }
+func (f *fakeStore) Ping(ctx context.Context) error {
+	f.pings++
+	return f.pingErr
+}
 
 func (f *fakeStore) ApplyIndexed(ctx context.Context, hash string, attempts int, now time.Time) (bool, error) {
 	f.deadline, f.hadDL = ctx.Deadline()
@@ -255,5 +259,52 @@ func TestHandleIndexedIgnoresRetryableAndReason(t *testing.T) {
 	}
 	if len(store.failed) != 0 || len(store.indexed) != 1 || store.indexed[0].attempts != 2 {
 		t.Fatalf("calls = %+v / %+v", store.indexed, store.failed)
+	}
+}
+
+// An eval event must never reach the store: for a user document with the same hash and attempt
+// it would change that document (PRD S17). Every store method fails here, so a call would also
+// lose the ack.
+func TestHandleSkipsEvalEventsWithoutTouchingTheStore(t *testing.T) {
+	for _, fixture := range []string{"status_indexed_eval.json", "status_failed_eval.json"} {
+		t.Run(fixture, func(t *testing.T) {
+			down := errors.New("database is locked")
+			store := &fakeStore{err: down, pingErr: down}
+			if ack := newHandler(store).Handle(context.Background(), entryFromFixture(t, fixture)); !ack {
+				t.Error("not acked: the entry would be redelivered forever")
+			}
+			if store.calls() != 0 || store.pings != 0 {
+				t.Errorf("store was called: indexed %+v, failed %+v, pings %d", store.indexed, store.failed, store.pings)
+			}
+		})
+	}
+}
+
+// A producer that predates the namespace field reports on user documents.
+func TestHandleAppliesAnEventWithoutNamespaceAsUser(t *testing.T) {
+	store := &fakeStore{indexedResult: true}
+	if ack := newHandler(store).Handle(context.Background(), entryFromFixture(t, "status_indexed_no_namespace.json")); !ack {
+		t.Fatal("not acked")
+	}
+	want := applyIndexedCall{fixtureHash, 0, fixedNow}
+	if len(store.indexed) != 1 || store.indexed[0] != want || len(store.failed) != 0 {
+		t.Fatalf("calls = %+v / %+v, want one %+v", store.indexed, store.failed, want)
+	}
+}
+
+// The log line is the only trace of a skipped event, so it must identify the event.
+func TestHandleLogsASkippedEvalEvent(t *testing.T) {
+	var logs strings.Builder
+	h := NewHandler(&fakeStore{}, 3, 5*time.Second, slog.New(slog.NewTextHandler(&logs, nil)))
+	h.Handle(context.Background(), entryFromFixture(t, "status_failed_eval.json"))
+
+	line := strings.TrimSpace(logs.String())
+	if line == "" || strings.Contains(line, "\n") {
+		t.Fatalf("want exactly one log line, got %q", line)
+	}
+	for _, want := range []string{"level=INFO", "entry=1-0", "hash=" + fixtureHash, "attempts=1", "status=FAILED", "namespace=eval"} {
+		if !strings.Contains(line, want) {
+			t.Errorf("log line lacks %q: %s", want, line)
+		}
 	}
 }

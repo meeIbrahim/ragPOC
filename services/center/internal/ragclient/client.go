@@ -32,9 +32,10 @@ type Client struct {
 	deadline time.Duration
 }
 
-// New builds a client for [rag_grpc].host:port. It does not dial: the connection is made on
-// the first ask, so the center starts (and ingests) while rag-server is down. Plaintext is
-// deliberate: compose binds the port to 127.0.0.1 and v1 has no auth (PRD L8).
+// New builds a client for [rag_grpc].host:port, the default recipe: the only one that answers
+// user questions (PRD S18). It does not dial: the connection is made on the first ask, so the
+// center starts (and ingests) while rag-server is down. Plaintext is deliberate: compose binds
+// the port to 127.0.0.1 and v1 has no auth (PRD L8).
 func New(cfg config.Config) (*Client, error) {
 	target := net.JoinHostPort(cfg.RAGGRPC.Host, strconv.Itoa(cfg.RAGGRPC.Port))
 	return newClient(target, cfg.Go.Ask.Deadline.Std(),
@@ -55,8 +56,9 @@ func (c *Client) Close() error {
 }
 
 // AskStream streams an answer to query, searching only the documents with the given content
-// hashes (empty searches all). The whole stream runs under [go.ask].deadline. Stopping the
-// loop, cancelling ctx or reaching the deadline cancels the RPC, so Python stops calling Groq.
+// hashes (empty searches all). It always asks for the user namespace, and callers cannot choose
+// another. The whole stream runs under [go.ask].deadline. Stopping the loop, cancelling ctx or
+// reaching the deadline cancels the RPC, so Python stops calling Groq.
 // At most one error is yielded, always last: ErrInvalidQuery, ErrRAGUnavailable,
 // context.Canceled when ctx was cancelled, or another error for anything unexpected.
 func (c *Client) AskStream(ctx context.Context, query string, hashes []string) iter.Seq2[Message, error] {
@@ -64,7 +66,11 @@ func (c *Client) AskStream(ctx context.Context, query string, hashes []string) i
 		callCtx, cancel := context.WithTimeout(ctx, c.deadline)
 		defer cancel()
 
-		stream, err := c.stub.AskStream(callCtx, &ragv1.AskStreamRequest{Query: query, DocumentIds: hashes})
+		stream, err := c.stub.AskStream(callCtx, &ragv1.AskStreamRequest{
+			Query:       query,
+			DocumentIds: hashes,
+			Namespace:   ragv1.Namespace_NAMESPACE_USER,
+		})
 		if err != nil {
 			yield(Message{}, mapError(ctx, err))
 			return
