@@ -34,6 +34,7 @@ from rag.core.config_reader import Config
 from rag.ingest.errors import IngestError
 from rag.ports import DependencyUnavailable
 from rag.query.service import QueryUnavailable
+from rag.transport.status_event import Namespace
 from rag.tools import ingest_file
 
 EVALS = Path(__file__).resolve().parent
@@ -113,7 +114,7 @@ def ingest_corpus(config: Config, files: list[Path]) -> list[str]:
     wait = (config.rag.consumer.job_timeout + config.rag.consumer.watchdog_grace).total_seconds()
     failures = []
     for path in files:
-        if registry.exists(hashlib.sha256(path.read_bytes()).hexdigest()):
+        if registry.exists(hashlib.sha256(path.read_bytes()).hexdigest(), Namespace.USER):
             print(f"already indexed: {path.name}")
             continue
         print(f"ingesting {path.name} (waits up to {wait:.0f}s)")

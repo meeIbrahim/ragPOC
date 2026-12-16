@@ -9,6 +9,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator, Sequence
 
 from rag.ports import Hit, IndexedDocument, Point, Vector
+from rag.transport.status_event import Namespace
 
 
 class _Recorder:
@@ -137,21 +138,23 @@ class FakeLLM(_Recorder):
 class FakeRegistry(_Recorder):
     def __init__(self, indexed: Sequence[str] = ()) -> None:
         super().__init__()
-        # Pre-indexed hashes have no row details (None); registered ones keep theirs.
-        self.rows: dict[str, IndexedDocument | None] = dict.fromkeys(indexed)
+        # Pre-indexed hashes are user documents with no row details (None); registered ones keep theirs.
+        self.rows: dict[tuple[str, Namespace], IndexedDocument | None] = {
+            (hash, Namespace.USER): None for hash in indexed
+        }
 
-    def exists(self, hash: str) -> bool:
-        self._record("exists", hash)
-        return hash in self.rows
+    def exists(self, hash: str, namespace: Namespace) -> bool:
+        self._record("exists", hash, namespace)
+        return (hash, namespace) in self.rows
 
     def register(self, document: IndexedDocument) -> None:
         self._record("register", document)
-        self.rows.setdefault(document.hash, document)
+        self.rows.setdefault((document.hash, document.namespace), document)
 
-    def count(self) -> int:
-        self._record("count")
-        return len(self.rows)
+    def count(self, namespace: Namespace) -> int:
+        self._record("count", namespace)
+        return sum(1 for _, ns in self.rows if ns == namespace)
 
-    def clear(self) -> None:
-        self._record("clear")
-        self.rows = {}
+    def clear(self, namespace: Namespace) -> None:
+        self._record("clear", namespace)
+        self.rows = {key: row for key, row in self.rows.items() if key[1] != namespace}

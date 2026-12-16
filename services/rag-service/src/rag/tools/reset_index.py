@@ -19,6 +19,7 @@ from collections.abc import Sequence
 
 from rag.core import config_reader, wiring
 from rag.ports import DependencyUnavailable, IndexRegistry, VectorIndex
+from rag.transport.status_event import Namespace
 
 EXIT_OK = 0
 EXIT_NOT_CONFIRMED = 1
@@ -29,13 +30,13 @@ def run(index: VectorIndex, registry: IndexRegistry, collection: str, yes: bool)
     # A dropped collection (e.g. after an embedding_dim change) still leaves registry rows that
     # would make every re-ingest skip, so the rows are cleared either way.
     exists = index.collection_exists()
-    points, rows = (index.count() if exists else 0), registry.count()
+    points, rows = (index.count() if exists else 0), registry.count(Namespace.USER)
     where = f"{points} points from {collection!r}" if exists else f"no points ({collection!r} does not exist)"
     if not yes:
         print(f"would delete {where} and {rows} indexed_documents rows; run again with --yes to do it")
         return EXIT_NOT_CONFIRMED
     # Rows first: a crash in between leaves points without rows, which re-ingest replaces.
-    registry.clear()
+    registry.clear(Namespace.USER)
     if exists:
         index.clear()
     print(f"deleted {where} and {rows} indexed_documents rows")

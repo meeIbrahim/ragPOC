@@ -20,6 +20,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
 
+from rag.transport.status_event import Namespace
+
 Vector = list[float]
 
 
@@ -69,9 +71,10 @@ class Hit:
 
 @dataclass(frozen=True)
 class IndexedDocument:
-    """A row of indexed_documents: its presence means the document is fully indexed."""
+    """A row of indexed_documents: its presence means the document is fully indexed in that namespace."""
 
     hash: str
+    namespace: Namespace
     filename: str
     object_path: str
     chunk_count: int
@@ -134,12 +137,13 @@ class LLM(Protocol):
 
 
 class IndexRegistry(Protocol):
-    def exists(self, hash: str) -> bool: ...
+    # No namespace has a default: a caller that forgets it must fail, not silently mean user.
+    def exists(self, hash: str, namespace: Namespace) -> bool: ...
 
     def register(self, document: IndexedDocument) -> None:
-        """Insert the row; an existing row for the hash is kept as is."""
+        """Insert the row; an existing row for the (hash, namespace) is kept as is."""
         ...
 
-    def count(self) -> int: ...
+    def count(self, namespace: Namespace) -> int: ...
 
-    def clear(self) -> None: ...
+    def clear(self, namespace: Namespace) -> None: ...

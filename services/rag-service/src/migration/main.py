@@ -2,7 +2,7 @@ import logging
 
 from migration.qdrant_collection_v1 import QdrantCollection
 from migration.qdrant_payload_index_v2 import QdrantPayloadIndex
-from migration.sqlite_create_table_v1 import CreateSqLiteTables
+from migration.sqlite_registry_v2 import SqliteRegistry
 from rag.core import config_reader, logging_setup, qdrant_manager
 
 logger = logging.getLogger(__name__)
@@ -10,7 +10,7 @@ logger = logging.getLogger(__name__)
 # In order: the payload index needs the collection. The MinIO buckets are created by the Go
 # service (`make go_migrate`), not here.
 MIGRATIONS = [
-    CreateSqLiteTables,
+    SqliteRegistry,
     QdrantCollection,
     QdrantPayloadIndex,
 ]
