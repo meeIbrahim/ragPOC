@@ -402,3 +402,35 @@ def test_t17_real_the_same_hash_under_two_fingerprints_keeps_both_point_sets(rea
     second.upsert([Point(HASH, "a.pdf", 0, "recipe two", vector(1.0))])
     assert [h.text for h in first.search(vector(1.0), 5, 0.0, [])] == ["recipe one"]
     assert [h.text for h in second.search(vector(1.0), 5, 0.0, [])] == ["recipe two"]
+
+
+# ---- T10: the repair after lost Qdrant data, over a real SQLite registry
+
+def test_t10_lost_collections_are_repaired_by_reset_index_and_another_run(rag_config, monkeypatch, capsys):
+    from datetime import UTC, datetime
+
+    from fakes import FakeIndex
+    from migration.sqlite_registry_v2 import migrate_registry
+    from rag.adapters.sqlite_index_registry import SqliteIndexRegistry
+    from rag.core.fingerprint import index_name
+    from rag.ports import IndexedDocument
+    from rag.tools import reset_index
+
+    migrate_registry(rag_config.rag, rag_config.sqlite.dir)
+    registry = SqliteIndexRegistry(index_name(rag_config.rag), rag_config.sqlite.dir)
+    registry.register(IndexedDocument(HASH, Namespace.USER, "guide.pdf", "aa/bb/" + HASH, 3, datetime.now(UTC)))
+    server = FakeQdrantServer()
+    user = collection_name(rag_config.rag, Namespace.USER)
+
+    with pytest.raises(RuntimeError, match="make reset_index ARGS=--yes") as excinfo:
+        QdrantCollection(server).run()
+    assert user in str(excinfo.value) and server.collections == {}
+
+    # The collection is missing, so reset_index must still clear the rows.
+    monkeypatch.setattr(reset_index.wiring, "index", lambda config, namespace: FakeIndex(exists=False))
+    assert reset_index.main(["--yes"]) == 0
+    assert registry.count(Namespace.USER) == 0
+    capsys.readouterr()
+
+    QdrantCollection(server).run()
+    assert user in server.collections and collection_name(rag_config.rag, Namespace.EVAL) in server.collections
