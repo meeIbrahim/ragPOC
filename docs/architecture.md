@@ -207,7 +207,9 @@ sequenceDiagram
     P->>R2: XADD IngestionStatus {hash, INDEXED or FAILED, attempts, namespace}
     P->>R1: XACK (only after publish)
     R2->>G: XREADGROUP
-    alt INDEXED(N)
+    alt namespace is not user
+        Note over G: log only, no DB write
+    else INDEXED(N)
         G->>DB: UPDATE status = INDEXED WHERE hash AND retries = N AND status = PROCESSING
     else FAILED(N), retryable, N+1 under max_attempts
         G->>DB: tx: retries = N+1 + INSERT outbox PENDING
@@ -215,7 +217,7 @@ sequenceDiagram
         G->>DB: status = FAILED, failure_reason = reason
     end
     Note over G,DB: 0 rows = stale or duplicate event: log and ack
-    G->>R2: XACK (only after commit)
+    G->>R2: XACK (user events: only after commit)
 ```
 
 Python owns its consumer group on `ingest.docs`; Go owns its group on `ingest.status`. Each job is
@@ -242,7 +244,7 @@ sequenceDiagram
     alt ids given but none INDEXED
         A-->>B: empty sources + "No relevant information" delta, no Python call
     else
-        A->>S: AskStream(question, document_ids) with [go.ask].deadline
+        A->>S: AskStream(question, document_ids, namespace=user) with [go.ask].deadline
         S->>E: embed query (with query instruction)
         S->>Q: search top_k, filter by hash, min_score
         alt no chunk above min_score
