@@ -1,0 +1,29 @@
+{
+  "chunker_version": 1,
+  "parser_version": "pypdf==6.16.2;langchain-text-splitters==1.1.2",
+  "chunk_size": 200,
+  "chunk_overlap": 40,
+  "chunks": {
+    "golden.md": [
+      "# Harbour logbook",
+      "The harbour master keeps a logbook of every vessel that enters the outer basin. Each entry names the vessel, the pilot who guided it, and the hour of the tide at which it passed the breakwater.",
+      "## Morning arrivals",
+      "The first ferry reached the quay before the fog lifted. Its captain reported a slow crossing, and the pilot noted that the channel buoys had drifted a few metres to the east overnight. The harbour",
+      "to the east overnight. The harbour master sent a launch to move them back, and the work took most of the morning because the tide was already turning against the crew.",
+      "Two fishing boats followed within the hour. Both carried a full catch of herring, which the market weighed and sorted before the shops opened.",
+      "## Evening departures\n\nThe last cargo ship left at dusk with a load of timber and grain. The harbour master signed the departure form and recorded the weather as clear with a light westerly wind."
+    ],
+    "golden.pdf": [
+      "Annual report of the river authority this year.\nThe authority keeps forty kilometres of channel.\nEleven locks lie between the reservoir and sea.\nDredging was finished in the early spring days.",
+      "Depth at low water is now a full three metres.\nLarger barges now pass without any unloading.\nRevenue from lock fees rose for a third year.\nThe new timetable lets barges pass in convoys.",
+      "Next year the two oldest lock gates are fixed.\nA survey of the eastern bank will follow soon."
+    ],
+    "golden.txt": [
+      "Notes on the lighthouse keeper's daily round. At first light the keeper climbs the spiral stair and extinguishes the lamp, then wipes the salt from the glass so that the beam stays sharp through the",
+      "that the beam stays sharp through the next night.",
+      "At noon the keeper checks the fog signal and the oil reserve, and writes the figures in the station journal. Any fault is reported to the district office by radio before the afternoon supply boat",
+      "radio before the afternoon supply boat arrives.",
+      "At dusk the lamp is lit again. The keeper stays on watch until the relief arrives, recording passing ships, the state of the sea and the visibility in nautical miles."
+    ]
+  }
+}
