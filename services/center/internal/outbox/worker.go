@@ -160,6 +160,7 @@ func (w *Worker) publishMessage(ctx context.Context, msg *domain.OutboxMessage, 
 		BucketPath:    document.PermBucketPath,
 		Size:          document.Size,
 		Attempts:      document.Retries,
+		Namespace:     events.NamespaceUser,
 		CreatedAt:     now,
 		SchemaVersion: w.cfg.SchemaVersion,
 	}
