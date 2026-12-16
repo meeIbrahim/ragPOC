@@ -74,7 +74,7 @@ stack: `cd services/web && npm run dev`, then open http://localhost:5173.
 ## Host dev loop
 
 `make up` starts only MinIO, Redis and Qdrant. Then `make go_migrate` (SQLite and buckets),
-`make run_migrations` (Python SQLite and the Qdrant collection), `make run_worker` and
+`make run_migrations` (Python SQLite and the Qdrant collections; the only step that creates them), `make run_worker` and
 `make run_server`. See [services/rag-service/README.md](services/rag-service/README.md).
 
 ## Repository layout
