@@ -1,4 +1,4 @@
-.PHONY: grpc-generate run_migrations run_worker run_server reset_index eval test test-integration e2e e2e-faults up stack down demo demo-reset go_migrate go_migrate_down
+.PHONY: grpc-generate proto-check run_migrations run_worker run_server reset_index eval test test-integration e2e e2e-faults up stack down demo demo-reset go_migrate go_migrate_down
 
 # Compose project of this checkout: compose's own default (the folder name, normalized), set
 # explicitly so `make down` always matches what `make stack` started, and demo-reset only ever
@@ -24,6 +24,17 @@ grpc-generate:
 	rm services/rag-service/src/generated/rag_pb2_grpc.py.bak
 	cd services/center/tools && go tool buf generate ../../../protos --template ../../../protos/buf.gen.yaml
 
+# Lint plus a backward-compatibility check of protos/ against the local PROTO_BASE branch, so a
+# renumbered or retyped field fails `make test` before a running center or analytics reads it
+# wrong. The git common dir is the main repo's .git even from a linked worktree, where .git is a
+# file buf can't read.
+PROTO_BASE ?= main
+proto-check:
+	@git rev-parse --verify -q "$(PROTO_BASE)" >/dev/null || { echo "proto-check: no local '$(PROTO_BASE)' branch; run: git fetch origin $(PROTO_BASE):$(PROTO_BASE)" >&2; exit 1; }
+	cd services/center/tools && go tool buf lint ../../../protos
+	cd services/center/tools && go tool buf breaking ../../../protos \
+		--against "$$(git rev-parse --path-format=absolute --git-common-dir)#branch=$(PROTO_BASE),subdir=protos"
+
 # Needs Qdrant (`make up`); needs no Ollama and leaves the stack running. MinIO buckets are
 # created by `make go_migrate`.
 run_migrations:
@@ -48,7 +59,7 @@ eval:
 
 # The web suite reinstalls only when the lockfile is newer than the last install; the build is
 # the type check.
-test:
+test: proto-check
 	cd services/center && go test -race ./...
 	cd services/rag-service && uv run pytest
 	cd services/web && { { [ -f node_modules/.package-lock.json ] && [ ! package-lock.json -nt node_modules/.package-lock.json ]; } || npm ci --ignore-scripts; } && npm test && npm run build
