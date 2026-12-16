@@ -6,7 +6,7 @@
 | Date | 2026-12-16 |
 | Owner | Ibrahim |
 | Suggested repo path | `docs/rag-eval-prd.md`; analytics code in `services/analytics/`; recipe contract changes in `protos/`, `contracts/events/` and `services/rag-service/`; registry and indexing changes in `services/center/`; UI in `services/web/` |
-| Related | `docs/rag-eval-prd-rev2.md` (rev 2, kept for history), `docs/05 Design change 2026-12-16 registry and per-service indexing.md`, `docs/architecture.md`, `docs/rag-poc-prd.md` (system PRD), project design doc (Key decisions, crash windows) |
+| Related | `docs/architecture.md`, `docs/design-decisions.md`, `docs/rag-poc-prd.md` (system PRD), project design doc (Key decisions, crash windows; fold these decisions in as they are built). Rev 2 of this PRD and the 2026-12-16 design-change record are in git history (commit `eb4afff`); every decision they held is carried here. Epics: `.planning/epics/rag-eval-recipe-contracts.md`, `rag-eval-golden-set.md`, `rag-eval-retrieval-e2e.md` |
 | Changes from rev 1 | Evaluation moves from a standalone harness into the app as an **analytics service**. Adds a **service registry** with heartbeats, **per-service indexing** (`document_index`), an **`eval` namespace**, per-service ingest streams with **holding**, and a UI. Delivered as thin slices; the judge and CI gate move to the last slice |
 | Changes from rev 2 | Decided by Ibrahim on 2026-12-16 after a code review of rev 2. (1) **Analytics ingests the eval corpus itself** (MinIO put + XADD to the recipe's ingest stream + new `IndexStatus` RPC); center never stores eval documents (challenges S6, S7, S8). (2) **Center skips `namespace=eval` status events.** (3) The **React SPA exists and is kept** (S15 and Q7 were wrong). (4) The **center `/ask` proxy exists**; user questions go to a **default recipe**. (5) New **`Retrieve`** RPC (no LLM call, explicit `k` and `min_score`) and **`IndexStatus`** RPC; `namespace` on `Ask*` requests. (6) Python keeps **`(hash, namespace)`** in its registry and **one Qdrant collection per namespace and fingerprint**; `pdf-fixed` is kept through a **Qdrant alias**. (7) **Config fingerprint** rule fixed (resolves Q4). (8) Run states `QUEUED → PREPARING → COLLECTING → SCORING → COMPLETE / INCOMPLETE / FAILED` with `failure_reason`; runs resume. (9) **One active run globally**; further triggers are queued in a run outbox. (10) **Results outlive recipes.** (11) **Exact McNemar test pulled forward to slice 1c** (challenges E8). (12) **New slice order 1a, 1b, 1c, 1d**, then 2, 3, 5, 6; the JTBD is met at 1c. (13) Analytics API and store tables defined. (14) The recipe **records the last ingest failure per `(hash, namespace)`** and `IndexStatus` returns it (resolves Q13). Smaller fixes to §6.1, §10 and §12 |
 | Changes in rev 3.1 | Decided by Ibrahim on 2026-12-16 in a review pass over the three slice 1 epics. (1) Coverage is counted through **matched word 3-grams** (refines E3, §7.1). (2) `lint` also requires each evidence passage to occur **contiguously** in its document (§11). (3) **Proto design approved** (Gate P): namespace and document status as enums, plain `min_score`, `hashes` capped at 100 (§6.4). (4) Matcher, golden schema, manifest and `lint` live in **`services/analytics`** (uv, Python 3.13), built with the golden set ahead of slice 1b (§11). (5) **Retiring a service is deferred** (Q3). (6) Q8 (a) and (b) resolved. (7) τ starts at 0.8 and is tuned in slice 1b (Q9). Second pass: (8) collections created **at startup**, `[rag].collection` renamed to **`collection_prefix`** (§6.5). (9) One **parser version string** shared by the fingerprint and the corpus manifest (§6.5). (10) The reference parser reaches analytics only through a **`golden` dependency group** (§11). (11) Cancel **deletes** the queued row (S19). (12) C7 and the `document_index.namespace` column approved. (13) Readiness timings set (Q11). (14) Retire stopgap: a `make` script deletes all registered services (Q3). (15) `/compare` takes run ids (§6.6) |
@@ -15,7 +15,7 @@
 
 1. Produce a technical spec from this PRD: per slice, the module layout, schemas and migrations, APIs and event contracts, configuration, and an implementation plan. **Spec slice 1a in full first.** Slices 1b, 1c and 1d are outlines until 1a is approved; later slices stay outlines until slice 1d is approved.
 2. Treat section 3 (locked decisions) as fixed. If you think one is wrong, write it up under section 3.3 ("Challenges to locked decisions") with the failure scenario. Do not silently change it.
-3. Resolve or narrow the open questions in section 12. Give a recommendation and its reasoning for each, marked **pending Ibrahim's approval**.
+3. Resolve or narrow the open questions in section 12. Give a recommendation and its reasoning for each, marked **pending Ibrahim's approval**. (As of rev 3.1 every question in section 12 is resolved or deferred; this applies to new questions a spec raises.)
 4. **TDD agreement:** propose a **test-case list** per slice; Ibrahim approves it before any test code is written. Tests are written first and seen failing, and are never weakened to get green. The failure-mode table in section 10 is a spec: each row becomes at least one test.
 5. **Design discipline:** for every new write path, state where a process can die, what state it leaves and what repairs it. Keep at-least-once delivery with idempotent consumers. Every write after a claim stays fenced by `claimed_by`. Prefer the cheaper failure.
 6. Center work (registry, `document_index`, outbox, streams) is in **delivery mode**: the design here is decided. Recipe contract work (section 6.4, 6.5) and analytics metrics work follow the S- and E-decisions.
@@ -61,8 +61,8 @@ Rows changed in rev 3 are marked **(rev 3)**; the reason and the old wording are
 | S5 | The idempotency and CAS key becomes **`(hash, service_id, namespace, attempts)`**; `attempts` echoes `document_index.retries` | Same mechanism as before, extended to the new key |
 | S6 | **(rev 3)** The namespace is **`user` or `eval`**. It travels in the **ingest event, the status event and the query call**; a missing namespace means `user`. Center uploads are always `user`: **`upload_intent` gets no namespace**. The Python service keeps namespaces apart with one Qdrant collection per namespace (S21) | User searches must not return golden-set documents, and user uploads must not become distractors that change eval scores |
 | S7 | **(rev 3)** Center dedupes user documents by content hash in `document_store`. Eval documents **never enter center**. The Python registry keys on `(hash, namespace)`, so the **same bytes in both namespaces are indexed separately** | A user who uploads a golden-set file must still find it in `user` searches, and the eval index must not depend on what users uploaded |
-| S8 | **(rev 3)** One **outbox row per `(hash, service_id, namespace)`**, `user` namespace only. A **backfill sweep** inserts any missing `document_index` + outbox rows for registered services (`ON CONFLICT DO NOTHING`) (slice 3) | A newly registered service needs every existing user document. Doing it as a sweep makes a crash after registration harmless: the next pass finishes it. Eval documents reach recipes through analytics (S16) |
-| S9 | **One ingest stream per service**, its name derived from `service_id` and returned at registration. The service creates and owns its consumer group at `0`. Cap **sized in hours**: starting point 1 h × peak 50 docs/min × 1.5 ≈ 4,500 entries ≈ 2 MB per service (slice 3). Before slice 3, each recipe's stream is set in its own config | A shared stream would deliver every event to every service and tie a dead service's lag to everyone's trimming risk. Holding (S10) keeps long backlogs in SQLite, so the stream only absorbs short delays. Replaces the 324000 cap |
+| S8 | **(rev 3)** One **outbox row per `(hash, service_id, namespace)`**, `user` namespace only. A **backfill sweep** inserts any missing `document_index` + outbox rows for registered services (`ON CONFLICT DO NOTHING`) (slice 3) | A newly registered service needs every existing user document. Doing it as a sweep makes a crash after registration harmless: the next pass finishes it. Replaces the earlier rule that nothing polls `document_store` and the outbox is the only watcher. Eval documents reach recipes through analytics (S16) |
+| S9 | **One ingest stream per service**, its name derived from `service_id` and returned at registration. The service creates and owns its consumer group at `0`. Cap **sized in hours**: starting point 1 h × peak 50 docs/min × 1.5 ≈ 4,500 entries ≈ 2 MB per service (slice 3). Before slice 3, each recipe's stream is set in its own config | A shared stream would deliver every event to every service and tie a dead service's lag to everyone's trimming risk. Holding (S10) keeps long backlogs in SQLite, so the stream only absorbs short delays. Replaces the 324000 cap (sized for a 72 h outage) |
 | S10 | **Holding:** the outbox claim skips rows whose service is `UNHEALTHY` **or** whose consumer-group lag is over a threshold. Held rows stay `PENDING` and **spend no retries** (slice 3) | The backlog waits in SQLite, which doesn't trim, instead of a Redis stream that does. Lag-based holding is backpressure for a service that heartbeats but falls behind |
 | S11 | The **status stream stays shared**. Events carry `namespace` (slice 1a) and `service_id` (slice 2 onward) next to `hash`, `status`, `attempts`. Center is its only consumer | Status volume is small and has one consumer, so a shared stream has none of the fan-out costs |
 | S12 | **Analytics is a separate service** that owns its own store (runs, records, scores). The **UI reads results through center**, which proxies `/eval/*` to analytics and returns 503 if analytics is down | Analytics data has its own lifecycle; center stays the single entry point for the UI |
@@ -192,7 +192,7 @@ Changed:
 
 ### 6.2 Registry API (center, slice 2)
 
-- `POST /services/register` `{name, config_fingerprint, query_endpoint, schema_version}` → `{service_id, ingest_stream, status_stream, heartbeat_interval_s}`. Upsert on the stable key; idempotent.
+- `POST /services/register` `{name, config_fingerprint, query_endpoint, schema_version, namespaces?}` (`namespaces` optional, default `[user]`; C7) → `{service_id, ingest_stream, status_stream, heartbeat_interval_s}`. Upsert on the stable key; idempotent.
 - `POST /services/{id}/heartbeat` → `204`; unknown id → `404`, and the service registers again.
 - `GET /services` → list with status, last heartbeat, user indexing counts (for the UI and analytics).
 - `GET /services/{id}/documents` → user-namespace index status per document.
@@ -216,7 +216,7 @@ Retrieve(query, k, namespace, min_score) -> {
   hits: [ {rank, text, doc_hash, score} ]   // best first, rank from 1
 }
 IndexStatus(namespace, hashes) -> {
-  fingerprint,                               // the recipe's config fingerprint (recommendation)
+  fingerprint,                               // the recipe's config fingerprint
   documents: [ {hash, status, attempts, reason, retryable} ]
                                              // status: INDEXED | FAILED | NOT_INDEXED
                                              // attempts, reason, retryable: set when FAILED (S24)
@@ -264,7 +264,7 @@ tags: [bgp, timers]
 provenance: human | synthetic_reviewed
 ```
 
-- **Corpus manifest:** `{path, doc_hash, source_url, license, title}` per document, plus the **reference parser version** used by `lint`. Its hash is the run's `corpus_hash`.
+- **Corpus manifest:** `{path, doc_hash, source_url, license, title, text_sha256}` per document (`text_sha256` = SHA-256 of the extracted text, so a parser change that alters text changes `corpus_hash`), plus the **reference parser version** used by `lint` (the same string as the fingerprint, §6.5). Its hash is the run's `corpus_hash`.
 - **Tables** (the spec finalizes names and types):
   - `run(id, recipe_name, fingerprint, endpoint, golden_version, corpus_hash, analytics_sha, k, status, failure_reason, progress, timestamps)`; `status`: `QUEUED | PREPARING | COLLECTING | SCORING | COMPLETE | INCOMPLETE | FAILED`. A `QUEUED` row is the run outbox entry.
   - `record(run_id, question_id, contexts_json, latency_ms, error, PRIMARY KEY (run_id, question_id))`.
@@ -320,12 +320,12 @@ QUEUED -> PREPARING -> COLLECTING -> SCORING -> COMPLETE | INCOMPLETE
    - Call `IndexStatus(eval, manifest hashes)`; record the returned fingerprint. Unreachable → `FAILED` ("recipe unreachable").
    - For each hash not yet `INDEXED`: put the bytes to the MinIO ingestion bucket at `aa/bb/<hash>` (idempotent overwrite), then XADD an ingest event with `namespace = eval`, `attempts = 0`, to the recipe's ingest stream.
    - Poll `IndexStatus` until all are `INDEXED`. On `FAILED` with `retryable = true`, or `NOT_INDEXED` with no progress within the progress window, re-XADD with `attempts` = the recipe's recorded `attempts + 1` (or analytics' last sent attempt + 1 when nothing is recorded), up to the retry cap (Q11). Because the attempt count comes from the recipe, analytics does not need to persist it across restarts. Progress (indexed / total) is written to `run.progress`.
-   - `FAILED` with `retryable = false`, cap reached or readiness timeout → `FAILED` with a reason built from `IndexStatus`, such as "corpus not indexed: 2 FAILED (CORRUPT_FILE)" or "readiness timeout after 30 min". **No queries are sent against a partial index.**
+   - `FAILED` with `retryable = false`, cap reached or readiness timeout → `FAILED` with a reason built from `IndexStatus`, such as "corpus not indexed: 2 FAILED (CORRUPT_FILE)" or "readiness timeout after 45 min" (Q11). **No queries are sent against a partial index.**
 3. **COLLECTING:** for each golden question without a record, call `Retrieve(question, k, eval, min_score = 0)`, time it, and write a record (contexts or error).
 4. **SCORING:** compute metrics from the stored records under the current `scorer_version`; upsert score rows.
 5. **Publish:** all records without error → `COMPLETE`. Any record with an error → `INCOMPLETE` with "M/N queries errored" (Q12). Only `COMPLETE` runs are shown as results or compared.
 
-**Resume:** on start, analytics resumes every run in `PREPARING`, `COLLECTING` or `SCORING` from its stored state. Records already present without error are skipped. If `IndexStatus` returns a different fingerprint than the run recorded, the run is `FAILED` ("recipe config changed").
+**Resume:** on start, analytics resumes every run in `PREPARING`, `COLLECTING` or `SCORING` from its stored state. Records already present without error are skipped. For runs in `PREPARING` or `COLLECTING`, if `IndexStatus` returns a different fingerprint than the run recorded, the run is `FAILED` ("recipe config changed"). A run in `SCORING` skips this check: scoring reads only stored records, so a later config change cannot affect it.
 
 **Re-scoring:** a new `scorer_version` re-scores stored records of `COMPLETE` runs without querying recipes (E9).
 
@@ -378,8 +378,8 @@ A design pass (`/spartan:ux prototype`) comes first and covers every state below
 | Registration committed, backfill not yet run | New service has no index or outbox rows | Backfill sweep inserts them (`ON CONFLICT DO NOTHING`) |
 | Backfill dies partway through | Some pairs inserted | Next pass inserts the rest; existing pairs are untouched |
 | Service stops heartbeating | Marked `UNHEALTHY` after 3 intervals | Its outbox rows are held (no retries spent); publishing resumes on the next heartbeat |
-| Service heartbeats but its consumer is dead or behind | Group lag over threshold | Rows held until lag drops (backpressure); lag read via `XINFO GROUPS` (recommendation) |
-| Consumer group missing or lag nil | Lag unknown | Rows held (recommendation) |
+| Service heartbeats but its consumer is dead or behind | Group lag over threshold | Rows held until lag drops (backpressure); lag read via `XINFO GROUPS` (Q2) |
+| Consumer group missing or lag nil | Lag unknown | Rows held (Q2) |
 | Service never comes back | Held rows forever | Retire is deferred (Q3); stopgap: a `make` script deletes all registered services, and running services register again on their next start |
 | Outbox worker dies after `XADD`, before marking published | Event in stream, row `CLAIMED` | Sweeper demotes; duplicate absorbed by `(hash, service_id, namespace, attempts)` |
 | Status event arrives for a stale attempt | CAS matches 0 rows | Log, `XACK` |
@@ -407,7 +407,7 @@ Slice-1-era recipes are reached through analytics config. "Health" before slice 
 - Corpus: `evals/corpus` (Q10, resolved). Its 40 existing questions are drafts; each item needs evidence passages.
 
 **Slice 1b: Analytics core against recipe A**
-- Golden set + `lint`, corpus manifest, store, ingestion driver, readiness, collect, score, analytics API, resume, ranx parity tests.
+- Golden set + `lint` and corpus manifest (delivered by the golden set work, wired into runs here), store, ingestion driver, readiness, collect, score, analytics API, resume, ranx parity tests.
 - **Run outbox** (S19): triggers insert `QUEUED` runs; one dispatcher promotes FIFO with one active run at a time; one queued run per recipe (idempotent trigger); `POST /runs/{id}/cancel` for queued runs.
 - *Accept:* a run reaches `COMPLETE`; two runs on an unchanged recipe give identical retrieval metrics; metrics match ranx on single-chunk fixtures; a trigger while a run is active is queued and runs after it; cancelling a queued run removes it.
 
