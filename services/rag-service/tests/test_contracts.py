@@ -34,6 +34,9 @@ STATUS_VALIDATOR = jsonschema.Draft202012Validator(STATUS_SCHEMA)
 
 INGEST_FIXTURES = sorted(FIXTURES.glob("ingest_event*.json"))
 VALID_STATUS_FIXTURES = sorted(FIXTURES.glob("status_*.json"))
+# What an old producer sent. This serializer always writes namespace, so it cannot reproduce them.
+LEGACY_FIXTURES = {"status_indexed_no_namespace.json"}
+CURRENT_STATUS_FIXTURES = [p for p in VALID_STATUS_FIXTURES if p.name not in LEGACY_FIXTURES]
 INVALID_STATUS_FIXTURES = sorted((FIXTURES / "invalid").glob("*.json"))
 
 HASH = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
@@ -52,8 +55,8 @@ def accepted(validator: jsonschema.Draft202012Validator, path: Path) -> bool:
 def test_fixture_sets_are_not_empty():
     # A glob that matches nothing would make every test below pass for no reason.
     assert len(INGEST_FIXTURES) == 3
-    assert len(VALID_STATUS_FIXTURES) == 4
-    assert len(INVALID_STATUS_FIXTURES) >= 10
+    assert len(VALID_STATUS_FIXTURES) == 7
+    assert len(INVALID_STATUS_FIXTURES) >= 14
 
 
 # ---- T-C1: schemas against fixtures
@@ -237,14 +240,21 @@ def rebuild(document: dict) -> StatusEvent:
     )
 
 
-@pytest.mark.parametrize("path", VALID_STATUS_FIXTURES, ids=lambda p: p.name)
+def test_legacy_status_fixtures_are_the_only_ones_without_a_namespace():
+    # Keeps the exclusion below from growing: a current fixture cannot hide in LEGACY_FIXTURES,
+    # and a fixture that forgets the key cannot pass as current.
+    without = {p.name for p in VALID_STATUS_FIXTURES if "namespace" not in json.loads(p.read_text())}
+    assert without == LEGACY_FIXTURES
+
+
+@pytest.mark.parametrize("path", CURRENT_STATUS_FIXTURES, ids=lambda p: p.name)
 def test_serializer_output_equals_the_fixture(path):
     expected = json.loads(path.read_text())
     produced = json.loads(rebuild(expected).to_json())
     assert produced == expected
 
 
-@pytest.mark.parametrize("path", VALID_STATUS_FIXTURES, ids=lambda p: p.name)
+@pytest.mark.parametrize("path", CURRENT_STATUS_FIXTURES, ids=lambda p: p.name)
 def test_serializer_output_matches_the_fixture_after_normalising_id_and_created_at(path):
     expected = json.loads(path.read_text())
     expected_normal = {k: v for k, v in expected.items() if k not in ("id", "created_at")}
