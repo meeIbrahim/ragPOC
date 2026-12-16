@@ -10,6 +10,23 @@ service RagEngineService {
   // Streaming call. Message 1 carries context_used and an empty answer; later messages carry
   // only answer deltas (PRD L16).
   rpc AskStream (AskStreamRequest) returns (stream AskStreamResponse);
+
+  // Top-k chunks for a query, best first, with no LLM call (PRD S23, 6.4). INVALID_ARGUMENT for an
+  // empty query, k outside [1, [rag].max_k], a negative min_score or an unknown namespace.
+  rpc Retrieve (RetrieveRequest) returns (RetrieveResponse);
+
+  // Index state of the given hashes in one namespace, plus the recipe's config fingerprint
+  // (PRD S24, 6.4). An empty hashes list returns only the fingerprint: the reachability probe.
+  // INVALID_ARGUMENT above [rag].max_document_ids hashes or for an unknown namespace.
+  rpc IndexStatus (IndexStatusRequest) returns (IndexStatusResponse);
+}
+
+// Which index a call targets (PRD S6). Ingest and status events carry the strings "user" / "eval".
+enum Namespace {
+  // Treated as NAMESPACE_USER, so callers built before the field existed keep their behaviour.
+  NAMESPACE_UNSPECIFIED = 0;
+  NAMESPACE_USER = 1;
+  NAMESPACE_EVAL = 2;
 }
 
 message AskRequest {
@@ -20,6 +37,8 @@ message AskRequest {
   repeated string chat_history = 3;
   // Content hashes to search within. Empty searches every indexed document.
   repeated string document_ids = 4;
+  // Index to search. Unspecified searches the user namespace.
+  Namespace namespace = 5;
 }
 
 message AskResponse {
@@ -36,6 +55,8 @@ message AskStreamRequest {
   repeated string chat_history = 3;
   // Content hashes to search within. Empty searches every indexed document.
   repeated string document_ids = 4;
+  // Index to search. Unspecified searches the user namespace.
+  Namespace namespace = 5;
 }
 
 // Dedicated response for the streaming endpoint
@@ -51,4 +72,65 @@ message Source {
   float similarity_score = 3;
   // The filename the document was first uploaded with.
   string filename = 4;
+}
+
+message RetrieveRequest {
+  string query = 1;
+  // Number of hits wanted, from 1 to [rag].max_k.
+  int32 k = 2;
+  Namespace namespace = 3;
+  // Hits scoring below this are dropped; 0 means no threshold. Applied as given: never replaced
+  // by [rag].min_score, so a run's parameters are fully explicit (PRD S22).
+  float min_score = 4;
+}
+
+message RetrieveResponse {
+  // Best first; at most k, fewer when the index or min_score leaves fewer.
+  repeated RetrieveHit hits = 1;
+}
+
+message RetrieveHit {
+  // 1-based position in hits.
+  int32 rank = 1;
+  // The chunk text.
+  string text = 2;
+  // Content hash of the document the chunk came from.
+  string doc_hash = 3;
+  float score = 4;
+}
+
+message IndexStatusRequest {
+  Namespace namespace = 1;
+  // Content hashes to report on, at most [rag].max_document_ids.
+  repeated string hashes = 2;
+}
+
+message IndexStatusResponse {
+  // The recipe's config fingerprint (PRD 6.5).
+  string fingerprint = 1;
+  // One entry per requested hash, in request order (duplicates included).
+  repeated DocumentState documents = 2;
+}
+
+enum DocumentStatus {
+  // Never sent.
+  DOCUMENT_STATUS_UNSPECIFIED = 0;
+  // A registry row exists for (hash, namespace). Wins over any recorded failure.
+  DOCUMENT_STATUS_INDEXED = 1;
+  // The last attempt failed; attempts, reason and retryable are set.
+  DOCUMENT_STATUS_FAILED = 2;
+  // Neither: never received, still processing, or the event was lost.
+  DOCUMENT_STATUS_NOT_INDEXED = 3;
+}
+
+message DocumentState {
+  string hash = 1;
+  DocumentStatus status = 2;
+  // Set only when status is FAILED: the failed attempt's number, as carried in the ingest event.
+  int32 attempts = 3;
+  // Set only when status is FAILED: a status-event reason value from
+  // contracts/events/status_event.schema.json, for example "CORRUPT_FILE".
+  string reason = 4;
+  // Set only when status is FAILED.
+  bool retryable = 5;
 }
