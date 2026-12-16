@@ -46,9 +46,9 @@ def check_embedding_dim(embedder: Embedder, expected: int, model: str) -> None:
     if actual != expected:
         raise StartupError(
             f"embedding model {model!r} outputs {actual} dimensions but [rag].embedding_dim is {expected}: "
-            "set embedding_dim to the model's size, drop the Qdrant collection, run `make run_migrations` "
-            "(a new fingerprint has no registry file until then), then `make reset_index ARGS=--yes` "
-            "to clear any old points and rows; or use the model the collection was built for"
+            "set embedding_dim to the model's size, run `make run_migrations` (the new fingerprint gets "
+            "its own registry and collections), then re-ingest your documents; or use the model the "
+            "collections were built for"
         )
 
 

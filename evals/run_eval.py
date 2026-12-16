@@ -9,9 +9,10 @@
 3. Retrieves top_k for every question with min_score 0, so every score is visible.
 4. Writes evals/results/<UTC date>-<chunk_size>-<overlap>-k<top_k>.md and prints a summary.
 
-Already indexed files are skipped, so after changing chunk_size or chunk_overlap run
-`make reset_index ARGS=--yes` first: otherwise the report carries the new values but measures the
-old chunks.
+Already indexed files are skipped per index configuration, so after changing chunk_size or
+chunk_overlap run `make run_migrations` (the new fingerprint gets its own registry and
+collections) and the corpus is ingested again. The corpus still goes into the `user` collection;
+the run exits 2 if that collection does not exist.
 
 Exit codes: 0 every document at or above the bar, 1 a document below it, 2 setup problem.
 """

@@ -29,8 +29,10 @@ def test_a_dimension_mismatch_names_both_sizes_and_the_fix():
     assert excinfo.value.transient is False
     assert "1024" in message and "2560" in message and "qwen3-embedding:4b" in message
     assert "embedding_dim" in message
-    # A new fingerprint has no registry file until the migration runs, and reset_index needs one.
-    assert message.index("run_migrations") < message.index("reset_index")
+    # A new fingerprint gets its own registry and collections from the migration: nothing to drop
+    # or reset first. The old fingerprint's data stays where it is.
+    assert "drop" not in message.lower() and "reset_index" not in message
+    assert message.index("run_migrations") < message.index("re-ingest")
 
 
 def test_an_unreachable_embedder_is_a_startup_error_naming_the_service():
