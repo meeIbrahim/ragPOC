@@ -55,7 +55,7 @@ def test_T3_ask_requests_carry_namespace_as_field_5_defaulting_to_unspecified():
 
 
 def test_T4_retrieve_messages_round_trip():
-    request = rag_pb2.RetrieveRequest(query="q", k=10, namespace=rag_pb2.NAMESPACE_EVAL, min_score=0.0)
+    request = rag_pb2.RetrieveRequest(query="q", k=10, namespace=rag_pb2.NAMESPACE_EVAL, min_score=0.25)
     assert rag_pb2.RetrieveRequest.FromString(request.SerializeToString()) == request
     response = rag_pb2.RetrieveResponse(
         hits=[
@@ -99,3 +99,19 @@ def test_T6_an_unknown_namespace_number_survives_decoding():
     # proto3 enums are open: rejecting it is the handler's job (INVALID_ARGUMENT), not the decoder's.
     wire = rag_pb2.RetrieveRequest(query="q", k=1, namespace=7).SerializeToString()
     assert rag_pb2.RetrieveRequest.FromString(wire).namespace == 7
+
+
+def test_the_new_messages_keep_their_field_numbers():
+    # buf breaking only guards fields already on main; pin the slice 1a numbers before they freeze.
+    expected = {
+        "RetrieveRequest": {"query": 1, "k": 2, "namespace": 3, "min_score": 4},
+        "RetrieveResponse": {"hits": 1},
+        "RetrieveHit": {"rank": 1, "text": 2, "doc_hash": 3, "score": 4},
+        "IndexStatusRequest": {"namespace": 1, "hashes": 2},
+        "IndexStatusResponse": {"fingerprint": 1, "documents": 2},
+        "DocumentState": {"hash": 1, "status": 2, "attempts": 3, "reason": 4, "retryable": 5},
+    }
+    actual = {
+        name: {f.name: f.number for f in rag_pb2.DESCRIPTOR.message_types_by_name[name].fields} for name in expected
+    }
+    assert actual == expected

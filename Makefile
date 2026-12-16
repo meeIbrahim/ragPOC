@@ -24,13 +24,14 @@ grpc-generate:
 	rm services/rag-service/src/generated/rag_pb2_grpc.py.bak
 	cd services/center/tools && go tool buf generate ../../../protos --template ../../../protos/buf.gen.yaml
 
-# Lint plus a backward-compatibility check of protos/ against the local PROTO_BASE branch, so a
+# Lint plus a backward-compatibility check of protos/ against the local PROTO_BASE branch (a branch
+# name: buf reads it as branch=; keep it current with `git fetch origin main:main`), so a
 # renumbered or retyped field fails `make test` before a running center or analytics reads it
 # wrong. The git common dir is the main repo's .git even from a linked worktree, where .git is a
 # file buf can't read.
 PROTO_BASE ?= main
 proto-check:
-	@git rev-parse --verify -q "$(PROTO_BASE)" >/dev/null || { echo "proto-check: no local '$(PROTO_BASE)' branch; run: git fetch origin $(PROTO_BASE):$(PROTO_BASE)" >&2; exit 1; }
+	@git rev-parse --verify -q "refs/heads/$(PROTO_BASE)" >/dev/null || { echo "proto-check: no local '$(PROTO_BASE)' branch; run: git fetch origin $(PROTO_BASE):$(PROTO_BASE)" >&2; exit 1; }
 	cd services/center/tools && go tool buf lint ../../../protos
 	cd services/center/tools && go tool buf breaking ../../../protos \
 		--against "$$(git rev-parse --path-format=absolute --git-common-dir)#branch=$(PROTO_BASE),subdir=protos"
