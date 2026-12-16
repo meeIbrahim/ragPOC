@@ -5,6 +5,9 @@ from __future__ import annotations
 
 import dataclasses
 import logging
+import os
+import uuid
+from types import SimpleNamespace
 
 import pytest
 from qdrant_client.http.exceptions import UnexpectedResponse
@@ -158,6 +161,16 @@ def test_t13_any_other_creation_error_fails(status):
     assert excinfo.value.status_code == status
 
 
+@pytest.mark.parametrize("status", [500, 403])
+def test_t13_another_error_fails_even_when_the_name_exists_by_then(status):
+    server = FakeQdrantServer()
+    server.before("create_collection", lambda: server.add_collection(USER, size=DIM))
+    server.fail_next("create_collection", FakeQdrantServer.response(status))
+    with pytest.raises(UnexpectedResponse) as excinfo:
+        ensure_collections(default_rag(), server, rows())
+    assert excinfo.value.status_code == status
+
+
 def test_t13_a_409_for_a_name_that_still_does_not_resolve_raises_the_original_error():
     server = FakeQdrantServer()
     server.fail_next("create_collection", FakeQdrantServer.response(409))
@@ -246,3 +259,146 @@ def test_the_payload_index_is_ensured_on_both_names_and_reaches_the_alias_target
         ("create_payload_index", USER),
         ("create_payload_index", EVAL),
     ]
+
+
+# ---- (I) the same flows on a real Qdrant (make test-integration; unique prefix per test)
+
+from qdrant_client import QdrantClient, models
+
+from migration.qdrant_collection_v1 import QdrantCollection
+from migration.qdrant_payload_index_v2 import QdrantPayloadIndex
+from rag.adapters.qdrant_index import QdrantIndex
+from rag.core import config_reader
+from rag.ports import Point
+
+HASH = "a" * 64
+
+
+@pytest.fixture
+def real(monkeypatch, tmp_path):
+    url = os.environ.get("QDRANT_URL")
+    if not url:
+        pytest.skip("set QDRANT_URL (a throwaway Qdrant: the test creates and deletes collections)")
+    client = QdrantClient(url=url)
+    try:
+        client.get_collections()
+    except Exception:
+        pytest.skip(f"Qdrant is not reachable at {url}")
+    prefix = f"cn-test-{uuid.uuid4().hex[:10]}"
+    config = (REPO_ROOT / "deploy" / "config.compose.toml").read_text()
+    for old, new in (
+        ('collection_prefix="pdf-fixed"', f'collection_prefix="{prefix}"'),
+        ('dir="/data/rag"', f'dir="{tmp_path}"'),
+        ('url="http://qdrant:6333"', f'url="{url}"'),
+    ):
+        assert old in config
+        config = config.replace(old, new, 1)
+    path = tmp_path / "config.toml"
+    path.write_text(config)
+    monkeypatch.setenv("RAG_CONFIG", str(path))
+    config_reader.get_config.cache_clear()
+    rag = dataclasses.replace(default_rag(), collection_prefix=prefix)
+    try:
+        yield SimpleNamespace(client=client, rag=rag, prefix=prefix)
+    finally:
+        config_reader.get_config.cache_clear()
+        # Collections first: deleting a collection also deletes its alias.
+        for found in client.get_collections().collections:
+            if found.name.startswith(prefix):
+                client.delete_collection(found.name)
+        client.close()
+
+
+def vector(seed: float) -> list[float]:
+    return [seed] + [0.0] * (DIM - 1)
+
+
+def names(real) -> tuple[str, str]:
+    return collection_name(real.rag, Namespace.USER), collection_name(real.rag, Namespace.EVAL)
+
+
+def migrate(real, user_rows=0, eval_rows=0) -> None:
+    QdrantCollection(real.client, count_rows=rows(user_rows, eval_rows)).run()
+    QdrantPayloadIndex(real.client).run()
+
+
+def make_legacy(real, points=2) -> None:
+    real.client.create_collection(
+        real.prefix, vectors_config=models.VectorParams(size=DIM, distance=models.Distance.COSINE)
+    )
+    real.client.create_payload_index(real.prefix, "hash", models.PayloadSchemaType.KEYWORD, wait=True)
+    QdrantIndex(real.client, collection=real.prefix).upsert(
+        [Point(HASH, "guide.pdf", i, f"chunk {i}", vector(1.0 + i)) for i in range(points)]
+    )
+
+
+def state(real) -> dict:
+    return {
+        "collections": sorted(c.name for c in real.client.get_collections().collections if c.name.startswith(real.prefix)),
+        "aliases": sorted((a.alias_name, a.collection_name) for a in real.client.get_aliases().aliases if a.alias_name.startswith(real.prefix)),
+    }
+
+
+@pytest.mark.integration
+def test_t5_real_a_legacy_collection_is_served_through_the_user_alias(real):
+    user, eval_ = names(real)
+    make_legacy(real)
+    before = real.client.count(real.prefix).count
+    migrate(real, user_rows=1)
+    assert state(real)["aliases"] == [(user, real.prefix)]
+    assert real.client.count(user).count == before == 2
+    assert [h.text for h in QdrantIndex(real.client, collection=user).search(vector(1.0), 5, 0.0, [HASH])] != []
+    assert real.client.count(real.prefix).count == before
+    assert real.client.count(eval_).count == 0
+    assert eval_ in state(real)["collections"] and user not in state(real)["collections"]
+
+
+@pytest.mark.integration
+def test_t6_real_a_fresh_install_has_two_collections_with_the_hash_index_and_no_alias(real):
+    user, eval_ = names(real)
+    migrate(real)
+    assert state(real) == {"collections": sorted([user, eval_]), "aliases": []}
+    for name in (user, eval_):
+        assert real.client.get_collection(name).payload_schema["hash"].data_type == models.PayloadSchemaType.KEYWORD
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("legacy", [True, False], ids=["upgrade", "fresh"])
+def test_t7_real_a_second_run_changes_nothing(real, legacy):
+    user, _ = names(real)
+    if legacy:
+        make_legacy(real)
+    migrate(real, user_rows=1 if legacy else 0)
+    first = state(real)
+    migrate(real, user_rows=1 if legacy else 0)
+    assert state(real) == first
+    assert real.client.get_collection(user).payload_schema["hash"].data_type == models.PayloadSchemaType.KEYWORD
+
+
+@pytest.mark.integration
+def test_t16_real_the_same_hash_in_user_and_eval_stays_apart(real):
+    user, eval_ = names(real)
+    migrate(real)
+    users, evals = QdrantIndex(real.client, collection=user), QdrantIndex(real.client, collection=eval_)
+    users.upsert([Point(HASH, "a.pdf", 0, "user text", vector(1.0))])
+    evals.upsert([Point(HASH, "a.pdf", 0, "eval text", vector(1.0))])
+    assert [h.text for h in users.search(vector(1.0), 5, 0.0, [HASH])] == ["user text"]
+    assert [h.text for h in evals.search(vector(1.0), 5, 0.0, [HASH])] == ["eval text"]
+    evals.delete_by_hash(HASH)
+    assert evals.count() == 0
+    assert [h.text for h in users.search(vector(1.0), 5, 0.0, [HASH])] == ["user text"]
+
+
+@pytest.mark.integration
+def test_t17_real_the_same_hash_under_two_fingerprints_keeps_both_point_sets(real):
+    other = dataclasses.replace(real.rag, chunk_size=real.rag.chunk_size + 1)
+    one = collection_name(real.rag, Namespace.USER)
+    two = collection_name(other, Namespace.USER)
+    assert one != two
+    for name in (one, two):
+        real.client.create_collection(name, vectors_config=models.VectorParams(size=DIM, distance=models.Distance.COSINE))
+    first, second = QdrantIndex(real.client, collection=one), QdrantIndex(real.client, collection=two)
+    first.upsert([Point(HASH, "a.pdf", 0, "recipe one", vector(1.0))])
+    second.upsert([Point(HASH, "a.pdf", 0, "recipe two", vector(1.0))])
+    assert [h.text for h in first.search(vector(1.0), 5, 0.0, [])] == ["recipe one"]
+    assert [h.text for h in second.search(vector(1.0), 5, 0.0, [])] == ["recipe two"]
