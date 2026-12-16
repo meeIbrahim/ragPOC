@@ -32,6 +32,7 @@ func ingestFixtures() []struct {
 		BucketPath:    "ba/78/" + testHash,
 		Size:          1048576,
 		Attempts:      0,
+		Namespace:     NamespaceUser,
 		SchemaVersion: 1,
 	}
 	nanos, millis, whole := base, base, base
@@ -62,10 +63,13 @@ func TestIngestEventFixtures(t *testing.T) {
 				t.Fatal(err)
 			}
 			got = append(got, '\n')
-			// Guards against regenerating blindly after a change to the time format. They run
-			// before -update writes, so a bad format can never reach the fixture on disk.
+			// Guards against regenerating blindly after a change to the time format or a lost
+			// namespace. They run before -update writes, so neither can reach the fixture on disk.
 			if !strings.Contains(string(got), `"created_at":"`+fx.wantCreatedAt+`"`) {
 				t.Fatalf("created_at is not %s in %s", fx.wantCreatedAt, got)
+			}
+			if fx.event.Namespace == "" || !strings.Contains(string(got), `"namespace":"`+string(fx.event.Namespace)+`"`) {
+				t.Fatalf("namespace %q is not in %s", fx.event.Namespace, got)
 			}
 
 			path := filepath.Join(fixtureDir(), fx.file)
@@ -87,7 +91,8 @@ func TestIngestEventFixtures(t *testing.T) {
 				t.Fatal(err)
 			}
 			if !back.CreatedAt.Equal(fx.event.CreatedAt) || back.Hash != fx.event.Hash ||
-				back.Attempts != fx.event.Attempts || back.BucketPath != fx.event.BucketPath {
+				back.Attempts != fx.event.Attempts || back.BucketPath != fx.event.BucketPath ||
+				back.Namespace != fx.event.Namespace {
 				t.Errorf("round trip mismatch: %+v", back)
 			}
 		})
@@ -104,12 +109,12 @@ func TestIngestEventFieldNames(t *testing.T) {
 	if err := json.Unmarshal(raw, &m); err != nil {
 		t.Fatal(err)
 	}
-	for _, key := range []string{"id", "hash", "filename", "bucket_path", "size", "attempts", "created_at", "schema_version"} {
+	for _, key := range []string{"id", "hash", "filename", "bucket_path", "size", "attempts", "namespace", "created_at", "schema_version"} {
 		if _, ok := m[key]; !ok {
 			t.Errorf("payload lacks %q", key)
 		}
 	}
-	if len(m) != 8 {
-		t.Errorf("payload has %d fields, PRD 4.1 lists 8: %v", len(m), m)
+	if len(m) != 9 {
+		t.Errorf("payload has %d fields, the contract lists 9: %v", len(m), m)
 	}
 }
