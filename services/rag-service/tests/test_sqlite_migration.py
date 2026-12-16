@@ -241,3 +241,8 @@ def test_t19_two_concurrent_runs_both_succeed_and_copy_once(tmp_path, caplog):
     assert read(new, "SELECT COUNT(*) FROM indexed_documents") == [(len(LEGACY_ROWS),)]
     copied = [r for r in caplog.records if "copied" in r.getMessage()]
     assert len(copied) == 1
+
+
+def test_the_migration_does_not_import_transformers():
+    source = Path(sqlite_registry_v2.__file__).read_text()
+    assert "transformers" not in source

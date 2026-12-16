@@ -1,4 +1,4 @@
-"""SQLite access for the RAG service's own bookkeeping (the indexed_documents table)."""
+"""SQLite access for the RAG service's own bookkeeping (the registry tables)."""
 
 from __future__ import annotations
 
@@ -10,9 +10,9 @@ BUSY_TIMEOUT_MS = 5000
 
 
 class SQLiteManager:
-    """Context manager around one connection to <db_dir>/<collection>.db.
+    """Context manager around one connection to <db_dir>/<name>.db.
 
-        with SQLiteManager(collection, dir) as conn:
+        with SQLiteManager(name, dir) as conn:
             conn.execute(...)
 
     The directory is created if needed. The block commits when it ends normally and rolls back
@@ -20,8 +20,8 @@ class SQLiteManager:
     blocks the writer.
     """
 
-    def __init__(self, collection: str, db_dir: str | os.PathLike[str]) -> None:
-        self.path = Path(db_dir) / f"{collection}.db"
+    def __init__(self, name: str, db_dir: str | os.PathLike[str]) -> None:
+        self.path = Path(db_dir) / f"{name}.db"
         self._conn: sqlite3.Connection | None = None
 
     def __enter__(self) -> sqlite3.Connection:
