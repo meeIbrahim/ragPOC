@@ -9,9 +9,10 @@
 3. Retrieves top_k for every question with min_score 0, so every score is visible.
 4. Writes evals/results/<UTC date>-<chunk_size>-<overlap>-k<top_k>.md and prints a summary.
 
-Already indexed files are skipped, so after changing chunk_size or chunk_overlap run
-`make reset_index ARGS=--yes` first: otherwise the report carries the new values but measures the
-old chunks.
+Already indexed files are skipped per index configuration, so after changing chunk_size or
+chunk_overlap run `make run_migrations` (the new fingerprint gets its own registry and
+collections) and the corpus is ingested again. The corpus still goes into the `user` collection;
+the run exits 2 if that collection does not exist.
 
 Exit codes: 0 every document at or above the bar, 1 a document below it, 2 setup problem.
 """
@@ -33,7 +34,8 @@ from rag.core import config_reader, wiring
 from rag.core.config_reader import Config
 from rag.ingest.errors import IngestError
 from rag.ports import DependencyUnavailable
-from rag.core.startup import StartupError, check_registry
+from rag.core.fingerprint import collection_name
+from rag.core.startup import StartupError, check_collection, check_registry
 from rag.query.service import QueryUnavailable
 from rag.transport.status_event import Namespace
 from rag.tools import ingest_file
@@ -112,6 +114,8 @@ def check_questions(questions: list[Question], corpus: Path) -> list[str]:
 def ingest_corpus(config: Config, files: list[Path]) -> list[str]:
     registry = wiring.registry(config)
     check_registry(registry)
+    # Without it the consumer refuses to start, and this would wait a full job timeout for it.
+    check_collection(wiring.index(config, Namespace.USER), collection_name(config.rag, Namespace.USER))
     minio, redis_client = ingest_file.connect(config)
     wait = (config.rag.consumer.job_timeout + config.rag.consumer.watchdog_grace).total_seconds()
     failures = []

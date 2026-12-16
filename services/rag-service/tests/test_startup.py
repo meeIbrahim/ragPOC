@@ -11,7 +11,9 @@ from rag.adapters.sqlite_index_registry import SqliteIndexRegistry
 from rag.core import wiring
 from migration.sqlite_registry_v2 import migrate_registry
 from rag.core.fingerprint import index_name
-from rag.core.startup import StartupError, check_collection, check_embedding_dim, check_registry
+from rag.core.fingerprint import collection_name
+from rag.core.startup import StartupError, check_collection, check_collections, check_embedding_dim, check_registry
+from rag.transport.status_event import Namespace
 from rag.ingest.service import IngestService
 from rag.ports import DependencyUnavailable
 
@@ -27,8 +29,10 @@ def test_a_dimension_mismatch_names_both_sizes_and_the_fix():
     assert excinfo.value.transient is False
     assert "1024" in message and "2560" in message and "qwen3-embedding:4b" in message
     assert "embedding_dim" in message
-    # A new fingerprint has no registry file until the migration runs, and reset_index needs one.
-    assert message.index("run_migrations") < message.index("reset_index")
+    # A new fingerprint gets its own registry and collections from the migration: nothing to drop
+    # or reset first. The old fingerprint's data stays where it is.
+    assert "drop" not in message.lower() and "reset_index" not in message
+    assert message.index("run_migrations") < message.index("re-ingest")
 
 
 def test_an_unreachable_embedder_is_a_startup_error_naming_the_service():
@@ -64,6 +68,43 @@ def test_an_unreachable_qdrant_is_a_startup_error():
     with pytest.raises(StartupError, match="qdrant") as excinfo:
         check_collection(index, "pdf-fixed")
     assert excinfo.value.transient is True
+
+
+def test_check_collections_checks_both_namespaces_and_creates_nothing(rag_config):
+    indexes = {Namespace.USER: FakeIndex(exists=True), Namespace.EVAL: FakeIndex(exists=True)}
+    check_collections(rag_config.rag, lambda namespace: indexes[namespace])
+    assert [i.names() for i in indexes.values()] == [["collection_exists"], ["collection_exists"]]
+
+
+@pytest.mark.parametrize("missing", list(Namespace))
+def test_t18_a_missing_name_in_either_namespace_names_it_and_the_migration(rag_config, missing):
+    indexes = {ns: FakeIndex(exists=ns is not missing) for ns in Namespace}
+    with pytest.raises(StartupError, match=r"make run_migrations") as excinfo:
+        check_collections(rag_config.rag, lambda namespace: indexes[namespace])
+    assert collection_name(rag_config.rag, missing) in str(excinfo.value)
+    assert excinfo.value.transient is False
+
+
+def test_check_collections_unreachable_qdrant_is_transient(rag_config):
+    indexes = {ns: FakeIndex() for ns in Namespace}
+    indexes[Namespace.EVAL].error = DependencyUnavailable("qdrant", "ConnectError")
+    with pytest.raises(StartupError) as excinfo:
+        check_collections(rag_config.rag, lambda namespace: indexes[namespace])
+    assert excinfo.value.transient is True
+
+
+def test_wiring_index_needs_a_namespace_and_names_the_collection_by_it(rag_config):
+    with pytest.raises(TypeError):
+        wiring.index(rag_config)
+    for namespace in Namespace:
+        assert wiring.index(rag_config, namespace)._collection == collection_name(rag_config.rag, namespace)
+
+
+def test_t20_both_services_are_wired_to_the_user_collection(rag_config, monkeypatch):
+    monkeypatch.setenv("GROQ_API_KEY", "test-key-not-used")
+    user = collection_name(rag_config.rag, Namespace.USER)
+    assert wiring.ingest_service(rag_config)._index._collection == user
+    assert wiring.query_service(rag_config)._index._collection == user
 
 
 def test_wiring_builds_real_adapters_from_the_given_config(rag_config, monkeypatch):

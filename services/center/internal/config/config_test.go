@@ -29,7 +29,7 @@ host="rag-server"
 port=50051
 
 [rag]
-collection="pdf-fixed"
+collection_prefix="pdf-fixed"
 embedding_model="qwen3-embedding"
 embedding_dim=4096
 llm_model="openai/gpt-oss-120b"
@@ -544,5 +544,30 @@ func TestE2EConfigUsesShortTimings(t *testing.T) {
 	// The consumer's publish budget needs a call_timeout that fits inside min_idle.
 	if cfg.RAG.CallTimeout.Std() != 5*time.Second {
 		t.Errorf("call_timeout = %v", cfg.RAG.CallTimeout.Std())
+	}
+}
+
+// [rag].collection became [rag].collection_prefix. A stale file must fail loudly, and an old key
+// next to the new one is still stale.
+func TestLoadRefusesTheOldCollectionKey(t *testing.T) {
+	if _, err := Load(writeConfig(t, validTOML)); err != nil {
+		t.Fatalf("the new key must load: %v", err)
+	}
+	for name, replacement := range map[string]string{
+		"old key alone": `collection="pdf-fixed"`,
+		"both keys":     "collection=\"pdf-fixed\"\ncollection_prefix=\"pdf-fixed\"",
+	} {
+		t.Run(name, func(t *testing.T) {
+			body := strings.Replace(validTOML, `collection_prefix="pdf-fixed"`, replacement, 1)
+			_, err := Load(writeConfig(t, body))
+			if err == nil {
+				t.Fatal("expected an error")
+			}
+			for _, want := range []string{"rag.collection_prefix", "rename rag.collection"} {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("error %q does not mention %q", err, want)
+				}
+			}
+		})
 	}
 }

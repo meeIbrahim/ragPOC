@@ -6,12 +6,14 @@ Each failure is a StartupError whose message says how to fix it; entry points lo
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from pathlib import Path
 from typing import Protocol
 
 from rag.core import fingerprint
 from rag.core.config_reader import RagConfig
 from rag.ports import DependencyUnavailable, Embedder, ModelNotAvailable, VectorIndex
+from rag.transport.status_event import Namespace
 
 
 class StartupError(Exception):
@@ -44,9 +46,9 @@ def check_embedding_dim(embedder: Embedder, expected: int, model: str) -> None:
     if actual != expected:
         raise StartupError(
             f"embedding model {model!r} outputs {actual} dimensions but [rag].embedding_dim is {expected}: "
-            "set embedding_dim to the model's size, drop the Qdrant collection, run `make run_migrations` "
-            "(a new fingerprint has no registry file until then), then `make reset_index ARGS=--yes` "
-            "to clear any old points and rows; or use the model the collection was built for"
+            "set embedding_dim to the model's size, run `make run_migrations` (the new fingerprint gets "
+            "its own registry and collections), then re-ingest your documents; or use the model the "
+            "collections were built for"
         )
 
 
@@ -57,6 +59,15 @@ def check_collection(index: VectorIndex, name: str) -> None:
         raise StartupError(f"cannot reach Qdrant to check collection {name!r} ({exc})", transient=True) from None
     if not exists:
         raise StartupError(f"Qdrant collection {name!r} does not exist: run `make run_migrations`")
+
+
+def check_collections(rag: RagConfig, index_for: Callable[[Namespace], VectorIndex]) -> None:
+    """Both namespaces' names must resolve. Nothing is created here: only `make run_migrations`
+    creates collections, because a process that cannot see the registry would otherwise replace
+    lost user vectors with an empty collection. `index_for` is passed in because wiring imports
+    this module."""
+    for namespace in Namespace:
+        check_collection(index_for(namespace), fingerprint.collection_name(rag, namespace))
 
 
 class MigratedRegistry(Protocol):

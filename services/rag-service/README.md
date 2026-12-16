@@ -26,7 +26,7 @@ From the repo root:
 export GROQ_API_KEY=...           # shell only
 make up                           # MinIO, Redis, Qdrant
 make go_migrate                   # creates the MinIO buckets (Go owns them)
-make run_migrations               # SQLite registry, Qdrant collection and hash index
+make run_migrations               # SQLite registry, Qdrant collections and hash indexes
 make run_worker                   # terminal 1: the real ingest consumer
 make run_server                   # terminal 2: the gRPC server on :50051
 ```
@@ -63,7 +63,7 @@ To run the whole stack in containers, use `make stack` (`rag-consumer` and `rag-
 
 ## The registry file
 
-The registry of indexed documents is one SQLite file per index configuration: `<[sqlite].dir>/<[rag].collection>-<fingerprint>.db`. For the default recipe that is `pdf-fixed-c988179ffe06.db`. The fingerprint is logged at startup (`index fingerprint ...`). It has two tables:
+The registry of indexed documents is one SQLite file per index configuration: `<[sqlite].dir>/<[rag].collection_prefix>-<fingerprint>.db`. For the default recipe that is `pdf-fixed-c988179ffe06.db`. The fingerprint is logged at startup (`index fingerprint ...`). It has two tables:
 - `indexed_documents`, keyed on `(hash, namespace)`. A row means the document is fully indexed in that namespace (`user` or `eval`).
 - `ingest_failures`, keyed on `(hash, namespace)`. It holds the last failure only, and a failure of an older attempt never replaces a newer one. Nothing writes it yet.
 
@@ -81,24 +81,66 @@ The consumer, `reset_index` and the retrieval eval refuse to run (exit code 2) u
 
 Rollback: check out the old code. It reads `pdf-fixed.db`, which is unchanged. Documents indexed after the upgrade are missing from it; their points are still searchable, and a re-ingest replaces them safely. Upgrading again does not copy rows that were added to `pdf-fixed.db` during the rollback, because the copy runs once.
 
+## Qdrant collections
+
+Each `(fingerprint, namespace)` has its own collection, named `<[rag].collection_prefix>-<fingerprint>-<namespace>`. For the default recipe:
+
+| Name | Upgraded install | Fresh install |
+|---|---|---|
+| `pdf-fixed` | The old collection, unchanged | Does not exist |
+| `pdf-fixed-c988179ffe06-user` | Alias to `pdf-fixed` | Collection |
+| `pdf-fixed-c988179ffe06-eval` | Collection, empty | Collection, empty |
+
+`[rag].collection` was renamed `[rag].collection_prefix` (same value). A config file that still has the old key is rejected by every service and tool, and the message names the new key.
+
+**Only `make run_migrations` creates collections and the alias.** The consumer and the server check that both names exist and exit with code 2 if one is missing; they never create one. The `user` and `eval` rows of the migration, in order, for each name:
+
+1. The name already resolves (collection or alias): its vectors are validated (size, cosine, one unnamed dense vector) and nothing changes.
+2. For `user` only: the fingerprint is `c988179ffe06` and a collection named `pdf-fixed` exists. It is validated, then `pdf-fixed-c988179ffe06-user` is created as an alias to it, so the documents you already indexed stay searchable with no re-index.
+3. The registry has rows for that namespace, but there is no collection: the migration fails and creates nothing (see "Lost Qdrant data" below).
+4. Otherwise the collection is created.
+
+### Upgrading
+
+Run `make run_migrations` (after the registry step described above, in the same run). The log has one line per namespace: `exists`, `aliased to pdf-fixed` or `created`. Stop the consumer and the server first if they are running on the old code, then start the new ones.
+
+Rollback: check out the old code and its config files. It uses `pdf-fixed` directly, so the points of documents indexed through the alias are still searchable. On an install that never had `pdf-fixed`, the old code creates an empty one and documents must be re-ingested.
+
+Two warnings:
+- Deleting `pdf-fixed` deletes the user vectors **and** the alias that points at it.
+- Collections of old fingerprints are never cleaned up. Delete them yourself when you no longer need them.
+
+If a real `…-user` collection and a legacy `pdf-fixed` both exist (fresh install, rollback, upgrade again), the migration keeps the real one and logs a warning naming both. The points in `pdf-fixed` are not searchable until you re-ingest, or delete the `…-user` collection and run the migration again.
+
+### Lost Qdrant data
+
+If the registry has rows but the collection is gone, `make run_migrations` fails with the collection name and the row count, and the consumer and the server refuse to start. It will not replace your vectors with an empty collection. Either restore the Qdrant data, or clear the rows and start over:
+
+```sh
+make reset_index ARGS=--yes      # clears the user rows; the collection is already gone
+make run_migrations              # creates the empty collections
+```
+
+then re-ingest. In the compose stack, use the migration container, because it has the registry volume and does not depend on the failed step:
+
+```sh
+docker compose --profile app run --rm rag-migrate python -m rag.tools.reset_index --yes
+docker compose --profile app run --rm rag-migrate
+```
+
+`reset_index` only clears the `user` collection and `user` rows. `eval` rows cannot be cleared until the eval tooling lands, and nothing writes them yet.
+
 ## Re-indexing
 
-Changing an index input needs a re-index. The Qdrant collection is still named only by `[rag].collection`, so the old points stay in it, and the new registry is empty.
+Changing an index input (chunk size or overlap, embedding model or dimension, query instruction) gives a new fingerprint, which has its own registry file and its own collections. The old points stay in the old collections.
 
 1. Change the config.
-2. Run `make run_migrations`. It creates the registry file for the new fingerprint, which `reset_index` needs.
-3. Run `make reset_index` (a dry run that prints what it would delete), then `make reset_index ARGS=--yes` to delete every point and every `user` registry row.
-4. Re-ingest.
+2. Run `make run_migrations`. It creates the registry file and the two collections for the new fingerprint.
+3. Re-ingest.
 
-`reset_index` acts on whatever the config points at. Never point it at shared data. Do not change an index input before the planned per-fingerprint collections land unless you reset the points as above: otherwise two chunkings mix in one collection.
+Nothing needs to be dropped or reset first. Changing `[rag].embedding_model` to one with a different output size also needs `embedding_dim` set to the new size (the consumer and the server refuse to start on a size mismatch).
 
-Changing `[rag].embedding_model` to one with a different output size also needs the collection to be recreated. In this order:
-1. Set `embedding_dim` to the new size.
-2. Drop the Qdrant collection.
-3. Run `make run_migrations`. It recreates the collection with the new size and creates the new registry file.
-4. Re-ingest. `make reset_index ARGS=--yes` is only needed if you kept the old collection.
-
-The consumer and the server both refuse to start on a size mismatch.
+`reset_index` is for starting over, not for re-indexing. It acts on whatever the config points at: never point it at shared data.
 
 ## Exit codes
 

@@ -1,7 +1,7 @@
 """Entry point of the query server: `python -m rag.server [--config PATH]`.
 
 Serves rag.v1.RagEngineService on [rag_grpc].port after checking that GROQ_API_KEY is set, the
-Qdrant collection exists, and the embedding model's output size matches [rag].embedding_dim.
+Qdrant collections for both namespaces exist, and the embedding model's output size matches [rag].embedding_dim.
 
 Exit codes: 0 after a normal stop, 1 when a dependency is unreachable at startup (a restart may
 help), 2 for a usage, configuration or setup error (nothing is started), 130 after Ctrl-C.
@@ -15,7 +15,7 @@ import sys
 from collections.abc import Sequence
 
 from rag.core import config_reader, logging_setup, wiring
-from rag.core.startup import StartupError, check_collection, check_embedding_dim, log_fingerprint
+from rag.core.startup import StartupError, check_collections, check_embedding_dim, log_fingerprint
 from rag.transport.grpc_server import SERVICE_NAME, serve
 
 logger = logging.getLogger(__name__)
@@ -45,7 +45,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     try:
         llm = wiring.llm(config)  # first: no key means nothing else is worth checking
-        check_collection(wiring.index(config), config.rag.collection)
+        check_collections(config.rag, lambda namespace: wiring.index(config, namespace))
         check_embedding_dim(wiring.embedder(config), config.rag.embedding_dim, config.rag.embedding_model)
     except StartupError as exc:
         logger.error("%s", exc)

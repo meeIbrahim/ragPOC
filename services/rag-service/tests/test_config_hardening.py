@@ -101,7 +101,7 @@ def test_default_path_without_a_repo_layout_is_a_config_error(monkeypatch):
 def test_an_empty_rag_config_env_falls_back_to_the_default(monkeypatch):
     monkeypatch.setenv("RAG_CONFIG", "")
     assert config_reader.default_path() == REPO_ROOT / "config.toml"
-    assert load().rag.collection
+    assert load().rag.collection_prefix
 
 
 # ---- unknown keys are logged by a shared helper, not by one entry point

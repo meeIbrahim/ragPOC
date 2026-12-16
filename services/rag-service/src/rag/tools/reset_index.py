@@ -1,14 +1,16 @@
-"""Dev tool: empty the index so documents can be re-ingested (spec R8b, D10).
+"""Dev tool: empty the `user` index so documents can be re-ingested (spec R8b, D10).
 
     python -m rag.tools.reset_index [--config PATH] [--yes]
 
-Deletes every point in [rag].collection and every indexed_documents row; keeps the collection,
-its payload index and the table. Without --yes it only prints what it would delete. It acts on
-whatever the config points at: never point it at shared data.
+Deletes every point in the `user` collection and every `user` indexed_documents row; keeps the
+collection, its payload index and the table. The `eval` collection is not touched. Without --yes
+it only prints what it would delete. It acts on whatever the config points at: never point it
+at shared data.
 
-Needed after changing chunk_size or chunk_overlap, and before re-creating the collection for a
-new embedding model: otherwise every document is skipped as already indexed. It still clears the
-rows when the collection no longer exists.
+Not needed after changing an index input (chunk_size, embedding model and so on): the new
+fingerprint has its own registry and collections, so run `make run_migrations` and re-ingest.
+Use it to start over, or to repair lost Qdrant data: it still clears the rows when the
+collection no longer exists.
 """
 
 from __future__ import annotations
@@ -18,6 +20,7 @@ import sys
 from collections.abc import Sequence
 
 from rag.core import config_reader, wiring
+from rag.core.fingerprint import collection_name
 from rag.core.startup import StartupError, check_registry
 from rag.ports import DependencyUnavailable, IndexRegistry, VectorIndex
 from rag.transport.status_event import Namespace
@@ -53,7 +56,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         config = config_reader.load(args.config)
         registry = wiring.registry(config)
         check_registry(registry)
-        return run(wiring.index(config), registry, config.rag.collection, args.yes)
+        user_collection = collection_name(config.rag, Namespace.USER)
+        return run(wiring.index(config, Namespace.USER), registry, user_collection, args.yes)
     except (config_reader.ConfigError, DependencyUnavailable, StartupError) as exc:
         print(exc, file=sys.stderr)
         return EXIT_ERROR

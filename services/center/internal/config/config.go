@@ -25,6 +25,10 @@ type Config struct {
 	// UnknownKeys lists keys in the file that Go does not model, such as ones only the Python
 	// service reads. They do not fail Load, so the callers log them to make a typo visible.
 	UnknownKeys []string `toml:"-"`
+
+	// staleCollectionKey is set by Load when the file still has [rag].collection, which the
+	// decoder no longer models.
+	staleCollectionKey bool
 }
 
 // durationPattern is the one duration grammar both services accept: an integer and a single
@@ -89,13 +93,13 @@ type RAGGRPCConfig struct {
 }
 
 type RAGConfig struct {
-	Collection     string `toml:"collection"`
-	EmbeddingModel string `toml:"embedding_model"`
-	EmbeddingDim   int    `toml:"embedding_dim"`
-	LLMModel       string `toml:"llm_model"`
-	TopK           int    `toml:"top_k"`
-	ChunkSize      int    `toml:"chunk_size"`
-	ChunkOverlap   int    `toml:"chunk_overlap"`
+	CollectionPrefix string `toml:"collection_prefix"`
+	EmbeddingModel   string `toml:"embedding_model"`
+	EmbeddingDim     int    `toml:"embedding_dim"`
+	LLMModel         string `toml:"llm_model"`
+	TopK             int    `toml:"top_k"`
+	ChunkSize        int    `toml:"chunk_size"`
+	ChunkOverlap     int    `toml:"chunk_overlap"`
 	// CallTimeout bounds each external call the RAG service makes (MinIO, Ollama, Qdrant, Groq).
 	CallTimeout Duration `toml:"call_timeout"`
 
@@ -212,6 +216,7 @@ func Load(path string) (*Config, error) {
 	for _, key := range md.Undecoded() {
 		cfg.UnknownKeys = append(cfg.UnknownKeys, key.String())
 	}
+	cfg.staleCollectionKey = md.IsDefined("rag", "collection")
 	if err := cfg.Validate(); err != nil {
 		return nil, fmt.Errorf("config: %s: %w", path, err)
 	}
@@ -255,8 +260,11 @@ func (c *Config) Validate() error {
 	if c.Go.Port < 1 || c.Go.Port > maxPort {
 		add("go.port must be between 1 and %d", maxPort)
 	}
-	if c.RAG.Collection == "" {
-		add("rag.collection must not be empty")
+	if c.RAG.CollectionPrefix == "" {
+		add("rag.collection_prefix must not be empty")
+	}
+	if c.staleCollectionKey {
+		add("rag.collection was renamed: rename rag.collection to rag.collection_prefix")
 	}
 	if c.RAG.EmbeddingModel == "" {
 		add("rag.embedding_model must not be empty")

@@ -6,7 +6,9 @@ from datetime import timedelta
 import pytest
 
 from rag import consumer as entry
+from rag.core.fingerprint import collection_name
 from rag.ingest.stub import Mode, StubProcessor
+from rag.transport.status_event import Namespace
 from rag.transport.stream_consumer import ConsumerSettings
 from support import assert_fingerprint_logged_once
 
@@ -95,7 +97,8 @@ class RealParts:
         from fakes import FakeEmbedder, FakeIndex
 
         self.embedder = FakeEmbedder(dim=dim)
-        self.index = FakeIndex(exists=exists)
+        self.indexes = {Namespace.USER: FakeIndex(exists=exists), Namespace.EVAL: FakeIndex(exists=exists)}
+        self.index = self.indexes[Namespace.USER]
         self.service = object()
         self.registry = MigratedRegistry()
 
@@ -104,7 +107,7 @@ class RealParts:
 def real(wired, monkeypatch):
     parts = RealParts()
     monkeypatch.setattr(entry.wiring, "embedder", lambda config: parts.embedder)
-    monkeypatch.setattr(entry.wiring, "index", lambda config: parts.index)
+    monkeypatch.setattr(entry.wiring, "index", lambda config, namespace: parts.indexes[namespace])
     monkeypatch.setattr(entry.wiring, "ingest_service", lambda config: parts.service)
     monkeypatch.setattr(entry.wiring, "registry", lambda config: parts.registry)
     monkeypatch.delenv("RAG_SKIP_DIM_CHECK", raising=False)
@@ -118,7 +121,8 @@ def test_no_mode_runs_the_real_ingest_service(real, monkeypatch, env):
     assert entry.main([]) == 0
     (consumer,) = FakeStreamConsumer.instances
     assert consumer.processor is real.service
-    assert real.index.names() == ["collection_exists"]
+    assert real.indexes[Namespace.USER].names() == ["collection_exists"]
+    assert real.indexes[Namespace.EVAL].names() == ["collection_exists"]
     assert real.embedder.names() == ["dimension"]
 
 
@@ -136,6 +140,33 @@ def test_a_missing_collection_exits_2_before_reading(real, caplog):
         assert entry.main([]) == 2
     assert "make run_migrations" in caplog.text
     assert FakeStreamConsumer.instances == []
+
+
+@pytest.mark.parametrize("missing", list(Namespace))
+def test_t18_either_missing_name_exits_2_names_the_migration_and_creates_nothing(real, wired, caplog, missing):
+    real.indexes[missing].exists = False
+    with caplog.at_level(logging.ERROR):
+        assert entry.main([]) == 2
+    assert "make run_migrations" in caplog.text
+    assert collection_name(wired.rag, missing) in caplog.text
+    assert FakeStreamConsumer.instances == []
+    assert all(set(index.names()) <= {"collection_exists"} for index in real.indexes.values())
+
+
+def test_t18_an_unreachable_eval_check_exits_1(real):
+    from rag.ports import DependencyUnavailable
+
+    real.indexes[Namespace.EVAL].error = DependencyUnavailable("qdrant", "ConnectError")
+    assert entry.main([]) == 1
+    assert FakeStreamConsumer.instances == []
+
+
+def test_t18_stub_mode_makes_no_qdrant_call(wired, monkeypatch):
+    def forbidden(*args, **kwargs):
+        raise AssertionError("stub mode must not touch Qdrant")
+
+    monkeypatch.setattr(entry.wiring, "index", forbidden)
+    assert entry.main(["--mode", "indexed"]) == 0
 
 
 def test_an_unreachable_dependency_exits_1_so_compose_restarts_it(real):

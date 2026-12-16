@@ -56,9 +56,34 @@ def test_a_missing_collection_still_clears_the_registry(capsys):
 
 def test_t23_an_unmigrated_registry_exits_2_names_the_fix_and_creates_no_file(rag_config, monkeypatch, capsys):
     index = FakeIndex()
-    monkeypatch.setattr(reset_index.wiring, "index", lambda config: index)
+    monkeypatch.setattr(reset_index.wiring, "index", lambda config, namespace: index)
     assert reset_index.main(["--yes"]) == 2
     assert "make run_migrations" in capsys.readouterr().err
     assert index.calls == []
     directory = Path(rag_config.sqlite.dir)
     assert not directory.exists() or list(directory.glob("*")) == []
+
+
+def test_t21_it_clears_only_the_user_collection(rag_config, monkeypatch, capsys):
+    from rag.core.fingerprint import collection_name, index_name
+    from rag.adapters.sqlite_index_registry import SqliteIndexRegistry
+
+    SqliteIndexRegistry(index_name(rag_config.rag), rag_config.sqlite.dir)  # the path only
+    from migration.sqlite_registry_v2 import migrate_registry
+
+    migrate_registry(rag_config.rag, rag_config.sqlite.dir)
+    indexes = {Namespace.USER: FakeIndex(), Namespace.EVAL: FakeIndex()}
+    for index in indexes.values():
+        index.upsert([Point("a" * 64, "f.md", 0, "t", [0.1])])
+    requested = []
+
+    def index_for(config, namespace):
+        requested.append(namespace)
+        return indexes[namespace]
+
+    monkeypatch.setattr(reset_index.wiring, "index", index_for)
+    assert reset_index.main(["--yes"]) == 0
+    assert indexes[Namespace.USER].count() == 0
+    assert indexes[Namespace.EVAL].count() == 1
+    assert requested == [Namespace.USER]
+    assert repr(collection_name(rag_config.rag, Namespace.USER)) in capsys.readouterr().out

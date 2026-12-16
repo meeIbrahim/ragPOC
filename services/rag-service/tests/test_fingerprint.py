@@ -12,6 +12,7 @@ import pytest
 
 from rag.core import config_reader, fingerprint
 from rag.ingest import chunking
+from rag.transport.status_event import Namespace
 
 SERVICE_DIR = Path(__file__).resolve().parents[1]
 REPO_DIR = SERVICE_DIR.parents[1]
@@ -32,7 +33,7 @@ PARSER_VERSION = "pypdf==6.16.2;langchain-text-splitters==1.1.2"
 INDEX_FIELDS = {"chunk_size", "chunk_overlap", "embedding_model", "embedding_dim", "query_instruction"}
 # Query-time or runtime only (S22). A new RagConfig field fails T4 until it is listed in one set.
 NOT_INDEX_FIELDS = {
-    "collection", "llm_model", "top_k", "call_timeout", "min_score", "embed_batch_size",
+    "collection_prefix", "llm_model", "top_k", "call_timeout", "min_score", "embed_batch_size",
     "reasoning_effort", "max_query_chars", "max_document_ids", "system_prompt", "consumer",
 }
 
@@ -171,8 +172,21 @@ def test_t9_parser_packages_are_pinned_with_double_equals_to_installed_versions(
 
 def test_t20_index_name_is_prefix_and_fingerprint_and_follows_index_inputs():
     rag = _default_rag()
-    assert fingerprint.index_name(rag) == f"{rag.collection}-{PINNED_FINGERPRINT}"
+    assert fingerprint.index_name(rag) == f"{rag.collection_prefix}-{PINNED_FINGERPRINT}"
     assert fingerprint.index_name(rag) == "pdf-fixed-c988179ffe06"
     changed = dataclasses.replace(rag, chunk_size=rag.chunk_size + 1)
     assert fingerprint.index_name(changed) != fingerprint.index_name(rag)
-    assert fingerprint.index_name(changed).startswith(f"{rag.collection}-")
+    assert fingerprint.index_name(changed).startswith(f"{rag.collection_prefix}-")
+
+
+def test_t4_collection_name_appends_the_namespace_to_the_index_name():
+    rag = _default_rag()
+    assert fingerprint.collection_name(rag, Namespace.USER) == "pdf-fixed-c988179ffe06-user"
+    assert fingerprint.collection_name(rag, Namespace.EVAL) == "pdf-fixed-c988179ffe06-eval"
+    changed = dataclasses.replace(rag, chunk_size=rag.chunk_size + 1)
+    for namespace in Namespace:
+        assert fingerprint.collection_name(changed, namespace) != fingerprint.collection_name(rag, namespace)
+
+
+def test_the_legacy_fingerprint_is_the_pinned_one_and_lives_here():
+    assert fingerprint.LEGACY_FINGERPRINT == PINNED_FINGERPRINT

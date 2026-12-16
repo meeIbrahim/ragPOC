@@ -71,7 +71,7 @@ flowchart TB
         subgraph Compose["docker compose project (checkout folder name)"]
             center["center :8080<br/>Go API + SPA from /srv/web"]
             cm["center-migrate<br/>(one-shot: SQLite + buckets)"]
-            rm["rag-migrate<br/>(one-shot: SQLite + Qdrant collection)"]
+            rm["rag-migrate<br/>(one-shot: SQLite + Qdrant collections)"]
             rc["rag-consumer"]
             rs["rag-server :50051"]
             minio["minio :9000 / console :9001"]
@@ -96,7 +96,9 @@ flowchart TB
 ```
 
 All ports bind to `127.0.0.1`. One shared `config.toml` (compose uses `deploy/config.compose.toml`)
-configures every service. The only secret passed through the environment is `GROQ_API_KEY`. The
+configures every service. `rag-migrate` is the only step that creates Qdrant collections (one per namespace
+and index fingerprint, plus an alias for the pre-upgrade `pdf-fixed` data); `rag-consumer` and `rag-server`
+only check that both names exist and refuse to start otherwise. The only secret passed through the environment is `GROQ_API_KEY`. The
 SPA is built by a Node stage in the center image and served from the same origin as the API, so the
 Go API needs no CORS. MinIO allows CORS from `:8080` and from the Vite dev server on `:5173`.
 
