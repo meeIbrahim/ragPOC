@@ -1,4 +1,5 @@
-// Package status consumes the ingest status stream and applies each event to document_store.
+// Package status consumes the ingest status stream and applies each user event to
+// document_store. Events from other namespaces are acknowledged without a write.
 package status
 
 import (
