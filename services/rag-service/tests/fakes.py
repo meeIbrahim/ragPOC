@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterator, Sequence
 
-from rag.ports import Hit, IndexedDocument, Point, Vector
+from rag.ports import Hit, IndexedDocument, IngestFailure, Point, Vector
 from rag.transport.status_event import Namespace
 
 
@@ -142,6 +142,7 @@ class FakeRegistry(_Recorder):
         self.rows: dict[tuple[str, Namespace], IndexedDocument | None] = {
             (hash, Namespace.USER): None for hash in indexed
         }
+        self.failures: dict[tuple[str, Namespace], IngestFailure] = {}
 
     def exists(self, hash: str, namespace: Namespace) -> bool:
         self._record("exists", hash, namespace)
@@ -151,6 +152,16 @@ class FakeRegistry(_Recorder):
         self._record("register", document)
         self.rows.setdefault((document.hash, document.namespace), document)
 
+    def record_failure(self, failure: IngestFailure) -> None:
+        self._record("record_failure", failure)
+        stored = self.failures.get((failure.hash, failure.namespace))
+        if stored is None or failure.attempts >= stored.attempts:
+            self.failures[(failure.hash, failure.namespace)] = failure
+
+    def failure(self, hash: str, namespace: Namespace) -> IngestFailure | None:
+        self._record("failure", hash, namespace)
+        return self.failures.get((hash, namespace))
+
     def count(self, namespace: Namespace) -> int:
         self._record("count", namespace)
         return sum(1 for _, ns in self.rows if ns == namespace)
@@ -158,3 +169,4 @@ class FakeRegistry(_Recorder):
     def clear(self, namespace: Namespace) -> None:
         self._record("clear", namespace)
         self.rows = {key: row for key, row in self.rows.items() if key[1] != namespace}
+        self.failures = {key: f for key, f in self.failures.items() if key[1] != namespace}

@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import os
-from datetime import UTC
+from datetime import UTC, datetime
 
 from rag.db.sqlite_manager import SQLiteManager
-from rag.ports import IndexedDocument
-from rag.transport.status_event import Namespace
+from rag.ports import IndexedDocument, IngestFailure
+from rag.transport.status_event import Namespace, Reason
 
 # The PRAGMA user_version of a migrated registry file. The migration sets it in the same
 # transaction as the tables, so a half-migrated file is never at this version.
@@ -50,6 +50,41 @@ class SqliteIndexRegistry:
                 ),
             )
 
+    def record_failure(self, failure: IngestFailure) -> None:
+        if failure.failed_at.tzinfo is None:
+            raise ValueError("failed_at must be timezone-aware")
+        with self._connect() as conn:
+            # One statement, so two processes cannot interleave a read and a write. The WHERE
+            # keeps a late failure of an older attempt from replacing a newer one; an equal
+            # attempt replaces, because a redelivered attempt reports its latest result.
+            conn.execute(
+                "INSERT INTO ingest_failures (hash, namespace, attempts, reason, retryable, failed_at) "
+                "VALUES (?, ?, ?, ?, ?, ?) "
+                "ON CONFLICT (hash, namespace) DO UPDATE SET "
+                "attempts = excluded.attempts, reason = excluded.reason, "
+                "retryable = excluded.retryable, failed_at = excluded.failed_at "
+                "WHERE excluded.attempts >= ingest_failures.attempts",
+                (
+                    failure.hash,
+                    failure.namespace.value,
+                    failure.attempts,
+                    failure.reason.value,
+                    int(failure.retryable),
+                    failure.failed_at.astimezone(UTC).isoformat(),
+                ),
+            )
+
+    def failure(self, hash: str, namespace: Namespace) -> IngestFailure | None:
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT attempts, reason, retryable, failed_at FROM ingest_failures WHERE hash = ? AND namespace = ?",
+                (hash, namespace.value),
+            ).fetchone()
+        if row is None:
+            return None
+        attempts, reason, retryable, failed_at = row
+        return IngestFailure(hash, namespace, attempts, Reason(reason), bool(retryable), datetime.fromisoformat(failed_at))
+
     def count(self, namespace: Namespace) -> int:
         with self._connect() as conn:
             return conn.execute(
@@ -58,4 +93,7 @@ class SqliteIndexRegistry:
 
     def clear(self, namespace: Namespace) -> None:
         with self._connect() as conn:
+            # Both tables in one transaction: a failure row left behind would report FAILED after a
+            # reset, and would reject the next attempt, which starts again from 0.
             conn.execute("DELETE FROM indexed_documents WHERE namespace = ?", (namespace.value,))
+            conn.execute("DELETE FROM ingest_failures WHERE namespace = ?", (namespace.value,))
