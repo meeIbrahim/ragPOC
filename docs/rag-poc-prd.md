@@ -122,6 +122,7 @@ Stream: `[redis].stream` (`ingest.docs`). Entry fields: `event_type="IngestionRe
 | `bucket_path` | string | ingestion bucket object key |
 | `size` | int | bytes |
 | `attempts` | int | `document_store.retries` at publish; echoed back by Python |
+| `namespace` | `user` or `eval`, optional | missing means `user`; any other value is rejected. Center always writes `user` (`rag-eval-prd.md` section 6.3) |
 | `created_at` | RFC3339 UTC | as emitted by Go `time.Time` (up to 9 fractional digits); Python must parse it |
 | `schema_version` | int | |
 
@@ -134,13 +135,14 @@ Stream: `[redis].status_stream` (`ingest.status`). Entry fields: `event_type="In
 | `hash` | string | |
 | `status` | `INDEXED` or `FAILED` | |
 | `attempts` | int | echoed unchanged |
+| `namespace` | `user` or `eval`, optional | missing means `user`; Python always writes it. It is the ingest event's value (`rag-eval-prd.md` section 6.3) |
 | `retryable` | bool | required when `FAILED`; `false` for poison |
 | `reason` | enum | `UNSUPPORTED_TYPE`, `EMPTY_TEXT`, `CORRUPT_FILE`, `DEPENDENCY_UNAVAILABLE`, `JOB_TIMEOUT`, `POISON_MESSAGE`, `INTERNAL` (required when `FAILED`) |
 | `detail` | string, optional | short text, never document content; log-only in Go v1 |
 | `chunk_count` | int, optional | `INDEXED` only, informational |
 | `created_at`, `schema_version` | | |
 
-Go discards and acks malformed payloads, unknown `schema_version`, unknown `status`, and unknown `reason`. Every `reason` listed above must be known to Go.
+Go discards and acks malformed payloads, unknown `schema_version`, unknown `status`, unknown `reason`, and a `namespace` that is present but not `user` or `eval` (`null` included). Every `reason` listed above must be known to Go.
 
 From Phase 3, Go stores `reason` in `document_store.failure_reason` (migration `0004`) and returns it in the HTTP API. `detail` stays log-only.
 

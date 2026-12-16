@@ -228,7 +228,7 @@ func (r *fieldReader) namespace() Namespace {
 	}
 	ns := Namespace(s)
 	if _, known := knownNamespaces[ns]; !known {
-		r.reject("unknown namespace %q", clip(json.RawMessage(s)))
+		r.reject("unknown namespace %q", clip(s))
 		return ""
 	}
 	return ns
@@ -254,11 +254,11 @@ func (r *fieldReader) integer(key string) *int {
 	}
 	f, err := strconv.ParseFloat(string(v), 64)
 	if err != nil {
-		r.fail(key, fmt.Errorf("not a number: %s", clip(v)))
+		r.fail(key, fmt.Errorf("not a number: %s", clip(string(v))))
 		return nil
 	}
 	if f != math.Trunc(f) || math.Abs(f) > maxInteger {
-		r.fail(key, fmt.Errorf("not an integer in range: %s", clip(v)))
+		r.fail(key, fmt.Errorf("not an integer in range: %s", clip(string(v))))
 		return nil
 	}
 	n := int(f)
@@ -277,11 +277,11 @@ func (r *fieldReader) timestamp(key string) time.Time {
 	return t
 }
 
-func clip(v json.RawMessage) string {
-	if len(v) <= maxEchoed {
-		return string(v)
+func clip(s string) string {
+	if len(s) <= maxEchoed {
+		return s
 	}
-	return string(v[:maxEchoed]) + "..."
+	return s[:maxEchoed] + "..."
 }
 
 func describe(n *int) any {
