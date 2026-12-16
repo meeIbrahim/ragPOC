@@ -33,6 +33,7 @@ from rag.core import config_reader, wiring
 from rag.core.config_reader import Config
 from rag.ingest.errors import IngestError
 from rag.ports import DependencyUnavailable
+from rag.core.startup import StartupError, check_registry
 from rag.query.service import QueryUnavailable
 from rag.transport.status_event import Namespace
 from rag.tools import ingest_file
@@ -110,6 +111,7 @@ def check_questions(questions: list[Question], corpus: Path) -> list[str]:
 
 def ingest_corpus(config: Config, files: list[Path]) -> list[str]:
     registry = wiring.registry(config)
+    check_registry(registry)
     minio, redis_client = ingest_file.connect(config)
     wait = (config.rag.consumer.job_timeout + config.rag.consumer.watchdog_grace).total_seconds()
     failures = []
@@ -219,7 +221,7 @@ def main(argv: list[str] | None = None) -> int:
             print("ingest failed for:", ", ".join(failures), file=sys.stderr)
             return EXIT_SETUP
         results, negative_results = evaluate(config, questions, negatives)
-    except (DependencyUnavailable, QueryUnavailable) as exc:
+    except (DependencyUnavailable, QueryUnavailable, StartupError) as exc:
         # Exit 1 means "a document is below the bar"; an outage is a setup problem.
         print(f"eval could not run: {exc}", file=sys.stderr)
         return EXIT_SETUP

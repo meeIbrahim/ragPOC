@@ -21,7 +21,7 @@ from redis.backoff import NoBackoff
 from redis.retry import Retry
 
 from rag.core import config_reader, logging_setup, wiring
-from rag.core.startup import StartupError, check_collection, check_embedding_dim, log_fingerprint
+from rag.core.startup import StartupError, check_collection, check_embedding_dim, check_registry, log_fingerprint
 from rag.ingest.outcome import Processor
 from rag.ingest.stub import Mode, StubProcessor
 from rag.transport.status_publisher import StatusPublisher
@@ -69,6 +69,7 @@ def _resolve_mode(flag: str | None) -> Mode | None:
 def _real_processor(config: config_reader.Config) -> Processor:
     """The real ingest service, after the startup checks (spec R5). Raises StartupError."""
     log_fingerprint(config.rag, logger)  # before any check, so it shows when startup then fails
+    check_registry(wiring.registry(config))
     check_collection(wiring.index(config), config.rag.collection)
     # The fault runbook points Ollama at a black hole to prove the watchdog; it needs the
     # environment flag AND the marker that only its config file sets, so a stray variable in a

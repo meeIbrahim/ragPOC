@@ -1,5 +1,7 @@
 """R8b `python -m rag.tools.reset_index`: dry run without --yes, clear with it (spec D10, E25)."""
 
+from pathlib import Path
+
 from fakes import FakeIndex, FakeRegistry
 from rag.ports import Point
 from rag.transport.status_event import Namespace
@@ -50,3 +52,13 @@ def test_a_missing_collection_still_clears_the_registry(capsys):
     assert registry.count(Namespace.USER) == 0
     assert "count" not in index.names() and "clear" not in index.names()
     assert "does not exist" in capsys.readouterr().out
+
+
+def test_t23_an_unmigrated_registry_exits_2_names_the_fix_and_creates_no_file(rag_config, monkeypatch, capsys):
+    index = FakeIndex()
+    monkeypatch.setattr(reset_index.wiring, "index", lambda config: index)
+    assert reset_index.main(["--yes"]) == 2
+    assert "make run_migrations" in capsys.readouterr().err
+    assert index.calls == []
+    directory = Path(rag_config.sqlite.dir)
+    assert not directory.exists() or list(directory.glob("*")) == []

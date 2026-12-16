@@ -18,6 +18,7 @@ import sys
 from collections.abc import Sequence
 
 from rag.core import config_reader, wiring
+from rag.core.startup import StartupError, check_registry
 from rag.ports import DependencyUnavailable, IndexRegistry, VectorIndex
 from rag.transport.status_event import Namespace
 
@@ -50,8 +51,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         config = config_reader.load(args.config)
-        return run(wiring.index(config), wiring.registry(config), config.rag.collection, args.yes)
-    except (config_reader.ConfigError, DependencyUnavailable) as exc:
+        registry = wiring.registry(config)
+        check_registry(registry)
+        return run(wiring.index(config), registry, config.rag.collection, args.yes)
+    except (config_reader.ConfigError, DependencyUnavailable, StartupError) as exc:
         print(exc, file=sys.stderr)
         return EXIT_ERROR
 

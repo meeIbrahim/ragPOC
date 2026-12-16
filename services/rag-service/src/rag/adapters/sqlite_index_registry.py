@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import os
+import sqlite3
 from datetime import UTC, datetime
+from pathlib import Path
 
 from rag.db.sqlite_manager import SQLiteManager
 from rag.ports import IndexedDocument, IngestFailure
@@ -18,6 +20,21 @@ class SqliteIndexRegistry:
     def __init__(self, name: str, db_dir: str | os.PathLike[str]) -> None:
         self._name = name
         self._db_dir = db_dir
+
+    @property
+    def path(self) -> Path:
+        return Path(self._db_dir) / f"{self._name}.db"
+
+    def is_migrated(self) -> bool:
+        """Read-only: unlike _connect() it creates neither the file nor the tables, so a process
+        that was not migrated can say so without leaving a file behind."""
+        if not self.path.exists():
+            return False
+        conn = sqlite3.connect(f"{self.path.as_uri()}?mode=ro", uri=True)
+        try:
+            return conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
+        finally:
+            conn.close()
 
     def _connect(self) -> SQLiteManager:
         return SQLiteManager(self._name, self._db_dir)
