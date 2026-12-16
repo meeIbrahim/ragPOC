@@ -26,7 +26,7 @@ From the repo root:
 export GROQ_API_KEY=...           # shell only
 make up                           # MinIO, Redis, Qdrant
 make go_migrate                   # creates the MinIO buckets (Go owns them)
-make run_migrations               # indexed_documents table, Qdrant collection and hash index
+make run_migrations               # SQLite registry, Qdrant collection and hash index
 make run_worker                   # terminal 1: the real ingest consumer
 make run_server                   # terminal 2: the gRPC server on :50051
 ```
@@ -61,22 +61,42 @@ Status codes:
 
 To run the whole stack in containers, use `make stack` (`rag-consumer` and `rag-server` are included). Ollama stays on the host; the containers reach it at `host.docker.internal:11434`.
 
+## The registry file
+
+The registry of indexed documents is one SQLite file per index configuration: `<[sqlite].dir>/<[rag].collection>-<fingerprint>.db`. For the default recipe that is `pdf-fixed-c988179ffe06.db`. The fingerprint is logged at startup (`index fingerprint ...`). It has two tables:
+- `indexed_documents`, keyed on `(hash, namespace)`. A row means the document is fully indexed in that namespace (`user` or `eval`).
+- `ingest_failures`, keyed on `(hash, namespace)`. It holds the last failure only, and a failure of an older attempt never replaces a newer one. Nothing writes it yet.
+
+Because the file name carries the fingerprint, changing an index input (chunk size, overlap, embedding model or dimension, query instruction) starts with an empty registry, so documents are re-ingested and not skipped.
+
+### Upgrading from the single-hash registry
+
+Older versions kept the rows in `<[sqlite].dir>/pdf-fixed.db`. `make run_migrations` copies those rows into the new file as `namespace=user`, but only when the fingerprint is the default recipe's `c988179ffe06`, and only once per file. It never changes or deletes `pdf-fixed.db`.
+
+1. Stop the consumer first (`docker compose stop rag-consumer` in the compose stack). A row it writes after the copy would be missed: the document stays searchable but is not registered.
+2. Run `make run_migrations`. The log says `copied N rows`, `no legacy file` or `legacy file skipped`.
+3. Start the consumer.
+
+The consumer, `reset_index` and the retrieval eval refuse to run (exit code 2) until the registry file has been migrated.
+
+Rollback: check out the old code. It reads `pdf-fixed.db`, which is unchanged. Documents indexed after the upgrade are missing from it; their points are still searchable, and a re-ingest replaces them safely. Upgrading again does not copy rows that were added to `pdf-fixed.db` during the rollback, because the copy runs once.
+
 ## Re-indexing
 
-Changing `[rag].chunk_size` or `chunk_overlap` needs a re-index. Already indexed documents are otherwise skipped.
+Changing an index input needs a re-index. The Qdrant collection is still named only by `[rag].collection`, so the old points stay in it, and the new registry is empty.
 
-```sh
-make reset_index                  # dry run: prints what it would delete
-make reset_index ARGS=--yes       # deletes every point and indexed_documents row
-```
+1. Change the config.
+2. Run `make run_migrations`. It creates the registry file for the new fingerprint, which `reset_index` needs.
+3. Run `make reset_index` (a dry run that prints what it would delete), then `make reset_index ARGS=--yes` to delete every point and every `user` registry row.
+4. Re-ingest.
 
-`reset_index` acts on whatever the config points at. Never point it at shared data.
+`reset_index` acts on whatever the config points at. Never point it at shared data. Do not change an index input before the planned per-fingerprint collections land unless you reset the points as above: otherwise two chunkings mix in one collection.
 
-Changing `[rag].embedding_model` to one with a different output size means you must also, in this order:
+Changing `[rag].embedding_model` to one with a different output size also needs the collection to be recreated. In this order:
 1. Set `embedding_dim` to the new size.
-2. Run `make reset_index ARGS=--yes`. Otherwise the `indexed_documents` rows make every document skip re-ingest, and the new collection stays empty with no error. It also clears the rows if the collection is already gone.
-3. Drop the Qdrant collection.
-4. Run `make run_migrations` again, then re-ingest.
+2. Drop the Qdrant collection.
+3. Run `make run_migrations`. It recreates the collection with the new size and creates the new registry file.
+4. Re-ingest. `make reset_index ARGS=--yes` is only needed if you kept the old collection.
 
 The consumer and the server both refuse to start on a size mismatch.
 
@@ -84,7 +104,7 @@ The consumer and the server both refuse to start on a size mismatch.
 
 | Process | 0 | 1 | 2 | 3 | 130 |
 |---|---|---|---|---|---|
-| `rag.consumer`, `rag.server` | normal stop | dependency unreachable at startup (a restart may help) | bad config or setup (wrong `embedding_dim`, missing collection, model not pulled, no `GROQ_API_KEY`) | | Ctrl-C |
+| `rag.consumer`, `rag.server` | normal stop | dependency unreachable at startup (a restart may help) | bad config or setup (wrong `embedding_dim`, missing collection, unmigrated registry, model not pulled, no `GROQ_API_KEY`) | | Ctrl-C |
 | `rag.tools.ingest_file` | published, or `INDEXED` with `--wait` | `FAILED` | usage or connection error | `--wait` timed out | |
 
 ## Tests
