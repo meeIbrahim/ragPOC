@@ -45,3 +45,9 @@ def canonical_json(inputs: dict[str, int | str]) -> str:
 def config_fingerprint(rag: RagConfig) -> str:
     digest = hashlib.sha256(canonical_json(fingerprint_inputs(rag)).encode("ascii")).hexdigest()
     return digest[:FINGERPRINT_LENGTH]
+
+
+def index_name(rag: RagConfig) -> str:
+    """The one place the per-index name is built; the registry file uses it as is, and the
+    collection names (feature 6) append the namespace."""
+    return f"{rag.collection}-{config_fingerprint(rag)}"
