@@ -4,3 +4,7 @@ contracts/** -text
 evals/corpus/** -text
 # The demo PDF is compared byte for byte with its generator output; never rewrite it.
 demo/*.pdf binary
+# Golden chunk inputs: chunk text depends on the exact bytes, so never rewrite line endings.
+services/rag-service/tests/fixtures/golden.md -text
+services/rag-service/tests/fixtures/golden.txt -text
+services/rag-service/tests/fixtures/golden.pdf binary
