@@ -18,6 +18,7 @@ from rag.transport.status_event import (
     STATUS_EVENT_TYPE,
     IngestEvent,
     InvalidEventError,
+    Namespace,
     Reason,
     Status,
     StatusEvent,
@@ -33,6 +34,9 @@ STATUS_VALIDATOR = jsonschema.Draft202012Validator(STATUS_SCHEMA)
 
 INGEST_FIXTURES = sorted(FIXTURES.glob("ingest_event*.json"))
 VALID_STATUS_FIXTURES = sorted(FIXTURES.glob("status_*.json"))
+# What an old producer sent. This serializer always writes namespace, so it cannot reproduce them.
+LEGACY_FIXTURES = {"status_indexed_no_namespace.json"}
+CURRENT_STATUS_FIXTURES = [p for p in VALID_STATUS_FIXTURES if p.name not in LEGACY_FIXTURES]
 INVALID_STATUS_FIXTURES = sorted((FIXTURES / "invalid").glob("*.json"))
 
 HASH = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
@@ -50,9 +54,9 @@ def accepted(validator: jsonschema.Draft202012Validator, path: Path) -> bool:
 
 def test_fixture_sets_are_not_empty():
     # A glob that matches nothing would make every test below pass for no reason.
-    assert len(INGEST_FIXTURES) == 3
-    assert len(VALID_STATUS_FIXTURES) == 4
-    assert len(INVALID_STATUS_FIXTURES) >= 10
+    assert len(INGEST_FIXTURES) == 5
+    assert len(VALID_STATUS_FIXTURES) == 7
+    assert len(INVALID_STATUS_FIXTURES) >= 14
 
 
 # ---- T-C1: schemas against fixtures
@@ -91,6 +95,23 @@ def test_schema_enums_match_the_python_enums():
     # The reasons and statuses are in three places (PRD, schema, Go). This pins the Python one.
     assert set(STATUS_SCHEMA["properties"]["reason"]["enum"]) == {r.value for r in Reason}
     assert set(STATUS_SCHEMA["properties"]["status"]["enum"]) == {s.value for s in Status}
+
+
+def test_both_schemas_declare_the_same_optional_namespace():
+    # Missing means user, so an event from a producer that predates the field stays valid.
+    for schema in (INGEST_SCHEMA, STATUS_SCHEMA):
+        assert schema["properties"]["namespace"]["enum"] == ["user", "eval"] == [n.value for n in Namespace]
+        assert "namespace" not in schema["required"]
+
+
+INVALID_NAMESPACES = ["prod", "USER", "", None, 1, True, {}]
+
+
+@pytest.mark.parametrize("namespace", INVALID_NAMESPACES, ids=json.dumps)
+def test_both_schemas_reject_an_invalid_namespace(namespace):
+    status = json.loads((FIXTURES / "status_indexed.json").read_text())
+    assert not INGEST_VALIDATOR.is_valid(go_ingest() | {"namespace": namespace})
+    assert not STATUS_VALIDATOR.is_valid(status | {"namespace": namespace})
 
 
 def test_entry_event_types_match_the_contract():
@@ -164,6 +185,31 @@ def test_ingest_parse_rejects(mutation):
         IngestEvent.parse(json.dumps(go_ingest() | mutation))
 
 
+@pytest.mark.parametrize("namespace", INVALID_NAMESPACES, ids=json.dumps)
+def test_ingest_parse_rejects_an_invalid_namespace(namespace):
+    # Only a missing key means user: a broken value must not send an eval document there.
+    with pytest.raises(InvalidEventError, match="namespace"):
+        IngestEvent.parse(json.dumps(go_ingest() | {"namespace": namespace}))
+
+
+@pytest.mark.parametrize(
+    ("name", "namespace"),
+    [
+        ("ingest_event.json", Namespace.USER),
+        ("ingest_event_millis.json", Namespace.USER),
+        ("ingest_event_whole_second.json", Namespace.USER),
+        ("ingest_event_eval.json", Namespace.EVAL),
+        ("ingest_event_no_namespace.json", Namespace.USER),  # an old producer (PRD section 10)
+    ],
+)
+def test_ingest_fixtures_parse_with_their_namespace(name, namespace):
+    assert IngestEvent.parse((FIXTURES / name).read_bytes()).namespace is namespace
+
+
+def test_the_legacy_ingest_fixture_has_no_namespace():
+    assert "namespace" not in fixture_dict("ingest_event_no_namespace.json")
+
+
 @pytest.mark.parametrize("missing", ["id", "hash", "filename", "bucket_path", "size", "attempts", "created_at", "schema_version"])
 def test_ingest_parse_rejects_a_missing_field(missing):
     document = go_ingest()
@@ -198,33 +244,43 @@ def rebuild(document: dict) -> StatusEvent:
     if document["status"] == "INDEXED":
         return StatusEvent.indexed(
             document["hash"], document["attempts"], chunk_count=document.get("chunk_count"),
-            id=document["id"], created_at=created_at,
+            namespace=document["namespace"], id=document["id"], created_at=created_at,
         )
     return StatusEvent.failed(
         document["hash"], document["attempts"], retryable=document["retryable"],
         reason=Reason(document["reason"]), detail=document.get("detail"),
-        id=document["id"], created_at=created_at,
+        namespace=document["namespace"], id=document["id"], created_at=created_at,
     )
 
 
-@pytest.mark.parametrize("path", VALID_STATUS_FIXTURES, ids=lambda p: p.name)
+def test_legacy_status_fixtures_are_the_only_ones_without_a_namespace():
+    # Keeps the exclusion below from growing: a current fixture cannot hide in LEGACY_FIXTURES,
+    # and a fixture that forgets the key cannot pass as current.
+    without = {p.name for p in VALID_STATUS_FIXTURES if "namespace" not in json.loads(p.read_text())}
+    assert without == LEGACY_FIXTURES
+
+
+@pytest.mark.parametrize("path", CURRENT_STATUS_FIXTURES, ids=lambda p: p.name)
 def test_serializer_output_equals_the_fixture(path):
     expected = json.loads(path.read_text())
     produced = json.loads(rebuild(expected).to_json())
     assert produced == expected
 
 
-@pytest.mark.parametrize("path", VALID_STATUS_FIXTURES, ids=lambda p: p.name)
+@pytest.mark.parametrize("path", CURRENT_STATUS_FIXTURES, ids=lambda p: p.name)
 def test_serializer_output_matches_the_fixture_after_normalising_id_and_created_at(path):
     expected = json.loads(path.read_text())
     expected_normal = {k: v for k, v in expected.items() if k not in ("id", "created_at")}
     # Built without an explicit id/created_at: the defaults must still produce the same shape.
     if expected["status"] == "INDEXED":
-        event = StatusEvent.indexed(expected["hash"], expected["attempts"], chunk_count=expected.get("chunk_count"))
+        event = StatusEvent.indexed(
+            expected["hash"], expected["attempts"], chunk_count=expected.get("chunk_count"),
+            namespace=expected["namespace"],
+        )
     else:
         event = StatusEvent.failed(
             expected["hash"], expected["attempts"], retryable=expected["retryable"],
-            reason=Reason(expected["reason"]), detail=expected.get("detail"),
+            reason=Reason(expected["reason"]), detail=expected.get("detail"), namespace=expected["namespace"],
         )
     produced = json.loads(event.to_json())
     assert {k: v for k, v in produced.items() if k not in ("id", "created_at")} == expected_normal
@@ -312,6 +368,39 @@ def test_failed_requires_a_boolean_retryable():
 def test_attempts_must_be_a_non_negative_int_in_range(attempts):
     with pytest.raises(InvalidEventError, match="attempts"):
         StatusEvent.indexed(HASH, attempts)
+
+
+def both_outcomes(**kwargs) -> list[StatusEvent]:
+    return [
+        StatusEvent.indexed(HASH, 0, **kwargs),
+        StatusEvent.failed(HASH, 0, retryable=True, reason=Reason.INTERNAL, **kwargs),
+    ]
+
+
+def test_status_events_write_namespace_user_by_default():
+    for event in both_outcomes():
+        assert event.namespace is Namespace.USER
+        assert list(event.to_dict())[:5] == ["id", "hash", "status", "attempts", "namespace"]
+        assert event.to_dict()["namespace"] == "user"
+
+
+@pytest.mark.parametrize("namespace", ["user", "eval", Namespace.USER, Namespace.EVAL])
+def test_status_events_write_the_given_namespace(namespace):
+    for event in both_outcomes(namespace=namespace):
+        assert event.namespace is Namespace(namespace)
+        document = json.loads(event.to_json())
+        assert document["namespace"] == str(namespace)
+        assert STATUS_VALIDATOR.is_valid(document)
+
+
+@pytest.mark.parametrize("namespace", INVALID_NAMESPACES, ids=json.dumps)
+def test_status_events_reject_an_invalid_namespace(namespace):
+    with pytest.raises(InvalidEventError, match="namespace"):
+        StatusEvent(HASH, Status.INDEXED, 0, namespace=namespace)
+    with pytest.raises(InvalidEventError, match="namespace"):
+        StatusEvent.indexed(HASH, 0, namespace=namespace)
+    with pytest.raises(InvalidEventError, match="namespace"):
+        StatusEvent.failed(HASH, 0, retryable=True, reason=Reason.INTERNAL, namespace=namespace)
 
 
 def test_hash_is_required():

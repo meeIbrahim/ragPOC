@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"center-service/internal/domain"
+	"center-service/internal/events"
 )
 
 const docHash = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
@@ -61,6 +62,10 @@ func TestPassPublishesTheEventAndMarksTheRowPublished(t *testing.T) {
 		e.Attempts != 2 || !e.CreatedAt.Equal(fixedNow) || e.SchemaVersion != testConfig().SchemaVersion || e.ID == "" {
 		t.Errorf("event = %+v; want the document's hash, filename, bucket key, size, attempts = document retries (2), "+
 			"created_at from the worker clock, the configured schema_version and a trace id", e)
+	}
+	// Center only ingests user documents, and says so instead of relying on the default.
+	if e.Namespace != events.NamespaceUser {
+		t.Errorf("namespace = %q; want %q", e.Namespace, events.NamespaceUser)
 	}
 }
 

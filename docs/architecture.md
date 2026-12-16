@@ -199,12 +199,12 @@ sequenceDiagram
     participant G as Go status consumer
     participant DB as Go SQLite
 
-    R1->>P: XREADGROUP {hash, bucket_path, filename, attempts}
+    R1->>P: XREADGROUP {hash, bucket_path, filename, attempts, namespace}
     P->>M: fetch object by bucket_path
     P->>P: parse by extension (.pdf .txt .md), chunk 1000/150
     P->>E: embed chunks
     P->>Q: delete by payload hash, then upsert points
-    P->>R2: XADD IngestionStatus {hash, INDEXED or FAILED, attempts}
+    P->>R2: XADD IngestionStatus {hash, INDEXED or FAILED, attempts, namespace}
     P->>R1: XACK (only after publish)
     R2->>G: XREADGROUP
     alt INDEXED(N)

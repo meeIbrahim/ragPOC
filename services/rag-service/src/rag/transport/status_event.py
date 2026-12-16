@@ -7,7 +7,8 @@ The machine-checkable contract is contracts/events/*.schema.json plus the fixtur
 tests/test_contracts.py runs both against this module, and the Go tests run against the same
 files. Parsing is strict: integer fields must be JSON integers (Go's producer only ever emits
 integers; Go's status decoder is the lenient side and also takes 1.0). A malformed ingest event
-is the consumer's problem to log and acknowledge, not to guess at.
+is the consumer's problem to log and acknowledge, not to guess at. The one optional field is
+namespace: a missing key means user, and any other value than user or eval is rejected.
 """
 
 from __future__ import annotations
@@ -53,6 +54,13 @@ class Reason(StrEnum):
     JOB_TIMEOUT = "JOB_TIMEOUT"
     POISON_MESSAGE = "POISON_MESSAGE"
     INTERNAL = "INTERNAL"
+
+
+class Namespace(StrEnum):
+    """The index a document belongs to. A status event echoes the ingest event's value."""
+
+    USER = "user"
+    EVAL = "eval"
 
 
 # Untrusted values are repeated in error messages, which get logged: keep them short. The Go
@@ -106,6 +114,7 @@ class IngestEvent:
     bucket_path: str
     size: int
     attempts: int
+    namespace: Namespace
     created_at: datetime
     schema_version: int
 
@@ -164,6 +173,9 @@ class IngestEvent:
             bucket_path=text("bucket_path"),
             size=size,
             attempts=_check_attempts(field_of("attempts")),
+            # Only a missing key means user (a producer that predates the field). null is not
+            # missing: reading a broken eval event as user would index it for users.
+            namespace=_coerce(Namespace, document.get("namespace", Namespace.USER), "namespace"),
             created_at=cls.parse_timestamp(field_of("created_at")),
             schema_version=version,
         )
@@ -181,6 +193,7 @@ class StatusEvent:
     reason: Reason | None = None
     detail: str | None = None
     chunk_count: int | None = None
+    namespace: Namespace = Namespace.USER
     id: str = field(default_factory=lambda: str(uuid.uuid4()))
     created_at: datetime = field(default_factory=lambda: datetime.now(UTC))
 
@@ -193,6 +206,7 @@ class StatusEvent:
         object.__setattr__(self, "status", _coerce(Status, self.status, "status"))
         if self.reason is not None:
             object.__setattr__(self, "reason", _coerce(Reason, self.reason, "reason"))
+        object.__setattr__(self, "namespace", _coerce(Namespace, self.namespace, "namespace"))
         _check_attempts(self.attempts)
         if not isinstance(self.id, str) or self.id == "":
             raise InvalidEventError("id must be a non-empty string")
@@ -232,6 +246,7 @@ class StatusEvent:
         attempts: int,
         *,
         chunk_count: int | None = None,
+        namespace: Namespace | str = Namespace.USER,
         id: str | None = None,
         created_at: datetime | None = None,
     ) -> StatusEvent:
@@ -240,6 +255,7 @@ class StatusEvent:
             status=Status.INDEXED,
             attempts=attempts,
             chunk_count=chunk_count,
+            namespace=namespace,
             **_identity(id, created_at),
         )
 
@@ -252,6 +268,7 @@ class StatusEvent:
         retryable: bool | None,
         reason: Reason | str | None,
         detail: str | None = None,
+        namespace: Namespace | str = Namespace.USER,
         id: str | None = None,
         created_at: datetime | None = None,
     ) -> StatusEvent:
@@ -262,6 +279,7 @@ class StatusEvent:
             retryable=retryable,
             reason=reason,
             detail=detail,
+            namespace=namespace,
             **_identity(id, created_at),
         )
 
@@ -271,6 +289,7 @@ class StatusEvent:
             "hash": self.hash,
             "status": self.status.value,
             "attempts": self.attempts,
+            "namespace": self.namespace.value,
         }
         if self.retryable is not None:
             document["retryable"] = self.retryable

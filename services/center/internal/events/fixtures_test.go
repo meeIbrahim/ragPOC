@@ -16,14 +16,19 @@ func TestValidStatusFixtures(t *testing.T) {
 		file       string
 		status     Outcome
 		attempts   int
+		namespace  Namespace
 		retryable  *bool
 		reason     FailureReason
 		chunkCount *int
 	}{
-		{"status_indexed.json", OutcomeIndexed, 0, nil, "", intPtr(12)},
-		{"status_failed_retryable.json", OutcomeFailed, 1, boolPtr(true), ReasonDependencyUnavailable, nil},
-		{"status_failed_permanent.json", OutcomeFailed, 0, boolPtr(false), ReasonUnsupportedType, nil},
-		{"status_failed_poison.json", OutcomeFailed, 2, boolPtr(false), ReasonPoisonMessage, nil},
+		{"status_indexed.json", OutcomeIndexed, 0, NamespaceUser, nil, "", intPtr(12)},
+		{"status_indexed_eval.json", OutcomeIndexed, 0, NamespaceEval, nil, "", intPtr(12)},
+		// What a producer that predates the field sends (PRD section 10).
+		{"status_indexed_no_namespace.json", OutcomeIndexed, 0, NamespaceUser, nil, "", intPtr(12)},
+		{"status_failed_retryable.json", OutcomeFailed, 1, NamespaceUser, boolPtr(true), ReasonDependencyUnavailable, nil},
+		{"status_failed_eval.json", OutcomeFailed, 1, NamespaceEval, boolPtr(true), ReasonDependencyUnavailable, nil},
+		{"status_failed_permanent.json", OutcomeFailed, 0, NamespaceUser, boolPtr(false), ReasonUnsupportedType, nil},
+		{"status_failed_poison.json", OutcomeFailed, 2, NamespaceUser, boolPtr(false), ReasonPoisonMessage, nil},
 	}
 
 	listed := map[string]bool{}
@@ -36,6 +41,9 @@ func TestValidStatusFixtures(t *testing.T) {
 			}
 			if ev.Status != tc.status || ev.Attempts != tc.attempts || ev.Reason != tc.reason {
 				t.Errorf("event = %+v", ev)
+			}
+			if ev.Namespace != tc.namespace {
+				t.Errorf("namespace = %q, want %q", ev.Namespace, tc.namespace)
 			}
 			if ev.Hash != testHash {
 				t.Errorf("hash = %q", ev.Hash)
@@ -70,6 +78,10 @@ func TestInvalidStatusFixtures(t *testing.T) {
 		"status_failed_missing_retryable.json": "retryable is required",
 		"status_hash_missing.json":             "hash is required",
 		"status_malformed.json":                "malformed json",
+		"status_namespace_empty.json":          `unknown namespace ""`,
+		"status_namespace_null.json":           `namespace must be "user" or "eval", got null`,
+		"status_namespace_unknown.json":        `unknown namespace "prod"`,
+		"status_namespace_wrong_type.json":     `field "namespace"`,
 		"status_status_missing.json":           "status is required",
 		"status_unknown_reason.json":           `unknown reason "OUT_OF_COFFEE"`,
 		"status_unknown_status.json":           `unknown status "DONE"`,

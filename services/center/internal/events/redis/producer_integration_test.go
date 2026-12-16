@@ -51,7 +51,7 @@ func sampleEvent() *events.StreamIngestionEvent {
 	return &events.StreamIngestionEvent{
 		ID: uuid.NewString(), Hash: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
 		Filename: "a.pdf", BucketPath: "ba/78/ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
-		Size: 42, Attempts: 1, CreatedAt: time.Date(2026, 11, 6, 12, 0, 0, 0, time.UTC), SchemaVersion: 1,
+		Size: 42, Attempts: 1, Namespace: events.NamespaceUser, CreatedAt: time.Date(2026, 11, 6, 12, 0, 0, 0, time.UTC), SchemaVersion: 1,
 	}
 }
 
