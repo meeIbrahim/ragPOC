@@ -7,6 +7,7 @@ set, so tests can check order and inject failures.
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator, Sequence
+from types import SimpleNamespace
 
 from rag.ports import Hit, IndexedDocument, IngestFailure, Point, Vector
 from rag.transport.status_event import Namespace
@@ -170,3 +171,104 @@ class FakeRegistry(_Recorder):
         self._record("clear", namespace)
         self.rows = {key: row for key, row in self.rows.items() if key[1] != namespace}
         self.failures = {key: f for key, f in self.failures.items() if key[1] != namespace}
+
+
+class FakeQdrantServer:
+    """Collections and aliases as a real Qdrant 1.19 server reports them (probed 2026-12-16):
+    creating over an existing collection is 409, over an alias 400; an alias over a collection
+    name is 409, to a missing target 404. `QdrantClient(":memory:")` does not behave like that
+    (it allows an alias over a real collection), so it is not used.
+
+    `fail_next(method, error)` makes the next call of that method raise, and `before(method, hook)`
+    runs a hook first, so a test can create the name just before the call, like a second run."""
+
+    def __init__(self) -> None:
+        self.collections: dict[str, SimpleNamespace] = {}
+        self.aliases: dict[str, str] = {}
+        self.calls: list[tuple[str, str]] = []
+        self._fail: dict[str, BaseException] = {}
+        self._before: dict[str, Callable[[], None]] = {}
+
+    # ---- test controls
+    def fail_next(self, method: str, error: BaseException) -> None:
+        self._fail[method] = error
+
+    def before(self, method: str, hook: Callable[[], None]) -> None:
+        self._before[method] = hook
+
+    def add_collection(self, name: str, size: int = 2560, distance=None, payload_schema=None) -> None:
+        from qdrant_client.models import Distance
+
+        vectors = SimpleNamespace(size=size, distance=distance or Distance.COSINE, multivector_config=None)
+        self.collections[name] = SimpleNamespace(vectors=vectors, payload_schema=dict(payload_schema or {}))
+
+    @staticmethod
+    def response(status: int):
+        import httpx
+        from qdrant_client.http.exceptions import UnexpectedResponse
+
+        return UnexpectedResponse(status, "fake", b"", httpx.Headers())
+
+    # ---- the client calls the code under test uses
+    def _enter(self, method: str, name: str) -> None:
+        self.calls.append((method, name))
+        if method in self._before:
+            self._before.pop(method)()
+        if method in self._fail:
+            raise self._fail.pop(method)
+
+    def _resolve(self, name: str) -> str | None:
+        name = self.aliases.get(name, name)
+        return name if name in self.collections else None
+
+    def collection_exists(self, name: str) -> bool:
+        self._enter("collection_exists", name)
+        return name in self.collections or name in self.aliases
+
+    def get_collection(self, name: str):
+        self._enter("get_collection", name)
+        target = self._resolve(name)
+        if target is None:
+            raise self.response(404)
+        found = self.collections[target]
+        return SimpleNamespace(
+            config=SimpleNamespace(params=SimpleNamespace(vectors=found.vectors)),
+            payload_schema=found.payload_schema,
+        )
+
+    def create_collection(self, collection_name: str, vectors_config, hnsw_config=None, **_ignored) -> bool:
+        self._enter("create_collection", collection_name)
+        if collection_name in self.aliases:
+            raise self.response(400)
+        if collection_name in self.collections:
+            raise self.response(409)
+        self.collections[collection_name] = SimpleNamespace(
+            vectors=SimpleNamespace(size=vectors_config.size, distance=vectors_config.distance, multivector_config=None),
+            payload_schema={},
+        )
+        return True
+
+    def update_collection_aliases(self, change_aliases_operations, **_ignored) -> bool:
+        for operation in change_aliases_operations:
+            alias, target = operation.create_alias.alias_name, operation.create_alias.collection_name
+            self._enter("update_collection_aliases", alias)
+            if alias in self.collections:
+                raise self.response(409)
+            if target not in self.collections:
+                raise self.response(404)
+            self.aliases[alias] = target
+        return True
+
+    def get_aliases(self):
+        self._enter("get_aliases", "")
+        return SimpleNamespace(
+            aliases=[SimpleNamespace(alias_name=a, collection_name=c) for a, c in self.aliases.items()]
+        )
+
+    def create_payload_index(self, collection_name: str, field_name: str, field_schema, wait: bool = True, **_ignored):
+        self._enter("create_payload_index", collection_name)
+        target = self._resolve(collection_name)
+        if target is None:
+            raise self.response(404)
+        self.collections[target].payload_schema[field_name] = SimpleNamespace(data_type=field_schema.value)
+        return True

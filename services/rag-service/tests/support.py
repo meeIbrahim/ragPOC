@@ -1,10 +1,11 @@
 """Shared test fixtures data."""
 
+import dataclasses
 import hashlib
 import json
 from pathlib import Path
 
-from rag.core import fingerprint
+from rag.core import config_reader, fingerprint
 from rag.transport.status_event import IngestEvent
 
 VALID_TOML = """
@@ -107,3 +108,23 @@ def assert_fingerprint_logged_once(caplog, rag):
     # The logged JSON is the string that is hashed, so an operator can check it with shasum.
     assert value == hashlib.sha256(payload.encode("ascii")).hexdigest()[:12]
     assert value == fingerprint.config_fingerprint(rag)
+
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
+PINNED_FINGERPRINT = "c988179ffe06"
+
+
+def default_rag() -> config_reader.RagConfig:
+    # The shared test config has another embedding model, so build the default recipe by hand.
+    base = config_reader.load(REPO_ROOT / "deploy" / "config.compose.toml").rag
+    rag = dataclasses.replace(
+        base,
+        collection_prefix="pdf-fixed",
+        chunk_size=1000,
+        chunk_overlap=150,
+        embedding_model="qwen3-embedding:4b",
+        embedding_dim=2560,
+        query_instruction="Given a question, retrieve passages from documents that answer it",
+    )
+    assert fingerprint.config_fingerprint(rag) == PINNED_FINGERPRINT
+    return rag

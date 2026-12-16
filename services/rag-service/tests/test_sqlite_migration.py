@@ -14,6 +14,7 @@ from migration import sqlite_registry_v2
 from migration.sqlite_registry_v2 import migrate_registry
 from rag.core import config_reader
 from rag.core.fingerprint import config_fingerprint, index_name
+from support import default_rag
 
 REPO_DIR = Path(__file__).resolve().parents[3]
 PINNED = "c988179ffe06"
@@ -34,22 +35,6 @@ LEGACY_ROWS = [
 ]
 WAL_ONLY_ROW = ("c" * 64, "late.txt", "cc/dd/" + "c" * 64, 1, "2026-12-01T00:00:00+00:00")
 SELECT_ROWS = "SELECT hash, filename, object_path, chunk_count, indexed_at FROM indexed_documents ORDER BY hash"
-
-
-def default_rag() -> config_reader.RagConfig:
-    # The shared test config has another embedding model, so build the default recipe by hand.
-    base = config_reader.load(REPO_DIR / "deploy" / "config.compose.toml").rag
-    rag = dataclasses.replace(
-        base,
-        collection_prefix="pdf-fixed",
-        chunk_size=1000,
-        chunk_overlap=150,
-        embedding_model="qwen3-embedding:4b",
-        embedding_dim=2560,
-        query_instruction="Given a question, retrieve passages from documents that answer it",
-    )
-    assert config_fingerprint(rag) == PINNED
-    return rag
 
 
 def make_legacy(db_dir: Path, rows=LEGACY_ROWS, name="pdf-fixed.db") -> sqlite3.Connection:
