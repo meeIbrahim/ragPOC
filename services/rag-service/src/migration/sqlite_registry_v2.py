@@ -15,16 +15,14 @@ from pathlib import Path
 from rag.adapters.sqlite_index_registry import SCHEMA_VERSION
 from rag.core import config_reader
 from rag.core.config_reader import RagConfig
-from rag.core.fingerprint import config_fingerprint, index_name
+from rag.core.fingerprint import LEGACY_FINGERPRINT, config_fingerprint, index_name
 from rag.db.sqlite_manager import SQLiteManager
 
 logger = logging.getLogger(__name__)
 
-# The fingerprint of the index that pdf-fixed.db describes. It names that old index and must
-# never be updated to follow the config: any other fingerprint is a different, empty index, and
-# copying rows into it would make every document look indexed (decision D1).
-LEGACY_FINGERPRINT = "c988179ffe06"
-
+# LEGACY_FINGERPRINT names the index that pdf-fixed.db describes and must never follow the config:
+# any other fingerprint is a different, empty index, and copying rows into it would make every
+# document look indexed (decision D1).
 _LEGACY_COLUMNS = {"hash", "filename", "object_path", "chunk_count", "indexed_at"}
 _COPY_COLUMNS = "hash, filename, object_path, chunk_count, indexed_at"
 

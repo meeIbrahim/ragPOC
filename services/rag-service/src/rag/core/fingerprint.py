@@ -12,8 +12,12 @@ from importlib import metadata
 
 from rag.core.config_reader import RagConfig
 from rag.ingest import chunking
+from rag.transport.status_event import Namespace
 
 FINGERPRINT_LENGTH = 12
+# The fingerprint of the index built before fingerprints existed. It describes that old index, so
+# it never follows the config: the registry copy and the collection alias both test against it.
+LEGACY_FINGERPRINT = "c988179ffe06"
 # Order is part of the string, so it is part of the fingerprint.
 _PARSER_PACKAGES = ("pypdf", "langchain-text-splitters")
 
@@ -49,5 +53,10 @@ def config_fingerprint(rag: RagConfig) -> str:
 
 def index_name(rag: RagConfig) -> str:
     """The one place the per-index name is built; the registry file uses it as is, and the
-    collection names (feature 6) append the namespace."""
+    collection names append the namespace."""
     return f"{rag.collection_prefix}-{config_fingerprint(rag)}"
+
+
+def collection_name(rag: RagConfig, namespace: Namespace) -> str:
+    """The one place a Qdrant collection name is built."""
+    return f"{index_name(rag)}-{namespace.value}"

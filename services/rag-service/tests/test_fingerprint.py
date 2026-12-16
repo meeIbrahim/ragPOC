@@ -12,6 +12,7 @@ import pytest
 
 from rag.core import config_reader, fingerprint
 from rag.ingest import chunking
+from rag.transport.status_event import Namespace
 
 SERVICE_DIR = Path(__file__).resolve().parents[1]
 REPO_DIR = SERVICE_DIR.parents[1]
@@ -176,3 +177,16 @@ def test_t20_index_name_is_prefix_and_fingerprint_and_follows_index_inputs():
     changed = dataclasses.replace(rag, chunk_size=rag.chunk_size + 1)
     assert fingerprint.index_name(changed) != fingerprint.index_name(rag)
     assert fingerprint.index_name(changed).startswith(f"{rag.collection_prefix}-")
+
+
+def test_t4_collection_name_appends_the_namespace_to_the_index_name():
+    rag = _default_rag()
+    assert fingerprint.collection_name(rag, Namespace.USER) == "pdf-fixed-c988179ffe06-user"
+    assert fingerprint.collection_name(rag, Namespace.EVAL) == "pdf-fixed-c988179ffe06-eval"
+    changed = dataclasses.replace(rag, chunk_size=rag.chunk_size + 1)
+    for namespace in Namespace:
+        assert fingerprint.collection_name(changed, namespace) != fingerprint.collection_name(rag, namespace)
+
+
+def test_the_legacy_fingerprint_is_the_pinned_one_and_lives_here():
+    assert fingerprint.LEGACY_FINGERPRINT == PINNED_FINGERPRINT
