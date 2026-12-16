@@ -135,6 +135,7 @@ def test_values_are_hashed_as_read_without_trimming_or_case_folding():
 
 
 def test_t5_inputs_have_exactly_the_seven_keys():
+    # Written out again on purpose, apart from support.FINGERPRINT_INPUT_KEYS, so the two checks stay independent.
     assert set(fingerprint.fingerprint_inputs(_default_rag())) == {
         "chunk_size", "chunk_overlap", "embedding_model", "embedding_dim", "query_instruction",
         "chunker_version", "parser_version",

@@ -8,6 +8,7 @@ import pytest
 from rag import consumer as entry
 from rag.ingest.stub import Mode, StubProcessor
 from rag.transport.stream_consumer import ConsumerSettings
+from support import assert_fingerprint_logged_once
 
 
 class FakeStreamConsumer:
@@ -304,16 +305,12 @@ def test_the_publish_budget_bounds_one_attempt_by_connect_plus_read_timeout(wire
 # ---- index fingerprint log line (config-fingerprint spec, requirement 8, T12)
 
 def test_real_mode_logs_the_index_fingerprint_and_its_inputs(real, wired, caplog):
-    from support import assert_fingerprint_logged_once
-
     with caplog.at_level(logging.INFO):
         assert entry.main([]) == 0
     assert_fingerprint_logged_once(caplog, wired.rag)
 
 
 def test_real_mode_logs_the_fingerprint_even_when_the_collection_is_missing(real, wired, caplog):
-    from support import assert_fingerprint_logged_once
-
     real.index.exists = False
     with caplog.at_level(logging.INFO):
         assert entry.main([]) == 2
