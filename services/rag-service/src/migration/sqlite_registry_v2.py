@@ -96,7 +96,9 @@ def _main_file(conn: sqlite3.Connection) -> str:
 
 
 def _legacy_rows(legacy_path: Path) -> list[tuple]:
-    # mode=ro: the legacy file is never changed, and a missing one is an error, not a new file.
+    # mode=ro: the main file is never changed, and a missing one is an error, not a new file. SQLite
+    # may leave empty -shm and -wal sidecars beside a WAL-mode file; they are harmless. Not
+    # immutable=1: it would ignore rows that only live in the WAL.
     conn = sqlite3.connect(f"{legacy_path.as_uri()}?mode=ro", uri=True)
     try:
         existing = {row[1] for row in conn.execute("PRAGMA table_info(indexed_documents)")}
@@ -114,14 +116,10 @@ def _legacy_rows(legacy_path: Path) -> list[tuple]:
 
 
 def verify_copy(conn: sqlite3.Connection, rows: list[tuple]) -> None:
-    missing = [
-        row[0]
-        for row in rows
-        if conn.execute("SELECT 1 FROM indexed_documents WHERE hash = ? AND namespace = 'user'", (row[0],)).fetchone()
-        is None
-    ]
-    if missing:
-        raise RuntimeError(f"registry copy lost {len(missing)} of {len(rows)} legacy rows; nothing was committed")
+    # Also the failure-injection seam for the "dies before commit" test.
+    (copied,) = conn.execute("SELECT COUNT(*) FROM indexed_documents WHERE namespace = 'user'").fetchone()
+    if copied != len(rows):
+        raise RuntimeError(f"registry copy has {copied} rows for {len(rows)} legacy rows; nothing was committed")
 
 
 class SqliteRegistry:

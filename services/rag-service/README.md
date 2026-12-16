@@ -71,7 +71,7 @@ Because the file name carries the fingerprint, changing an index input (chunk si
 
 ### Upgrading from the single-hash registry
 
-Older versions kept the rows in `<[sqlite].dir>/pdf-fixed.db`. `make run_migrations` copies those rows into the new file as `namespace=user`, but only when the fingerprint is the default recipe's `c988179ffe06`, and only once per file. It never changes or deletes `pdf-fixed.db`.
+Older versions kept the rows in `<[sqlite].dir>/pdf-fixed.db`. `make run_migrations` copies those rows into the new file as `namespace=user`, but only when the fingerprint is the default recipe's `c988179ffe06`, and only once per file. It never changes or deletes `pdf-fixed.db`; SQLite may add empty `-shm` and `-wal` files beside it.
 
 1. Stop the consumer first (`docker compose stop rag-consumer` in the compose stack). A row it writes after the copy would be missed: the document stays searchable but is not registered.
 2. Run `make run_migrations`. The log says `copied N rows`, `no legacy file` or `legacy file skipped`.
@@ -104,7 +104,7 @@ The consumer and the server both refuse to start on a size mismatch.
 
 | Process | 0 | 1 | 2 | 3 | 130 |
 |---|---|---|---|---|---|
-| `rag.consumer`, `rag.server` | normal stop | dependency unreachable at startup (a restart may help) | bad config or setup (wrong `embedding_dim`, missing collection, unmigrated registry, model not pulled, no `GROQ_API_KEY`) | | Ctrl-C |
+| `rag.consumer`, `rag.server` | normal stop | dependency unreachable at startup (a restart may help) | bad config or setup (wrong `embedding_dim`, missing collection, model not pulled, no `GROQ_API_KEY`; for `rag.consumer` also an unmigrated registry) | | Ctrl-C |
 | `rag.tools.ingest_file` | published, or `INDEXED` with `--wait` | `FAILED` | usage or connection error | `--wait` timed out | |
 
 ## Tests
