@@ -90,19 +90,21 @@ class FakeIndexedQdrant:
         self.indexes.append(kwargs)
 
 
-def test_creates_a_keyword_index_on_hash(rag_config):
+def test_creates_a_keyword_index_on_hash_for_both_names(rag_config):
     from qdrant_client.models import PayloadSchemaType
 
     from migration.qdrant_payload_index_v2 import QdrantPayloadIndex
 
     client = FakeIndexedQdrant()
     QdrantPayloadIndex(client).run()
-    assert len(client.indexes) == 1
-    index = client.indexes[0]
-    assert index["collection_name"] == "pdf-fixed"
-    assert index["field_name"] == "hash"
-    assert index["field_schema"] == PayloadSchemaType.KEYWORD
-    assert index["wait"] is True
+    assert [i["collection_name"] for i in client.indexes] == [
+        collection_name(rag_config.rag, Namespace.USER),
+        collection_name(rag_config.rag, Namespace.EVAL),
+    ]
+    for index in client.indexes:
+        assert index["field_name"] == "hash"
+        assert index["field_schema"] == PayloadSchemaType.KEYWORD
+        assert index["wait"] is True
 
 
 def test_leaves_an_existing_hash_index_alone(rag_config):

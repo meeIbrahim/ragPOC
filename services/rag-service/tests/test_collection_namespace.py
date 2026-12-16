@@ -14,7 +14,7 @@ from fakes import FakeQdrantServer
 from migration.qdrant_collection_v1 import ensure_collections
 from rag.core.fingerprint import collection_name
 from rag.transport.status_event import Namespace
-from support import default_rag
+from support import REPO_ROOT, default_rag
 
 LEGACY = "pdf-fixed"
 USER = "pdf-fixed-c988179ffe06-user"
@@ -218,3 +218,31 @@ def test_each_namespace_logs_one_info_line(caplog):
     assert sum(USER in line for line in text) == 1 and sum(EVAL in line for line in text) == 1
     assert any("aliased" in line and LEGACY in line for line in text)
     assert any("created" in line and EVAL in line for line in text)
+
+
+# ---- payload index on both names (T5-T7, unit form)
+
+def run_payload_index(server, monkeypatch):
+    from migration.qdrant_payload_index_v2 import QdrantPayloadIndex
+    from rag.core import config_reader
+
+    # deploy/config.compose.toml is the default recipe, so its names are USER and EVAL.
+    monkeypatch.setenv("RAG_CONFIG", str(REPO_ROOT / "deploy" / "config.compose.toml"))
+    config_reader.get_config.cache_clear()
+    try:
+        QdrantPayloadIndex(server).run()
+    finally:
+        config_reader.get_config.cache_clear()
+
+
+def test_the_payload_index_is_ensured_on_both_names_and_reaches_the_alias_target(monkeypatch):
+    server = server_with_legacy()
+    ensure_collections(default_rag(), server, rows(user=1))
+    run_payload_index(server, monkeypatch)
+    assert "hash" in server.collections[LEGACY].payload_schema  # through the alias
+    assert "hash" in server.collections[EVAL].payload_schema
+    run_payload_index(server, monkeypatch)  # a second run changes nothing
+    assert [c for c in server.calls if c[0] == "create_payload_index"] == [
+        ("create_payload_index", USER),
+        ("create_payload_index", EVAL),
+    ]

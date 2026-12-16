@@ -3,6 +3,8 @@ import logging
 from qdrant_client.models import PayloadSchemaType
 
 from rag.core import config_reader, qdrant_manager
+from rag.core.fingerprint import collection_name
+from rag.transport.status_event import Namespace
 
 logger = logging.getLogger(__name__)
 
@@ -18,8 +20,14 @@ class QdrantPayloadIndex:
         self._client = client
 
     def run(self):
-        name = config_reader.get_config().rag.collection_prefix
+        rag = config_reader.get_config().rag
         client = self._client or qdrant_manager.get_client()
+        # Through the `user` alias this checks the index on the legacy collection it points at.
+        for namespace in (Namespace.USER, Namespace.EVAL):
+            self._ensure(client, collection_name(rag, namespace))
+
+    @staticmethod
+    def _ensure(client, name):
         existing = client.get_collection(name).payload_schema.get(FIELD)
         if existing is not None:
             if str(getattr(existing.data_type, "value", existing.data_type)) != PayloadSchemaType.KEYWORD.value:
