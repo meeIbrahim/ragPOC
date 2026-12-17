@@ -6,7 +6,7 @@ It knows nothing about Redis: the stream consumer publishes the outcome and acks
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
@@ -42,7 +42,7 @@ class IngestService:
         registry: IndexRegistry,
         blobs: BlobStore,
         embedder: Embedder,
-        index: VectorIndex,
+        indexes: Mapping[Namespace, VectorIndex],
         settings: IngestSettings,
         parser_for: ParserFor,
         now: Callable[[], datetime] = lambda: datetime.now(UTC),
@@ -50,7 +50,10 @@ class IngestService:
         self._registry = registry
         self._blobs = blobs
         self._embedder = embedder
-        self._index = index
+        missing = [ns.value for ns in Namespace if ns not in indexes]
+        if missing:
+            raise ValueError(f"no vector index for namespace {', '.join(missing)}")
+        self._indexes = dict(indexes)
         self._settings = settings
         self._parser_for = parser_for
         self._now = now
@@ -58,9 +61,10 @@ class IngestService:
     def process(self, event: IngestEvent, deadline: Deadline) -> Outcome:
         # A row means the document is completely indexed: a redelivery or a second upload of the
         # same content reports INDEXED again without redoing the work (PRD 5.2.1).
-        # Until features 6 and 7 route by namespace, every point goes to the one user collection,
-        # so an eval row here would claim an index that does not exist: always the user namespace.
-        if self._registry.exists(event.hash, Namespace.USER):
+        # The check, the points and the row all follow the event's namespace, so the same bytes are
+        # indexed once in each.
+        namespace = event.namespace
+        if self._registry.exists(event.hash, namespace):
             return Indexed(chunk_count=None)
 
         # Both checks come before the fetch, so an unsupported or oversized file costs nothing.
@@ -89,13 +93,14 @@ class IngestService:
                 for i, (chunk, vector) in enumerate(zip(chunks, vectors, strict=True))
             ]
             # Delete first: a re-ingest with fewer chunks must not leave the old tail behind.
-            self._index.delete_by_hash(event.hash)
-            self._index.upsert(points)
+            index = self._indexes[namespace]
+            index.delete_by_hash(event.hash)
+            index.upsert(points)
         except DependencyUnavailable as exc:
             raise TransientError(Reason.DEPENDENCY_UNAVAILABLE, str(exc)) from exc
 
         # No deadline check here: the expensive work is done, and registering is one row.
         self._registry.register(
-            IndexedDocument(event.hash, Namespace.USER, event.filename, event.bucket_path, len(points), self._now())
+            IndexedDocument(event.hash, namespace, event.filename, event.bucket_path, len(points), self._now())
         )
         return Indexed(chunk_count=len(points))
