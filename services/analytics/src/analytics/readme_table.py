@@ -5,6 +5,7 @@ It is the only source of each document's title, source URL and licence. Pure: no
 
 from dataclasses import dataclass
 from pathlib import Path
+from typing import NamedTuple
 
 HEADER = ("File", "Title", "Source URL", "Licence")
 NOT_FOUND = "README table not found, expected `File | Title | Source URL | Licence`"
@@ -18,6 +19,13 @@ class ReadmeRow:
     source_url: str
     license: str
     line: int
+
+
+class ReadmeTable(NamedTuple):
+    rows: dict[str, ReadmeRow]  # valid rows only
+    problems: list[str]
+    # Every file name that has a row, valid or not, so a broken row is not also "no row".
+    listed: frozenset[str]
 
 
 def _cells(line: str) -> list[str]:
@@ -41,28 +49,35 @@ def _row(line_no: int, cells: list[str], seen: dict[str, ReadmeRow], problems: l
     return None if found else ReadmeRow(file, title, source_url, license_, line_no)
 
 
-def parse_readme(text: str) -> tuple[dict[str, ReadmeRow], list[str]]:
+def parse_readme(text: str) -> ReadmeTable:
     """Rows by file name, plus every problem found. Only the first table with the exact header
     counts; it ends at the first line that does not start with `|`."""
     lines = text.splitlines()
-    start = next((i for i, line in enumerate(lines) if line.lstrip().startswith("|") and tuple(_cells(line)) == HEADER), None)
+    start = next(
+        (i for i, line in enumerate(lines) if line.lstrip().startswith("|") and tuple(_cells(line)) == HEADER),
+        None,
+    )
     if start is None:
-        return {}, [NOT_FOUND]
+        return ReadmeTable({}, [NOT_FOUND], frozenset())
     rows: dict[str, ReadmeRow] = {}
     problems: list[str] = []
+    listed: set[str] = set()
     for index in range(start + 2, len(lines)):  # start + 1 is the |---| separator
         line = lines[index]
         if not line.lstrip().startswith("|"):
             break
-        row = _row(index + 1, _cells(line), rows, problems)
+        cells = _cells(line)
+        if cells and cells[0].strip("`").strip():
+            listed.add(cells[0].strip("`").strip())
+        row = _row(index + 1, cells, rows, problems)
         if row is not None:
             rows[row.file] = row
-    return rows, problems
+    return ReadmeTable(rows, problems, frozenset(listed))
 
 
-def read_readme(path: Path) -> tuple[dict[str, ReadmeRow], list[str]]:
+def read_readme(path: Path) -> ReadmeTable:
     try:
         text = path.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError):
-        return {}, [NOT_FOUND]
+        return ReadmeTable({}, [NOT_FOUND], frozenset())
     return parse_readme(text)

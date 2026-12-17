@@ -1,5 +1,6 @@
 import importlib.util
 import io
+import subprocess
 import sys
 
 import pytest
@@ -74,15 +75,19 @@ def test_path_outside_the_corpus_exits_1(text_cmd, corpus_dir):  # T1
     assert "not in the manifest" in err
 
 
-def test_symlink_to_a_file_outside_the_corpus_exits_1(text_cmd, corpus_dir, tmp_path):  # R10
-    outside = tmp_path / "secret.md"
-    outside.write_text("not corpus")
-    (corpus_dir / "link.md").symlink_to(outside)
+def test_symlink_resolving_outside_the_corpus_exits_1(text_cmd, corpus_dir, tmp_path):  # R10
+    # The link's target is named like a manifest entry, so only the resolved-parent check
+    # (not the manifest lookup) can reject it.
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "a.md").write_text(MD)
+    (corpus_dir / "link.md").symlink_to(outside / "a.md")
 
-    code, out, _ = text_cmd(str(corpus_dir / "link.md"))
+    code, out, err = text_cmd(str(corpus_dir / "link.md"))
 
     assert code == 1
     assert out == b""
+    assert "not in the manifest" in err
 
 
 def test_unsupported_extension_exits_2(text_cmd):  # T2
@@ -169,3 +174,32 @@ def test_closed_pipe_ends_quietly(corpus_dir, monkeypatch):  # R8
     monkeypatch.setattr(sys, "stdout", FakeStdout())
 
     assert cli.main(["corpus", "text", "a.md", "--corpus", str(corpus_dir)]) == 0
+
+
+@pytest.mark.parametrize(
+    "text, read_first",
+    [
+        ("word " * 100_000, True),  # write() itself fails: far more than a pipe buffer
+        ("small text", False),  # write() is buffered; flush() fails and the data stays buffered
+    ],
+)
+def test_closed_pipe_in_a_real_process_ends_quietly(make_corpus, text, read_first):  # R8 (real pipe)
+    corpus_dir = make_corpus({"doc.md": text})
+    manifest, problems = corpus.build_manifest(corpus_dir, extractor.reference_parser_version(), lambda *a: None)
+    assert problems == []
+    write_atomic(corpus_dir.parent / "corpus-manifest.json", manifest)
+
+    process = subprocess.Popen(
+        [sys.executable, "-m", "analytics", "corpus", "text", "doc.md", "--corpus", str(corpus_dir)],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+    if read_first:
+        assert process.stdout.read(1) == b"w"
+    # Closing the read end before the child writes: the child starts Python and rag first.
+    process.stdout.close()
+    err = process.stderr.read()
+    process.stderr.close()
+
+    assert process.wait(timeout=30) == 0
+    assert err == b""

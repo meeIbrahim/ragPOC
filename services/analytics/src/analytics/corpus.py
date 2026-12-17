@@ -15,8 +15,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from analytics import extractor
-from analytics.errors import SetupError
-from analytics.errors import EXIT_OK, EXIT_PROBLEMS
+from analytics.errors import EXIT_OK, EXIT_PROBLEMS, SetupError
 from analytics.manifest import (
     CORPUS_README,
     Document,
@@ -29,14 +28,16 @@ from analytics.manifest import (
     write_atomic,
 )
 from analytics.paths import CorpusPaths, resolve_corpus_paths
-from analytics.readme_table import NOT_FOUND, read_readme
+from analytics.readme_table import NOT_FOUND, ReadmeTable, read_readme
 
 Progress = Callable[[int, int, str], None]
 
 
 def corpus_files(corpus_dir: Path) -> list[Path]:
     """The same rule as evals/run_eval.py's corpus_files(): what run_eval would ingest."""
-    return sorted(p for p in corpus_dir.iterdir() if p.is_file() and p.name != CORPUS_README and not p.name.startswith("."))
+    return sorted(
+        p for p in corpus_dir.iterdir() if p.is_file() and p.name != CORPUS_README and not p.name.startswith(".")
+    )
 
 
 def doc_hash(data: bytes) -> str:
@@ -61,11 +62,12 @@ def read_and_extract(path: Path) -> tuple[bytes | None, str | None, list[str]]:
     return data, text, []
 
 
-def _readme_problems(files: list[Path], rows: dict, readme_problems: list[str]) -> list[str]:
-    if NOT_FOUND in readme_problems:
+def _readme_problems(files: list[Path], table: ReadmeTable) -> list[str]:
+    if NOT_FOUND in table.problems:
         return []  # one "not found" line, not one "no row" line per file
     names = {p.name for p in files}
-    problems = [f"{name}: no row in the README table" for name in sorted(names - rows.keys())]
+    rows = table.rows
+    problems = [f"{name}: no row in the README table" for name in sorted(names - table.listed)]
     problems += [
         f"README line {rows[name].line}: {name} is not in the corpus" for name in sorted(rows.keys() - names)
     ]
@@ -75,8 +77,9 @@ def _readme_problems(files: list[Path], rows: dict, readme_problems: list[str]) 
 def build_manifest(corpus_dir: Path, parser_version: str, progress: Progress) -> tuple[Manifest | None, list[str]]:
     """A manifest of every corpus file, or None plus every problem found (exit 1, write nothing)."""
     files = corpus_files(corpus_dir)
-    rows, problems = read_readme(corpus_dir / CORPUS_README)
-    problems = problems + _readme_problems(files, rows, problems)
+    table = read_readme(corpus_dir / CORPUS_README)
+    rows = table.rows
+    problems = table.problems + _readme_problems(files, table)
 
     documents: list[Document] = []
     first_with_hash: dict[str, str] = {}
@@ -145,7 +148,7 @@ def check_document(entry: Document, corpus_dir: Path, parser_matches: bool) -> t
 
 
 def _readme_warnings(corpus_dir: Path, manifest: Manifest) -> list[str]:
-    rows, problems = read_readme(corpus_dir / CORPUS_README)
+    rows, problems, _ = read_readme(corpus_dir / CORPUS_README)
     warnings = [f"warning: README not checked: {problem}" for problem in problems]
     for document in manifest.documents:
         row = rows.get(document.path)
@@ -169,7 +172,9 @@ def verify_corpus(paths: CorpusPaths, parser_version: str, progress: Progress) -
     problems = parser_version_problem(manifest, parser_version)
     listed = manifest.by_path()
     problems += [
-        f"{p.name}: not in manifest, run_eval would ingest it" for p in corpus_files(paths.corpus) if p.name not in listed
+        f"{p.name}: not in manifest, run_eval would ingest it"
+        for p in corpus_files(paths.corpus)
+        if p.name not in listed
     ]
     texts: dict[str, str] = {}
     for index, entry in enumerate(manifest.documents, start=1):
@@ -178,11 +183,19 @@ def verify_corpus(paths: CorpusPaths, parser_version: str, progress: Progress) -
         problems += document_problems
         if text is not None:
             texts[entry.path] = text
-    return VerifyResult(manifest=manifest, problems=problems, warnings=_readme_warnings(paths.corpus, manifest), texts_by_path=texts)
+    return VerifyResult(
+        manifest=manifest,
+        problems=problems,
+        warnings=_readme_warnings(paths.corpus, manifest),
+        texts_by_path=texts,
+    )
 
 # --- commands ------------------------------------------------------------------------------------
 
-DIFFERS = "manifest differs, rerun with --update (changes corpus_hash and invalidates golden versions tied to the old one)"
+DIFFERS = (
+    "manifest differs, rerun with --update "
+    "(changes corpus_hash and invalidates golden versions tied to the old one)"
+)
 
 
 def _err(*lines: str) -> None:
@@ -226,7 +239,8 @@ def cmd_manifest(args: argparse.Namespace) -> int:
     hash_line = f"corpus_hash: {corpus_hash(manifest)}"
     if existing is None:
         write_atomic(paths.manifest, manifest)
-        print("replaced malformed manifest" if malformed else f"wrote {paths.manifest} ({len(manifest.documents)} documents)")
+        written = f"wrote {paths.manifest} ({len(manifest.documents)} documents)"
+        print("replaced malformed manifest" if malformed else written)
         print(hash_line)
         return EXIT_OK
     if existing == manifest:

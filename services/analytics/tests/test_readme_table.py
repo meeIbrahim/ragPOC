@@ -15,7 +15,7 @@ Notes after the table.
 
 
 def test_reads_rows_strips_backticks_and_trims_cells():
-    rows, problems = parse_readme(GOOD)
+    rows, problems, listed = parse_readme(GOOD)
 
     assert problems == []
     assert rows == {
@@ -27,7 +27,7 @@ def test_reads_rows_strips_backticks_and_trims_cells():
 
 
 def test_missing_table_is_one_not_found_problem():  # E4
-    rows, problems = parse_readme("# Corpus\n\nNo table here.\n")
+    rows, problems, listed = parse_readme("# Corpus\n\nNo table here.\n")
 
     assert rows == {}
     assert problems == [NOT_FOUND]
@@ -37,7 +37,7 @@ def test_missing_table_is_one_not_found_problem():  # E4
 def test_a_table_with_the_old_header_does_not_count():  # E4
     old = "| File | Source | Licence |\n|---|---|---|\n| `a.md` | A, https://x | MIT |\n"
 
-    assert parse_readme(old) == ({}, [NOT_FOUND])
+    assert parse_readme(old) == ({}, [NOT_FOUND], frozenset())
 
 
 def test_every_row_problem_is_reported_together():  # E3
@@ -49,7 +49,7 @@ def test_every_row_problem_is_reported_together():  # E3
 | `c.md` | C | ftp://x/c | MIT |
 | `d.md` | D | https://x/d |
 """
-    rows, problems = parse_readme(text)
+    rows, problems, listed = parse_readme(text)
 
     assert problems == [
         "README line 4: a.md is also in line 3",
@@ -58,14 +58,15 @@ def test_every_row_problem_is_reported_together():  # E3
         "README line 7: expected 4 cells, found 3",
     ]
     assert list(rows) == ["a.md"]
+    assert listed == {"a.md", "b.md", "c.md", "d.md"}  # invalid rows still count as listed
 
 
 def test_read_readme_missing_file_is_not_found(tmp_path):  # E4
-    assert read_readme(tmp_path / "README.md") == ({}, [NOT_FOUND])
+    assert read_readme(tmp_path / "README.md") == ({}, [NOT_FOUND], frozenset())
 
 
 def test_read_readme_non_utf8_is_not_found(tmp_path):  # E4
     path = tmp_path / "README.md"
     path.write_bytes(b"\xff| File | Title | Source URL | Licence |\n")
 
-    assert read_readme(path) == ({}, [NOT_FOUND])
+    assert read_readme(path) == ({}, [NOT_FOUND], frozenset())

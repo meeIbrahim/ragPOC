@@ -22,8 +22,12 @@ def _group(subparsers: "argparse._SubParsersAction[argparse.ArgumentParser]", na
 
 
 def _add_path_flags(command: argparse.ArgumentParser) -> None:
-    command.add_argument("--corpus", type=Path, help="corpus directory (default: evals/corpus above the current folder)")
-    command.add_argument("--manifest", type=Path, help="manifest file (default: corpus-manifest.json next to the corpus)")
+    command.add_argument(
+        "--corpus", type=Path, help="corpus directory (default: evals/corpus above the current folder)"
+    )
+    command.add_argument(
+        "--manifest", type=Path, help="manifest file (default: corpus-manifest.json next to the corpus)"
+    )
 
 
 def _add_corpus_commands(group: argparse.ArgumentParser) -> None:

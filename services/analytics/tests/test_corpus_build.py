@@ -142,4 +142,4 @@ def test_readme_rows_must_be_complete(make_corpus):  # E3 (build level)
     manifest, problems, _ = build(corpus_dir)
 
     assert manifest is None
-    assert problems == ["README line 5 (a.md): empty Title", "a.md: no row in the README table"]
+    assert problems == ["README line 5 (a.md): empty Title"]

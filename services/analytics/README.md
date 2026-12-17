@@ -30,8 +30,12 @@ uv run analytics corpus text kubernetes-pods.md   # the text exactly as the reci
 ```
 
 - Paths default to `evals/corpus` and `evals/corpus-manifest.json` in the first folder above the
-  current one that has `evals/corpus/`; `--corpus` and `--manifest` override them. The manifest
+  current one that has `evals/corpus/`; `--corpus` and `--manifest` override them. With only
+  `--corpus`, the manifest defaults to `corpus-manifest.json` next to that directory. The manifest
   must stay outside `evals/corpus/`, because `run_eval.py` ingests every file there.
+- Problems and progress go to stderr; stdout carries only success lines, `corpus_hash` and the
+  `corpus text` output. So the diff goes to stderr when `manifest` refuses a change, and to stdout
+  when `--update` applies it.
 - Title, source URL and licence come from the `File | Title | Source URL | Licence` table in
   `evals/corpus/README.md`. Every corpus file needs exactly one row.
 - `--update` changes `corpus_hash`, so runs before and after it are not comparable. Use it only
@@ -39,6 +43,9 @@ uv run analytics corpus text kubernetes-pods.md   # the text exactly as the reci
   can wait.
 - Copy golden evidence from `corpus text` output only, never from the raw file: PDF text differs
   from what a viewer shows.
+- Code that only reads the manifest (slice 1b) imports `analytics.manifest` (`load_manifest`,
+  `corpus_hash`, `Manifest.by_path`/`by_hash`), which never imports `rag`. `analytics.corpus`
+  holds `verify_corpus` and the commands; it imports `rag` only lazily, inside extraction.
 - `make test-analytics` runs `verify` against the committed manifest, so a `pypdf` bump or a
   corpus edit fails the suite until the manifest is updated on purpose.
 

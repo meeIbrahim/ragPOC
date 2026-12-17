@@ -10,7 +10,7 @@ CORPUS = REPO / "evals" / "corpus"
 
 
 def test_real_readme_table_names_exactly_the_corpus_files():  # C7
-    rows, problems = read_readme(CORPUS / "README.md")
+    rows, problems, _ = read_readme(CORPUS / "README.md")
 
     assert problems == []
     assert sorted(rows) == [p.name for p in corpus.corpus_files(CORPUS)]

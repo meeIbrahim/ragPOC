@@ -23,6 +23,7 @@ _HEX_FIELDS = ("doc_hash", "text_sha256")
 _SHA256_HEX = re.compile(r"[0-9a-f]{64}")
 # run_eval.py never ingests this file, so no manifest entry may name it.
 CORPUS_README = "README.md"
+MANIFEST_MODE = 0o644
 
 
 @dataclass(frozen=True)
@@ -119,6 +120,8 @@ def write_atomic(path: Path, manifest: Manifest) -> None:
             handle.write(render(manifest))
             handle.flush()
             os.fsync(handle.fileno())
+        # NamedTemporaryFile creates 0600; slice 1b reads the manifest from a read-only mount.
+        os.chmod(handle.name, MANIFEST_MODE)
         os.replace(handle.name, path)
     except BaseException:
         Path(handle.name).unlink(missing_ok=True)

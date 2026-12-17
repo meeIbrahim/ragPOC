@@ -305,6 +305,8 @@ def test_write_atomic_writes_the_rendered_form(tmp_path):
 
     assert path.read_text() == render(two_docs())
     assert [p.name for p in tmp_path.iterdir()] == ["m.json"]
+    # NamedTemporaryFile creates 0600; a committed or mounted manifest must stay world-readable.
+    assert path.stat().st_mode & 0o777 == 0o644
 
 
 def test_write_atomic_failure_keeps_the_old_file_and_leaves_no_temp_file(tmp_path, monkeypatch):  # E12
