@@ -5,6 +5,7 @@ image can use it without the golden dependency group.
 """
 
 import json
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import StrEnum
@@ -59,26 +60,107 @@ class GoldenParse:
 
 
 FIELDS = ("id", "question", "golden_answer", "type", "evidence", "tags", "provenance")
+EVIDENCE_FIELDS = ("doc_hash", "text")
+
+
+ID_PATTERN = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
+ID_MAX_LENGTH = 64
+DOC_HASH_PATTERN = re.compile(r"[0-9a-f]{64}")
+
+
+def _text(value: Any, path: str, problems: list[str]) -> str | None:
+    if isinstance(value, str) and value.strip():
+        return value
+    problems.append(f"{path}: must be a non-empty string")
+    return None
+
+
+def _enum[E: StrEnum](kind: type[E], value: Any, path: str, problems: list[str]) -> E | None:
+    try:
+        # StrEnum(1) would raise too, but a bool or number must never match a string value.
+        if isinstance(value, str):
+            return kind(value)
+    except ValueError:
+        pass
+    allowed = ", ".join(member.value for member in kind)
+    problems.append(f"{path}: must be one of {allowed}")
+    return None
+
+
+def _fields(raw: dict[str, Any], allowed: tuple[str, ...], path: str, problems: list[str]) -> None:
+    where = f"{path}: " if path else ""
+    for field in allowed:
+        if field not in raw:
+            problems.append(f"{where}missing field '{field}'")
+    for field in raw:
+        if field not in allowed:
+            problems.append(f"{where}unknown field '{field}'")
+
+
+def _id(value: Any, problems: list[str]) -> str | None:
+    if not isinstance(value, str):
+        problems.append("id: must be a string")
+        return None
+    if len(value) > ID_MAX_LENGTH or not ID_PATTERN.fullmatch(value):
+        problems.append(
+            f"id: must be lowercase letters, digits and single hyphens, at most {ID_MAX_LENGTH} characters"
+        )
+        return None
+    return value
+
+
+def _evidence(value: Any, problems: list[str]) -> tuple[Evidence, ...] | None:
+    if not isinstance(value, list):
+        problems.append("evidence: must be a list")
+        return None
+    before = len(problems)
+    found: list[Evidence] = []
+    for index, element in enumerate(value):
+        path = f"evidence[{index}]"
+        if not isinstance(element, dict):
+            problems.append(f"{path}: must be an object")
+            continue
+        _fields(element, EVIDENCE_FIELDS, path, problems)
+        doc_hash = element.get("doc_hash")
+        if "doc_hash" in element and not (isinstance(doc_hash, str) and DOC_HASH_PATTERN.fullmatch(doc_hash)):
+            problems.append(f"{path}.doc_hash: must be 64 lowercase hex characters")
+        text = element.get("text")
+        if "text" in element:
+            text = _text(text, f"{path}.text", problems)
+        if isinstance(doc_hash, str) and isinstance(text, str):
+            found.append(Evidence(doc_hash, text))
+    return tuple(found) if len(problems) == before else None
+
+
+def _tags(value: Any, problems: list[str]) -> tuple[str, ...] | None:
+    if not isinstance(value, list):
+        problems.append("tags: must be a list")
+        return None
+    before = len(problems)
+    seen: set[str] = set()
+    for index, tag in enumerate(value):
+        if not isinstance(tag, str) or not tag:
+            problems.append(f"tags[{index}]: must be a non-empty string")
+        elif tag in seen:
+            problems.append(f"tags[{index}]: duplicate tag {tag!r}")
+        else:
+            seen.add(tag)
+    return tuple(value) if len(problems) == before else None
 
 
 def _item(raw: dict[str, Any], problems: list[str]) -> GoldenItem | None:
-    for field in FIELDS:
-        if field not in raw:
-            problems.append(f"missing field '{field}'")
-    for field in raw:
-        if field not in FIELDS:
-            problems.append(f"unknown field '{field}'")
+    _fields(raw, FIELDS, "", problems)
+    # Fields that are present are checked even when others are missing, so one run shows everything.
+    item_id = _id(raw["id"], problems) if "id" in raw else None
+    question = _text(raw["question"], "question", problems) if "question" in raw else None
+    answer = _text(raw["golden_answer"], "golden_answer", problems) if "golden_answer" in raw else None
+    kind = _enum(ItemType, raw["type"], "type", problems) if "type" in raw else None
+    evidence = _evidence(raw["evidence"], problems) if "evidence" in raw else None
+    tags = _tags(raw["tags"], problems) if "tags" in raw else None
+    provenance = _enum(Provenance, raw["provenance"], "provenance", problems) if "provenance" in raw else None
     if problems:
         return None
-    return GoldenItem(
-        id=raw["id"],
-        question=raw["question"],
-        golden_answer=raw["golden_answer"],
-        type=ItemType(raw["type"]),
-        evidence=tuple(Evidence(e["doc_hash"], e["text"]) for e in raw["evidence"]),
-        tags=tuple(raw["tags"]),
-        provenance=Provenance(raw["provenance"]),
-    )
+    return GoldenItem(item_id, question, answer, kind, evidence, tags, provenance)  # type: ignore[arg-type]
 
 
 def parse_golden(text: str, *, allow_draft: bool = False) -> GoldenParse:
