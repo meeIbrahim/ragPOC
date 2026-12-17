@@ -1,4 +1,4 @@
-.PHONY: grpc-generate proto-check run_migrations run_worker run_server reset_index eval test test-integration e2e e2e-faults up stack down demo demo-reset go_migrate go_migrate_down
+.PHONY: grpc-generate proto-check run_migrations run_worker run_server reset_index eval test test-analytics test-integration e2e e2e-faults up stack down demo demo-reset go_migrate go_migrate_down
 
 # Compose project of this checkout: compose's own default (the folder name, normalized), set
 # explicitly so `make down` always matches what `make stack` started, and demo-reset only ever
@@ -66,7 +66,12 @@ eval:
 test: proto-check
 	cd services/center && go test -race ./...
 	cd services/rag-service && uv run pytest
+	$(MAKE) test-analytics
 	cd services/web && { { [ -f node_modules/.package-lock.json ] && [ ! package-lock.json -nt node_modules/.package-lock.json ]; } || npm ci --ignore-scripts; } && npm test && npm run build
+
+# Golden-set tools (services/analytics); no infra. Part of `make test`.
+test-analytics:
+	cd services/analytics && uv run pytest
 
 # Tests against the dev infra (`make up`: Redis and Qdrant on localhost; `make run_server` for
 # the rag.server test, which makes no Groq call). Each test skips when its service is not
