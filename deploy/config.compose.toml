@@ -50,6 +50,8 @@ reasoning_effort="low"
 # Longer queries or more document_ids get INVALID_ARGUMENT.
 max_query_chars=2000
 max_document_ids=100
+# Upper bound for Retrieve's k (PRD 6.4). Must be >= 10. Not part of the fingerprint.
+max_k=50
 system_prompt='''
 You answer questions using only the numbered context passages in the user message.
 - Cite the passages you used as [n], matching their numbers. Use plain ASCII square brackets, like [1] or [2][3], never other bracket characters.

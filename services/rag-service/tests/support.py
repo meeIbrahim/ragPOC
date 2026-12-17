@@ -44,6 +44,7 @@ query_instruction="Given a question, retrieve passages that answer it"
 reasoning_effort="low"
 max_query_chars=2000
 max_document_ids=100
+max_k=50
 system_prompt='''Answer only from the numbered context.'''
 
 [rag.consumer]

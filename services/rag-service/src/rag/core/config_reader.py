@@ -108,6 +108,7 @@ class RagConfig:
     reasoning_effort: str
     max_query_chars: int
     max_document_ids: int
+    max_k: int
     system_prompt: str
     consumer: RagConsumerConfig
 
@@ -168,7 +169,7 @@ _KNOWN: dict[str, Any] = {
         **_leaves("collection_prefix", "embedding_model", "embedding_dim", "llm_model", "top_k",
                   "chunk_size", "chunk_overlap", "call_timeout", "min_score", "embed_batch_size",
                   "query_instruction", "reasoning_effort", "max_query_chars", "max_document_ids",
-                  "system_prompt"),
+                  "max_k", "system_prompt"),
         "consumer": _leaves("job_timeout", "watchdog_grace", "min_idle", "recovery_interval",
                             "poison_threshold", "consumer_cleanup_idle", "max_file_bytes",
                             "allow_skip_dim_check"),
@@ -378,6 +379,8 @@ class _Reader:
             reasoning_effort=self.choice(("rag",), "reasoning_effort", REASONING_EFFORTS),
             max_query_chars=self.integer(("rag",), "max_query_chars", 1),
             max_document_ids=self.integer(("rag",), "max_document_ids", 1),
+            # Retrieve's k must reach at least 10 (Recall@10), so a smaller cap makes no sense.
+            max_k=self.integer(("rag",), "max_k", 10),
             system_prompt=self.text(("rag",), "system_prompt"),
             consumer=consumer,
         )

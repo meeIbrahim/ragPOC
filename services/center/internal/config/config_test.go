@@ -181,6 +181,23 @@ func TestLoadRealConfig(t *testing.T) {
 	}
 }
 
+func TestLoadEveryDeployConfig(t *testing.T) {
+	paths, err := filepath.Glob(filepath.Join("..", "..", "..", "..", "deploy", "*.toml"))
+	if err != nil || len(paths) == 0 {
+		t.Fatalf("no deploy configs found: %v", err)
+	}
+	for _, path := range paths {
+		cfg, err := Load(path)
+		if err != nil {
+			t.Errorf("%s: %v", filepath.Base(path), err)
+			continue
+		}
+		if len(cfg.UnknownKeys) != 0 {
+			t.Errorf("%s has keys Go does not model: %v", filepath.Base(path), cfg.UnknownKeys)
+		}
+	}
+}
+
 func TestLoadMissingFile(t *testing.T) {
 	if _, err := Load(filepath.Join(t.TempDir(), "nope.toml")); err == nil {
 		t.Fatal("expected error for missing file")
