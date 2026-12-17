@@ -51,6 +51,19 @@ class _Run:
         self.texts = texts
         self.config = config
         self.found: list[tuple[tuple[int, int, int, int], str, tuple[int, int] | None]] = []
+        # Per document, built at most once per run (plan PD7).
+        self._tokens: dict[str, list[str]] = {}
+        self._doc_chunks: dict[str, matcher.Chunk] = {}
+
+    def doc_tokens(self, path: str) -> list[str]:
+        if path not in self._tokens:
+            self._tokens[path] = matcher.normalize(self.texts[path])
+        return self._tokens[path]
+
+    def doc_chunk(self, path: str) -> matcher.Chunk:
+        if path not in self._doc_chunks:
+            self._doc_chunks[path] = matcher.Chunk(grams=matcher.grams(self.doc_tokens(path)))
+        return self._doc_chunks[path]
 
     def add(self, source: _Source, line: int, item_id: str | None, rule: int, message: str) -> None:
         text = f"{source.name}:{Problem(line, item_id, message)}"
@@ -121,6 +134,34 @@ def _check_membership(run: _Run, source: _Source, item: GoldenItem) -> set[int]:
     return valid
 
 
+def _containment_hint(result: matcher.Containment) -> str:
+    if result.matched_prefix == 0:
+        return f"first token {result.expected!r} not in document"
+    found = repr(result.found) if result.found is not None else "end of document"
+    return f"matched {result.matched_prefix} tokens, expected {result.expected!r}, found {found}"
+
+
+def _check_passage(run: _Run, source: _Source, item: GoldenItem, index: int, document: str) -> None:
+    """Length, then containment; a failed rule skips the ones after it for this passage."""
+    lint_config = run.config.lint
+    line = source.parsed.lines[item.id]
+    prefix = f"evidence[{index}]:"
+    tokens = matcher.normalize(item.evidence[index].text)
+    if len(tokens) < lint_config.min_passage_tokens:
+        run.add(source, line, item.id, PASSAGE, f"{prefix} {len(tokens)} tokens, minimum {lint_config.min_passage_tokens}")
+        return
+    if len(tokens) > lint_config.max_passage_tokens:
+        run.add(source, line, item.id, PASSAGE, f"{prefix} {len(tokens)} tokens, maximum {lint_config.max_passage_tokens}")
+        return
+    passage = matcher.prepare_passage(item.evidence[index].text)
+    contained = matcher.containment(passage, run.doc_tokens(document))
+    if not contained.contained:
+        coverage = matcher.coverage(passage, [run.doc_chunk(document)])
+        run.add(
+            source, line, item.id, PASSAGE, f"{prefix} not contained (coverage {coverage:.2f}): {_containment_hint(contained)}"
+        )
+
+
 def lint(golden: Path, drafts: Path | None, paths: CorpusPaths, config: Config, progress: Progress) -> LintResult:
     golden_text = read_golden_text(golden)
     drafts_text = read_golden_text(drafts) if drafts is not None else None
@@ -143,7 +184,12 @@ def lint(golden: Path, drafts: Path | None, paths: CorpusPaths, config: Config, 
             if (source.order, item.id) in copies:
                 continue
             _check_types(run, source, item)
-            _check_membership(run, source, item)
+            valid = _check_membership(run, source, item)
+            if item.type is ItemType.UNANSWERABLE:
+                continue
+            by_hash = verified.manifest.by_hash()
+            for index in sorted(valid):
+                _check_passage(run, source, item, index, by_hash[item.evidence[index].doc_hash].path)
 
     golden_items = sources[0].parsed.items
     warnings = list(verified.warnings)

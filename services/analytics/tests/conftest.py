@@ -138,9 +138,9 @@ class LintEnv:
     def item(self, doc: str = "a.md", span: tuple[int, int] = (10, 25), **overrides) -> dict:
         from golden_helpers import item
 
-        prefix = doc[0]
-        evidence = [{"doc_hash": self.hashes[doc], "text": words(prefix, *span)}]
-        defaults = {"id": "item-1", "question": "How are the numbered tokens arranged?", "evidence": evidence}
+        defaults = {"id": "item-1", "question": "How are the numbered tokens arranged?"}
+        if "evidence" not in overrides:
+            defaults["evidence"] = [{"doc_hash": self.hashes[doc], "text": words(doc[0], *span)}]
         return item(**{**defaults, **overrides})
 
     def write(self, path, entries) -> None:

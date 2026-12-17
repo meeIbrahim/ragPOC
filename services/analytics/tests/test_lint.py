@@ -120,3 +120,101 @@ def test_f1_a_copied_item_gets_no_further_lines(lint_env):
     assert env.run(with_drafts=True).problems == [
         "golden.drafts.jsonl:1 dup-1 id also in golden.jsonl:1 (move the item, do not copy it)"
     ]
+
+
+# --- per-passage rules: length and containment (T3, T4, T6) -------------------------------------
+
+from conftest import words  # noqa: E402
+
+
+def passage_item(env, text, doc="a.md", **overrides):
+    return env.item(evidence=[{"doc_hash": env.hashes[doc], "text": text}], **overrides)
+
+
+@pytest.mark.parametrize(
+    "span, expected",
+    [
+        ((10, 24), ["golden.jsonl:1 item-1 evidence[0]: 14 tokens, minimum 15"]),
+        ((10, 25), []),
+        ((0, 80), []),
+        ((0, 81), ["golden.jsonl:1 item-1 evidence[0]: 81 tokens, maximum 80"]),
+    ],
+)
+def test_t3_length_limits(lint_env, span, expected):
+    env = lint_env()
+    env.write_golden(env.item(span=span))
+    assert env.run().problems == expected
+
+
+def test_t3_the_limits_come_from_config(lint_env):
+    env = lint_env(lint_overrides={"min_passage_tokens": 5, "max_passage_tokens": 20})
+    env.write_golden(env.item(span=(10, 24)), env.item(id="item-2", span=(0, 21), question="Which tokens open the file?"))
+    assert env.run().problems == ["golden.jsonl:2 item-2 evidence[0]: 21 tokens, maximum 20"]
+
+
+def test_t4_one_changed_token_names_the_mismatch(lint_env):
+    env = lint_env()
+    changed = words("a", 10, 25).replace("a17", "zzz")
+    env.write_golden(passage_item(env, changed))
+    assert env.run().problems == [
+        "golden.jsonl:1 item-1 evidence[0]: not contained (coverage 0.93): matched 7 tokens, expected 'zzz', found 'a17'"
+    ]
+
+
+def test_t4_a_missing_first_token_gets_the_not_in_document_hint(lint_env):
+    env = lint_env()
+    env.write_golden(passage_item(env, "qq0 " + words("a", 11, 25)))
+    assert env.run().problems == [
+        "golden.jsonl:1 item-1 evidence[0]: not contained (coverage 0.93): first token 'qq0' not in document"
+    ]
+
+
+def test_t4_grams_that_all_exist_but_are_not_contiguous_still_fail(lint_env):
+    document = f"{words('u', 0, 12)} zz1 zz2 zz3 zz4 {words('u', 8, 20)}\n"
+    env = lint_env(files={"s.txt": document})
+    env.write_golden(passage_item(env, words("u", 0, 20), doc="s.txt"))
+    assert env.run().problems == [
+        "golden.jsonl:1 item-1 evidence[0]: not contained (coverage 1.00): matched 12 tokens, expected 'u12', found 'zz1'"
+    ]
+
+
+def test_t4_the_passage_may_end_where_the_longest_prefix_hits_the_document_end(lint_env):
+    document = f"{words('u', 0, 18)}\n"
+    env = lint_env(files={"s.txt": document})
+    env.write_golden(passage_item(env, words("u", 3, 18) + " extra", doc="s.txt"))
+    problems = env.run().problems
+    assert len(problems) == 1 and problems[0].endswith("matched 15 tokens, expected 'extra', found end of document")
+
+
+def test_t4_whitespace_differences_do_not_matter(lint_env):
+    env = lint_env()
+    wrapped = words("a", 5, 19) + "\n\n   " + "a19 a20"  # crosses the document's own line breaks
+    joined_with_spaces = " ".join(wrapped.split())
+    env.write_golden(passage_item(env, joined_with_spaces))
+    assert env.run().problems == []
+
+
+def test_t4_code_tokens_are_matched_as_words(lint_env):
+    document = "let name = String::from(hello) to build one owned string value then use it twice more now\n"
+    env = lint_env(files={"c.txt": document})
+    env.write_golden(passage_item(env, "let name = String::from(hello) to build one owned string value then use it twice", doc="c.txt"))
+    assert env.run().problems == []
+
+
+def test_t6_a_passage_that_fails_length_gets_no_containment_line(lint_env):
+    env = lint_env()
+    env.write_golden(passage_item(env, "qq0 qq1 qq2 qq3 qq4 qq5 qq6 qq7 qq8"))
+    assert env.run().problems == ["golden.jsonl:1 item-1 evidence[0]: 9 tokens, minimum 15"]
+
+
+def test_each_failing_passage_of_an_item_is_reported(lint_env):
+    env = lint_env()
+    entry = env.item(type="multi_doc")
+    entry["evidence"] = [
+        {"doc_hash": env.hashes["a.md"], "text": words("a", 10, 22)},
+        {"doc_hash": env.hashes["b.txt"], "text": words("b", 10, 25)},
+        {"doc_hash": env.hashes["b.txt"], "text": "qq0 " + words("b", 11, 25)},
+    ]
+    env.write_golden(entry)
+    problems = env.run().problems
+    assert [p.split(" ", 3)[2] for p in problems] == ["evidence[0]:", "evidence[2]:"]
