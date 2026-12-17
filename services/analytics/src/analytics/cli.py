@@ -12,7 +12,7 @@ EXIT_PROBLEMS = 1
 EXIT_USAGE = 2
 
 
-def _group(subparsers: argparse._SubParsersAction, name: str, help_text: str) -> argparse.ArgumentParser:
+def _group(subparsers: "argparse._SubParsersAction[argparse.ArgumentParser]", name: str, help_text: str) -> argparse.ArgumentParser:
     group = subparsers.add_parser(name, help=help_text, description=help_text)
 
     def no_subcommand(args: argparse.Namespace) -> int:
@@ -26,7 +26,7 @@ def _group(subparsers: argparse._SubParsersAction, name: str, help_text: str) ->
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="analytics", description="Golden-set tools for the RAG eval.")
     parser.add_argument("--version", action="version", version=f"analytics {metadata.version('analytics')}")
-    subparsers = parser.add_subparsers(dest="command", metavar="{corpus,golden}")
+    subparsers = parser.add_subparsers(dest="command")
     _group(subparsers, "corpus", "Corpus manifest and extracted text.")
     _group(subparsers, "golden", "Golden set loading, linting and inspection.")
     return parser

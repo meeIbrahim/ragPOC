@@ -24,7 +24,7 @@ def test_help_exits_0_and_lists_both_groups(capsys):
     code, out, _ = run_main(["--help"], capsys)
 
     assert code == 0
-    assert "corpus" in out and "golden" in out
+    assert "Corpus manifest" in out and "Golden set loading" in out
 
 
 def test_version_prints_the_installed_version(capsys):
