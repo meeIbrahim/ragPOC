@@ -9,7 +9,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from analytics import corpus, extractor, matcher
+from analytics import corpus, extractor, matcher, roundtrip
 from analytics.config import Config
 from analytics.golden import GoldenItem, GoldenParse, ItemType, Problem, golden_version, parse_golden, read_golden_text
 from analytics.manifest import Manifest
@@ -46,10 +46,15 @@ class _Source:
 
 
 class _Run:
-    def __init__(self, manifest: Manifest, texts: dict[str, str], config: Config) -> None:
+    def __init__(
+        self, manifest: Manifest, texts: dict[str, str], config: Config, chunk_configs: list[roundtrip.ChunkConfig]
+    ) -> None:
         self.manifest = manifest
         self.texts = texts
         self.config = config
+        self.chunk_configs = chunk_configs
+        self._placed: dict[tuple[str, int], list[roundtrip.PlacedChunk] | roundtrip.PlacementError] = {}
+        self.placement_reported: set[tuple[str, int]] = set()
         self.found: list[tuple[tuple[int, int, int, int], str, tuple[int, int] | None]] = []
         # Per document, built at most once per run (plan PD7).
         self._tokens: dict[str, list[str]] = {}
@@ -67,6 +72,19 @@ class _Run:
             n = self.config.lint.leakage_ngram
             self._ngrams[path] = {tuple(tokens[i : i + n]) for i in range(len(tokens) - n + 1)}
         return self._ngrams[path]
+
+    def placed(self, path: str, config_index: int) -> list[roundtrip.PlacedChunk] | roundtrip.PlacementError:
+        """The document split and placed once per recipe config, however many passages cite it."""
+        key = (path, config_index)
+        if key not in self._placed:
+            chunk_config = self.chunk_configs[config_index]
+            text = self.texts[path]
+            chunks = roundtrip.split_document(text, path, chunk_config)
+            try:
+                self._placed[key] = roundtrip.place_chunks(text, self.doc_tokens(path), chunks, chunk_config.overlap)
+            except roundtrip.PlacementError as error:
+                self._placed[key] = error
+        return self._placed[key]
 
     def doc_chunk(self, path: str) -> matcher.Chunk:
         if path not in self._doc_chunks:
@@ -142,6 +160,38 @@ def _check_membership(run: _Run, source: _Source, item: GoldenItem) -> set[int]:
     return valid
 
 
+def _check_roundtrip(
+    run: _Run,
+    source: _Source,
+    item: GoldenItem,
+    index: int,
+    document: str,
+    passage: matcher.Passage,
+    occurrences: tuple[int, ...],
+) -> None:
+    line = source.parsed.lines[item.id]
+    lint_config = run.config.lint
+    for config_index, chunk_config in enumerate(run.chunk_configs):
+        placed = run.placed(document, config_index)
+        if isinstance(placed, roundtrip.PlacementError):
+            # The chunker and the matcher disagree about the document, not about this passage: say it once.
+            if (document, config_index) not in run.placement_reported:
+                run.placement_reported.add((document, config_index))
+                run.add(
+                    source,
+                    line,
+                    item.id,
+                    PASSAGE,
+                    f"evidence[{index}]: round-trip {chunk_config.source} ({chunk_config.size}/{chunk_config.overlap}): "
+                    f"cannot place the chunks of {document}: {placed}",
+                )
+            continue
+        for message in roundtrip.roundtrip_problems(
+            passage, occurrences, placed, chunk_config, run.config.matcher.tau, lint_config.full_coverage_min_overlap
+        ):
+            run.add(source, line, item.id, PASSAGE, f"evidence[{index}]: {message}")
+
+
 def _containment_hint(result: matcher.Containment) -> str:
     if result.matched_prefix == 0:
         return f"first token {result.expected!r} not in document"
@@ -168,6 +218,8 @@ def _check_passage(run: _Run, source: _Source, item: GoldenItem, index: int, doc
         run.add(
             source, line, item.id, PASSAGE, f"{prefix} not contained (coverage {coverage:.2f}): {_containment_hint(contained)}"
         )
+        return
+    _check_roundtrip(run, source, item, index, document, passage, contained.occurrences)
 
 
 def _check_leakage(run: _Run, source: _Source, item: GoldenItem, cited: list[str]) -> None:
@@ -192,6 +244,7 @@ def _check_leakage(run: _Run, source: _Source, item: GoldenItem, cited: list[str
 
 
 def lint(golden: Path, drafts: Path | None, paths: CorpusPaths, config: Config, progress: Progress) -> LintResult:
+    chunk_configs = roundtrip.load_chunk_configs(config.lint.recipe_configs)
     golden_text = read_golden_text(golden)
     drafts_text = read_golden_text(drafts) if drafts is not None else None
     verified = corpus.verify_corpus(paths, extractor.reference_parser_version(), progress)
@@ -202,7 +255,7 @@ def lint(golden: Path, drafts: Path | None, paths: CorpusPaths, config: Config, 
     if drafts is not None and drafts_text is not None:
         sources.append(_Source(drafts.name, 1, parse_golden(drafts_text, allow_draft=True)))
 
-    run = _Run(verified.manifest, verified.texts_by_path, config)
+    run = _Run(verified.manifest, verified.texts_by_path, config, chunk_configs)
     for source in sources:
         for problem in source.parsed.problems:
             text = f"{source.name}:{problem}"

@@ -274,3 +274,101 @@ def test_t5_leakage_lines_sort_after_passage_lines_of_the_same_item(lint_env):
     env.write_golden(env.item(span=(10, 20), question="Why does a30 a31 a32 a33 a34 matter here?"))
     problems = env.run().problems
     assert "10 tokens, minimum 15" in problems[0] and "leakage" in problems[1]
+
+
+# --- chunker round-trip inside lint (T6, T7, X10) -----------------------------------------------
+
+import dataclasses  # noqa: E402
+
+from analytics import roundtrip  # noqa: E402
+from analytics.roundtrip import ChunkConfig, PlacementError, place_chunks, split_document  # noqa: E402
+
+
+def boundary_span(env, size, overlap, length=15):
+    """A passage of a.md that straddles the first chunk boundary, leaving one token in chunk 0."""
+    text = (env.paths.corpus / "a.md").read_text()
+    chunks = split_document(text, "a.md", ChunkConfig("x", size, overlap))
+    boundary = place_chunks(text, matcher_tokens(text), chunks, overlap)[1].start
+    return (boundary - 1, boundary - 1 + length)
+
+
+def matcher_tokens(text):
+    from analytics.matcher import normalize
+
+    return normalize(text)
+
+
+def test_t7_a_contained_passage_that_loses_coverage_at_a_boundary_is_a_problem(lint_env):
+    env = lint_env(chunk=(100, 0), tau=0.99)
+    env.write_golden(env.item(span=boundary_span(env, 100, 0)))
+    problems = env.run().problems
+    assert len(problems) == 1
+    assert problems[0].startswith("golden.jsonl:1 item-1 evidence[0]: round-trip ")
+    assert "(100/0): coverage 0.93 over chunks 0-1, needs 0.99" in problems[0]
+
+
+def test_t7_the_same_passage_passes_when_tau_allows_it(lint_env):
+    env = lint_env(chunk=(100, 0), tau=0.9)
+    env.write_golden(env.item(span=boundary_span(env, 100, 0)))
+    assert env.run().problems == []
+
+
+def test_t7_enough_overlap_requires_full_coverage_and_has_it(lint_env):
+    env = lint_env(chunk=(100, 60), tau=0.99)
+    env.write_golden(env.item(span=boundary_span(env, 100, 60)))
+    assert env.run().problems == []
+
+
+def test_t7_drafts_are_round_tripped_too(lint_env):
+    env = lint_env(chunk=(100, 0), tau=0.99)
+    env.write_golden()
+    env.write_drafts(env.item(provenance="draft", span=boundary_span(env, 100, 0)))
+    problems = env.run(with_drafts=True).problems
+    assert len(problems) == 1 and problems[0].startswith("golden.drafts.jsonl:1 item-1 evidence[0]: round-trip ")
+
+
+def counting_split(monkeypatch):
+    calls = []
+    real = roundtrip.split_document
+
+    def counted(text, name, config):
+        calls.append((name, config.source))
+        return real(text, name, config)
+
+    monkeypatch.setattr(roundtrip, "split_document", counted)
+    return calls
+
+
+def test_x10_only_cited_documents_are_split_once_per_config(lint_env, monkeypatch, tmp_path):
+    env = lint_env()
+    second = tmp_path / "recipe-b.toml"
+    second.write_text("[rag]\nchunk_size = 500\nchunk_overlap = 50\n")
+    env.config = dataclasses.replace(
+        env.config, lint=dataclasses.replace(env.lint_config, recipe_configs=(env.recipe, second))
+    )
+    env.write_golden(env.item(), env.item(id="item-2", span=(40, 60), question="Which tokens open the second item?"))
+    calls = counting_split(monkeypatch)
+    assert env.run().problems == []
+    assert sorted(calls) == sorted([("a.md", str(env.recipe)), ("a.md", str(second))])
+
+
+def test_t6_a_passage_that_fails_containment_is_not_round_tripped(lint_env, monkeypatch):
+    env = lint_env()
+    env.write_golden(passage_item(env, "qq0 " + words("a", 11, 25)))
+    calls = counting_split(monkeypatch)
+    assert len(env.run().problems) == 1
+    assert calls == []
+
+
+def test_a_placement_failure_is_one_problem_per_document_and_config(lint_env, monkeypatch):
+    env = lint_env()
+    env.write_golden(env.item(), env.item(id="item-2", span=(40, 60), question="Which tokens open the second item?"))
+
+    def refuse(text, doc_tokens, chunk_texts, overlap=0):
+        raise PlacementError(3, "tokens do not match the document near token 40")
+
+    monkeypatch.setattr(roundtrip, "place_chunks", refuse)
+    problems = env.run().problems
+    assert len(problems) == 1
+    assert problems[0].startswith("golden.jsonl:1 item-1 evidence[0]: round-trip ")
+    assert "cannot place the chunks of a.md" in problems[0] and "chunk 3" in problems[0]
