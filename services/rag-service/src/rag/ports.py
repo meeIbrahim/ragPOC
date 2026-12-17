@@ -18,6 +18,7 @@ import os
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from datetime import datetime
+from enum import StrEnum
 from typing import Protocol
 
 from rag.transport.status_event import Namespace, Reason
@@ -177,4 +178,30 @@ class IndexRegistry(Protocol):
 
     def clear(self, namespace: Namespace) -> None:
         """Delete the namespace's success rows and failure rows together."""
+        ...
+
+
+class DocumentStatus(StrEnum):
+    INDEXED = "INDEXED"
+    FAILED = "FAILED"
+    NOT_INDEXED = "NOT_INDEXED"
+
+
+@dataclass(frozen=True)
+class DocumentState:
+    """Where one document stands in one namespace. attempts, reason and retryable are set only
+    for FAILED."""
+
+    hash: str
+    status: DocumentStatus
+    attempts: int | None = None
+    reason: Reason | None = None
+    retryable: bool | None = None
+
+
+class RegistryReader(Protocol):
+    def states(self, namespace: Namespace, hashes: Sequence[str]) -> list[DocumentState]:
+        """One state per hash, in request order, duplicates included. A success row means
+        INDEXED even when a failure row exists; otherwise a failure row means FAILED; otherwise
+        NOT_INDEXED. Raises DependencyUnavailable when the registry cannot be read."""
         ...
