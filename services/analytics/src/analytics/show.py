@@ -6,14 +6,20 @@ the command (task 5) only orders the setup checks and maps results to exit codes
 does.
 """
 
+import argparse
 import difflib
+import os
+import sys
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TextIO
 
-from analytics import corpus, matcher
-from analytics.errors import SetupError
+from analytics import corpus, extractor, matcher
+from analytics.errors import EXIT_OK, EXIT_PROBLEMS, SetupError
 from analytics.golden import GoldenItem, GoldenParse, Provenance, parse_golden, read_golden_text
-from analytics.manifest import Manifest
+from analytics.manifest import Manifest, load_manifest
+from analytics.paths import DRAFTS_NAME, GOLDEN_NAME, resolve_corpus_paths
 
 # Characters of document text shown before and after each occurrence, widened to whitespace.
 CONTEXT_CHARS = 300
@@ -243,3 +249,36 @@ def show_item(
         lines += item_lines
         not_contained = not_contained or missing
     return ShowResult(lines, warnings, problems, not_contained)
+
+
+# --- command -------------------------------------------------------------------------------------
+
+
+def use_color(stream: TextIO, environ: Mapping[str, str]) -> bool:
+    # no-color.org: NO_COLOR counts only when it is set and not empty.
+    return stream.isatty() and not environ.get("NO_COLOR")
+
+
+def _err(*lines: str) -> None:
+    for line in lines:
+        print(line, file=sys.stderr)
+
+
+def cmd_show(args: argparse.Namespace) -> int:
+    extractor.require_reference_extractor()
+    parser_version = extractor.reference_parser_version()
+    cwd = Path.cwd()
+    paths = resolve_corpus_paths(args.corpus, args.manifest, cwd)
+    if paths.manifest.is_dir():
+        raise SetupError(f"manifest path is a directory: {paths.manifest}")
+    manifest = load_manifest(paths.manifest)
+    eval_dir = paths.corpus.parent
+    golden = (cwd / args.golden).resolve() if args.golden is not None else eval_dir / GOLDEN_NAME
+    drafts = (cwd / args.drafts).resolve() if args.drafts is not None else eval_dir / DRAFTS_NAME
+    sources = load_sources(golden, drafts)
+
+    result = show_item(args.id, sources, manifest, paths.corpus, parser_version, use_color(sys.stdout, os.environ))
+    for line in result.lines:
+        print(line)
+    _err(*result.warnings, *result.problems)
+    return EXIT_PROBLEMS if result.problems or result.not_contained else EXIT_OK
