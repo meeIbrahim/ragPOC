@@ -54,11 +54,19 @@ class _Run:
         # Per document, built at most once per run (plan PD7).
         self._tokens: dict[str, list[str]] = {}
         self._doc_chunks: dict[str, matcher.Chunk] = {}
+        self._ngrams: dict[str, set[tuple[str, ...]]] = {}
 
     def doc_tokens(self, path: str) -> list[str]:
         if path not in self._tokens:
             self._tokens[path] = matcher.normalize(self.texts[path])
         return self._tokens[path]
+
+    def doc_ngrams(self, path: str) -> set[tuple[str, ...]]:
+        if path not in self._ngrams:
+            tokens = self.doc_tokens(path)
+            n = self.config.lint.leakage_ngram
+            self._ngrams[path] = {tuple(tokens[i : i + n]) for i in range(len(tokens) - n + 1)}
+        return self._ngrams[path]
 
     def doc_chunk(self, path: str) -> matcher.Chunk:
         if path not in self._doc_chunks:
@@ -162,6 +170,27 @@ def _check_passage(run: _Run, source: _Source, item: GoldenItem, index: int, doc
         )
 
 
+def _check_leakage(run: _Run, source: _Source, item: GoldenItem, cited: list[str]) -> None:
+    """One line per item and document: the first run of leakage_ngram question tokens that the
+    document also holds. Short questions cannot leak. (old A6, on matcher.normalize)"""
+    n = run.config.lint.leakage_ngram
+    question = matcher.normalize(item.question)
+    documents = [d.path for d in run.manifest.documents] if item.type is ItemType.UNANSWERABLE else cited
+    for path in documents:
+        ngrams = run.doc_ngrams(path)
+        for start in range(len(question) - n + 1):
+            run_tokens = tuple(question[start : start + n])
+            if run_tokens in ngrams:
+                run.add(
+                    source,
+                    source.parsed.lines[item.id],
+                    item.id,
+                    LEAKAGE,
+                    f"leakage: question shares '{' '.join(run_tokens)}' with {path}",
+                )
+                break
+
+
 def lint(golden: Path, drafts: Path | None, paths: CorpusPaths, config: Config, progress: Progress) -> LintResult:
     golden_text = read_golden_text(golden)
     drafts_text = read_golden_text(drafts) if drafts is not None else None
@@ -185,11 +214,15 @@ def lint(golden: Path, drafts: Path | None, paths: CorpusPaths, config: Config, 
                 continue
             _check_types(run, source, item)
             valid = _check_membership(run, source, item)
-            if item.type is ItemType.UNANSWERABLE:
-                continue
             by_hash = verified.manifest.by_hash()
+            cited: list[str] = []
             for index in sorted(valid):
-                _check_passage(run, source, item, index, by_hash[item.evidence[index].doc_hash].path)
+                path = by_hash[item.evidence[index].doc_hash].path
+                if path not in cited:
+                    cited.append(path)
+                if item.type is not ItemType.UNANSWERABLE:
+                    _check_passage(run, source, item, index, path)
+            _check_leakage(run, source, item, cited)
 
     golden_items = sources[0].parsed.items
     warnings = list(verified.warnings)

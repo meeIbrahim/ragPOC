@@ -218,3 +218,59 @@ def test_each_failing_passage_of_an_item_is_reported(lint_env):
     env.write_golden(entry)
     problems = env.run().problems
     assert [p.split(" ", 3)[2] for p in problems] == ["evidence[0]:", "evidence[2]:"]
+
+
+# --- leakage gate (T5) --------------------------------------------------------------------------
+
+def test_t5_an_answerable_question_sharing_five_tokens_with_its_document_fails(lint_env):
+    env = lint_env()
+    env.write_golden(env.item(question="Why does a30 a31 a32 a33 a34 matter here?"))
+    assert env.run().problems == ["golden.jsonl:1 item-1 leakage: question shares 'a30 a31 a32 a33 a34' with a.md"]
+
+
+def test_t5_sharing_five_tokens_with_an_uncited_document_passes(lint_env):
+    env = lint_env()
+    env.write_golden(env.item(question="Why does b30 b31 b32 b33 b34 matter here?"))
+    assert env.run().problems == []
+
+
+def test_t5_an_unanswerable_question_is_checked_against_every_document(lint_env):
+    env = lint_env()
+    env.write_golden(env.item(type="unanswerable", evidence=[], question="Why does b30 b31 b32 b33 b34 matter here?"))
+    assert env.run().problems == ["golden.jsonl:1 item-1 leakage: question shares 'b30 b31 b32 b33 b34' with b.txt"]
+
+
+def test_t5_a_four_token_run_and_a_short_question_pass(lint_env):
+    env = lint_env()
+    env.write_golden(
+        env.item(question="Why does a30 a31 a32 a33 matter here?"),
+        env.item(id="item-2", question="a30 a31 a32 a33"),
+    )
+    assert env.run().problems == []
+
+
+def test_t5_one_line_per_cited_document_with_the_first_run_in_question_order(lint_env):
+    env = lint_env()
+    entry = env.item(
+        type="multi_doc",
+        question="Compare a40 a41 a42 a43 a44 and a10 a11 a12 a13 a14 with b50 b51 b52 b53 b54 please",
+    )
+    entry["evidence"].append({"doc_hash": env.hashes["b.txt"], "text": words("b", 10, 25)})
+    env.write_golden(entry)
+    assert env.run().problems == [
+        "golden.jsonl:1 item-1 leakage: question shares 'a40 a41 a42 a43 a44' with a.md",
+        "golden.jsonl:1 item-1 leakage: question shares 'b50 b51 b52 b53 b54' with b.txt",
+    ]
+
+
+def test_t5_the_ngram_size_comes_from_config(lint_env):
+    env = lint_env(lint_overrides={"leakage_ngram": 4})
+    env.write_golden(env.item(question="Why does a30 a31 a32 a33 matter here?"))
+    assert env.run().problems == ["golden.jsonl:1 item-1 leakage: question shares 'a30 a31 a32 a33' with a.md"]
+
+
+def test_t5_leakage_lines_sort_after_passage_lines_of_the_same_item(lint_env):
+    env = lint_env()
+    env.write_golden(env.item(span=(10, 20), question="Why does a30 a31 a32 a33 a34 matter here?"))
+    problems = env.run().problems
+    assert "10 tokens, minimum 15" in problems[0] and "leakage" in problems[1]
