@@ -47,6 +47,8 @@ grpcurl -plaintext -d '{"query": "What is X?", "document_ids": ["<hash>"]}' \
   localhost:50051 rag.v1.RagEngineService/AskStream
 ```
 
+`Ask` and `AskStream` take an optional `namespace` (`NAMESPACE_USER`, the default, or `NAMESPACE_EVAL`). Any other number is `INVALID_ARGUMENT`; it is never treated as `user`.
+
 `AskStream` returns messages in this order:
 1. The first message carries the sources (`contextUsed`) and an empty answer.
 2. Later messages carry only answer deltas.
@@ -58,6 +60,28 @@ Status codes:
 - `UNAVAILABLE`: Ollama, Qdrant or Groq failed.
 - `RESOURCE_EXHAUSTED`: more than `[rag_grpc].max_workers` calls are already running. The server rejects the extra call instead of queueing it, and the Phase 3 Go proxy must map this code too.
 - `INTERNAL`: anything else, with a generic message.
+
+### Retrieve and IndexStatus
+
+`Retrieve` returns the top `k` chunks of one namespace with no LLM call. `k` and `min_score` are applied exactly as sent: neither falls back to `[rag].top_k` or `[rag].min_score`. `min_score` 0 means no threshold.
+
+```sh
+grpcurl -plaintext -d '{"query": "What is X?", "k": 10, "namespace": "NAMESPACE_EVAL"}' \
+  localhost:50051 rag.v1.RagEngineService/Retrieve
+```
+
+Hits come back best first, with `rank` from 1, `text`, `docHash` and `score`. `INVALID_ARGUMENT`: `k` below 1 or above `[rag].max_k` (a required key, at least 10, not part of the fingerprint), a negative or non-finite `min_score`, an empty query, or a query over `max_query_chars`.
+
+`IndexStatus` reports one entry per hash, in request order: `INDEXED` (a registry row), else `FAILED` with `attempts`, `reason` and `retryable` from the failure record, else `NOT_INDEXED`. A row wins over an older failure record. It also returns the recipe's `fingerprint`. An empty `hashes` list is the reachability probe: it returns the fingerprint and reads nothing.
+
+```sh
+grpcurl -plaintext -d '{"namespace": "NAMESPACE_EVAL"}' \
+  localhost:50051 rag.v1.RagEngineService/IndexStatus
+grpcurl -plaintext -d '{"namespace": "NAMESPACE_EVAL", "hashes": ["<hash>"]}' \
+  localhost:50051 rag.v1.RagEngineService/IndexStatus
+```
+
+`INVALID_ARGUMENT`: more than `[rag].max_document_ids` hashes. `UNAVAILABLE`: the registry cannot be read. The server reads the registry through a read-only SQLite connection (the file the consumer writes, mounted at the same `[sqlite].dir`) and never writes to it. It refuses to start, naming `make run_migrations`, when the registry is not migrated. An old server answers `UNIMPLEMENTED` for both calls, so a caller can tell "old" from "down".
 
 To run the whole stack in containers, use `make stack` (`rag-consumer` and `rag-server` are included). Ollama stays on the host; the containers reach it at `host.docker.internal:11434`.
 
