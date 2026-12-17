@@ -218,7 +218,9 @@ def _item_lines(
         for number, (start, end) in enumerate(found, start=1):
             label = f"  [{number}/{len(found)}] "
             for position, context in enumerate(render_context(text, start, end, color)):
-                lines.append((label if position == 0 else " " * len(label)) + context)
+                indent = label if position == 0 else " " * len(label)
+                # A blank context line stays empty: no trailing whitespace in the output.
+                lines.append(indent + context if context else indent.rstrip())
     return lines, missing
 
 

@@ -372,3 +372,12 @@ def test_each_cited_document_is_extracted_once(lint_env, monkeypatch):  # C2
     _show(env, "many")
 
     assert calls == ["a.md"]
+
+
+def test_blank_context_lines_carry_no_trailing_whitespace(lint_env):
+    env = lint_env(files={"a.md": "intro line\n\n\n" + numbered_doc("a", 60)})
+    env.write_golden(env.item(id="a-one", span=(0, 10)))
+
+    lines = _show(env, "a-one").lines
+
+    assert all(l == l.rstrip() for l in lines)
