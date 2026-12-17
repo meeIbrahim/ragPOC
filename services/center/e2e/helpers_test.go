@@ -342,6 +342,7 @@ type statusEvent struct {
 	Attempts  int    `json:"attempts"`
 	Retryable *bool  `json:"retryable"`
 	Reason    string `json:"reason"`
+	Namespace string `json:"namespace"`
 	Payload   string `json:"-"`
 }
 
@@ -549,4 +550,56 @@ func (s *scenario) dumpOnFailure() {
 		}
 	}
 	s.t.Logf("---- state at failure ----\n%s", b.String())
+}
+
+// ---- eval namespace
+
+// addIngestEntry writes an ingest event straight to the ingest stream, as ingest_file would for
+// another namespace. The e2e image is Go only, so the Python tool cannot run here.
+func addIngestEntry(t *testing.T, rdb *redis.Client, hash, namespace string) {
+	t.Helper()
+	raw, _ := json.Marshal(map[string]any{
+		"id": uuid.NewString(), "hash": hash, "filename": "eval.txt", "bucket_path": hash[:2] + "/" + hash[2:4] + "/" + hash,
+		"size": 1, "attempts": 0, "created_at": time.Now().UTC().Format(time.RFC3339Nano),
+		"schema_version": 1, "namespace": namespace,
+	})
+	err := rdb.XAdd(context.Background(), &redis.XAddArgs{
+		Stream: ingestStream,
+		Values: map[string]any{"event_type": "IngestionRequest", "payload": string(raw)},
+	}).Err()
+	if err != nil {
+		t.Fatalf("XADD %s: %v", ingestStream, err)
+	}
+}
+
+// statusIn is the status of the newest status event for hash in namespace, "" if none yet. An
+// event without a namespace counts as user, like the schema says.
+func statusIn(t *testing.T, rdb *redis.Client, hash, namespace string) string {
+	t.Helper()
+	got := ""
+	for _, ev := range statusEventsFor(t, rdb, hash) {
+		ns := ev.Namespace
+		if ns == "" {
+			ns = "user"
+		}
+		if ns == namespace {
+			got = ev.Status
+		}
+	}
+	return got
+}
+
+// centerRows counts every document, upload and outbox row for hash: zero means center never
+// heard of it.
+func centerRows(t *testing.T, db *sql.DB, hash string) int {
+	t.Helper()
+	total := 0
+	for _, table := range []string{"document_store", "upload_intent", "outbox"} {
+		var n int
+		if err := db.QueryRow(`SELECT COUNT(*) FROM `+table+` WHERE hash = ?`, hash).Scan(&n); err != nil {
+			t.Fatalf("count %s rows: %v", table, err)
+		}
+		total += n
+	}
+	return total
 }

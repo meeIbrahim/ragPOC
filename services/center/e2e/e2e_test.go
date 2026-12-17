@@ -32,6 +32,7 @@ func TestPhase0(t *testing.T) {
 	t.Run("ask_unavailable", testAskUnavailable)
 	t.Run("documents_list", testDocumentsList)
 	t.Run("ui_served", testUIServed)
+	t.Run("eval_namespace", testEvalNamespace)
 }
 
 // stub mode: indexed
