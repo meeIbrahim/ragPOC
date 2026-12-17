@@ -1,6 +1,7 @@
 import dataclasses
 import hashlib
 import json
+import os
 import subprocess
 import sys
 
@@ -13,10 +14,12 @@ from analytics.manifest import (
     ManifestError,
     canonical_json,
     corpus_hash,
+    diff,
     load_manifest,
     make_manifest,
     parse_manifest,
     render,
+    write_atomic,
 )
 
 HASH_A = "a" * 64
@@ -234,3 +237,86 @@ def test_pure_modules_do_not_import_rag():
     code = "import sys, analytics.errors, analytics.manifest, analytics.paths; assert 'rag' not in sys.modules"
 
     assert subprocess.run([sys.executable, "-c", code]).returncode == 0
+
+
+# --- D1 to D3: diff -----------------------------------------------------------------------------
+
+
+def test_diff_of_equal_manifests_is_empty():  # D3
+    assert diff(two_docs(), two_docs()) == []
+
+
+@pytest.mark.parametrize("field", ["doc_hash", "text_sha256", "title", "source_url", "license"])
+def test_diff_names_each_changed_document_field(field):  # D3
+    old = two_docs()
+    value = "d" * 64 if field in ("doc_hash", "text_sha256") else "changed"
+    new = make_manifest(old.parser_version, [dataclasses.replace(old.documents[0], **{field: value}), old.documents[1]])
+
+    assert old != new
+    assert diff(old, new) == [f"changed a.md: {field}", f"corpus_hash: {corpus_hash(old)} -> {corpus_hash(new)}"]
+
+
+def test_diff_names_a_parser_version_change():  # D3
+    old = two_docs()
+    new = dataclasses.replace(old, parser_version="pypdf==9;lts==2")
+
+    assert old != new
+    assert diff(old, new) == [
+        "parser_version: pypdf==1;lts==2 -> pypdf==9;lts==2",
+        f"corpus_hash: {corpus_hash(old)} -> {corpus_hash(new)}",
+    ]
+
+
+def test_diff_lines_come_in_a_fixed_order():  # D1
+    old = make_manifest("p1", [doc("a.md"), doc("c.md", doc_hash=HASH_C), doc("d.md", doc_hash="d" * 64)])
+    new = make_manifest(
+        "p2",
+        [doc("b.md", doc_hash="e" * 64), doc("c.md", doc_hash=HASH_C, title="new"), doc("d.md", doc_hash="d" * 64)],
+    )
+
+    assert diff(old, new) == [
+        "removed a.md",
+        "added b.md",
+        "changed c.md: title",
+        "parser_version: p1 -> p2",
+        f"corpus_hash: {corpus_hash(old)} -> {corpus_hash(new)}",
+    ]
+
+
+def test_diff_lists_field_names_sorted_and_never_values():  # D2
+    old = two_docs()
+    new = make_manifest(
+        old.parser_version,
+        [dataclasses.replace(old.documents[0], text_sha256="d" * 64, doc_hash="e" * 64, title="X"), old.documents[1]],
+    )
+    document_line = diff(old, new)[0]
+
+    assert document_line == "changed a.md: doc_hash, text_sha256, title"
+    assert "d" * 64 not in document_line and "e" * 64 not in document_line
+
+
+# --- E12: atomic write --------------------------------------------------------------------------
+
+
+def test_write_atomic_writes_the_rendered_form(tmp_path):
+    path = tmp_path / "m.json"
+
+    write_atomic(path, two_docs())
+
+    assert path.read_text() == render(two_docs())
+    assert [p.name for p in tmp_path.iterdir()] == ["m.json"]
+
+
+def test_write_atomic_failure_keeps_the_old_file_and_leaves_no_temp_file(tmp_path, monkeypatch):  # E12
+    path = tmp_path / "m.json"
+    path.write_text("old")
+
+    def fail(*args):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(os, "replace", fail)
+    with pytest.raises(OSError):
+        write_atomic(path, two_docs())
+
+    assert path.read_text() == "old"
+    assert [p.name for p in tmp_path.iterdir()] == ["m.json"]

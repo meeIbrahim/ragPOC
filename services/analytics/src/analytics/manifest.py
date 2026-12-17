@@ -7,7 +7,9 @@ and compute corpus_hash.
 import dataclasses
 import hashlib
 import json
+import os
 import re
+import tempfile
 from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
@@ -84,6 +86,43 @@ def render(manifest: Manifest) -> str:
     """The file form: pretty for readable diffs. Layout does not affect corpus_hash."""
     documents = sorted(manifest.documents, key=lambda d: d.path)
     return json.dumps(_as_dict(manifest, documents), indent=2, sort_keys=True, ensure_ascii=True) + "\n"
+
+
+def diff(old: Manifest, new: Manifest) -> list[str]:
+    """What changed, by name only (hash values would drown the signal). Empty means same content.
+    Document lines are sorted by path; parser_version comes next and corpus_hash is always last."""
+    old_docs, new_docs = old.by_path(), new.by_path()
+    lines: list[str] = []
+    for path in sorted(old_docs.keys() | new_docs.keys()):
+        if path not in new_docs:
+            lines.append(f"removed {path}")
+        elif path not in old_docs:
+            lines.append(f"added {path}")
+        else:
+            changed = [f for f in sorted(DOCUMENT_FIELDS) if getattr(old_docs[path], f) != getattr(new_docs[path], f)]
+            if changed:
+                lines.append(f"changed {path}: {', '.join(changed)}")
+    if old.parser_version != new.parser_version:
+        lines.append(f"parser_version: {old.parser_version} -> {new.parser_version}")
+    if lines:
+        lines.append(f"corpus_hash: {corpus_hash(old)} -> {corpus_hash(new)}")
+    return lines
+
+
+def write_atomic(path: Path, manifest: Manifest) -> None:
+    """Temp file in the same directory, then os.replace: a crash leaves the old or the new file."""
+    handle = tempfile.NamedTemporaryFile(
+        "w", encoding="ascii", dir=path.parent, prefix=f".{path.name}.", suffix=".tmp", delete=False
+    )
+    try:
+        with handle:
+            handle.write(render(manifest))
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(handle.name, path)
+    except BaseException:
+        Path(handle.name).unlink(missing_ok=True)
+        raise
 
 
 def _field_problems(where: str, obj: dict[str, Any], expected: tuple[str, ...], strings: tuple[str, ...]) -> list[str]:
