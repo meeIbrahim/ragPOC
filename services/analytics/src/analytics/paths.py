@@ -7,6 +7,8 @@ from analytics.errors import SetupError
 
 CORPUS_RELATIVE = Path("evals") / "corpus"
 MANIFEST_NAME = "corpus-manifest.json"
+GOLDEN_NAME = "golden.jsonl"
+DRAFTS_NAME = "golden.drafts.jsonl"
 
 
 @dataclass(frozen=True)
