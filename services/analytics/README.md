@@ -66,3 +66,25 @@ so a plain `uv run` keeps it installed.
 
 `rag-service` installs the top-level packages `rag`, `migration` and `generated`. Do not create
 modules with those names under `analytics`.
+
+## Matcher
+
+`analytics.matcher` is the one place that decides whether text contains a golden passage. Lint
+(feature 5) and the slice 1b scorer both use it. It is pure: standard library only, no `rag` import.
+
+Normalization (`normalize`): NFKC, casefold, NFKC again, drop soft hyphens (U+00AD), rejoin words
+hyphenated across a line break (`-`, U+2010, U+2011), then tokens are the `\w+` runs. An ordinary
+hyphen splits (`well-known` gives `well`, `known`); a compound broken at a line end gives
+`wellknown`, so copy passages from `analytics corpus text`.
+
+Coverage: a passage position is covered when it lies inside a passage 3-gram that occurs in a
+chunk. 3-grams are formed per chunk, never across a chunk boundary, and the passage is scored over
+the union of the top-k chunks. A big chunk that only shares vocabulary scores below τ.
+`containment` is stricter: the whole passage must appear contiguously in the document.
+
+τ lives in `analytics.toml` (`[matcher] tau = 0.8`), loaded by `analytics.config`. `N = 3` is a code
+constant.
+
+Bump `MATCHER_VERSION` on any change to normalization, n-gram formation, coverage, hit or
+containment logic, then add the new hash to `PINNED` in `tests/test_matcher_version.py` (the test
+failure message prints it). Slice 1b folds the version into `scorer_version`.
