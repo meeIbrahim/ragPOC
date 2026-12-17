@@ -31,14 +31,15 @@ import time
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from redis.exceptions import RedisError, ResponseError
 
 from rag.core.config_reader import Config
 from rag.ingest.outcome import Failed, Indexed, Outcome, Processor, run_job
-from rag.transport.status_event import INGEST_EVENT_TYPE, IngestEvent, InvalidEventError, Reason, StatusEvent
+from rag.ports import FailureRecorder, IngestFailure
+from rag.transport.status_event import INGEST_EVENT_TYPE, IngestEvent, InvalidEventError, Reason, Status, StatusEvent
 from rag.transport.status_publisher import StatusPublisher
 from rag.transport.watchdog import Deadline
 
@@ -128,8 +129,10 @@ class StreamConsumer:
         processor: Processor,
         watchdog: Any,
         *,
+        failures: FailureRecorder,
         name: str | None = None,
         clock: Callable[[], float] = time.monotonic,
+        now: Callable[[], datetime] = lambda: datetime.now(UTC),
         sleep: Callable[[float], bool] | None = None,
     ) -> None:
         self._redis = redis
@@ -139,8 +142,11 @@ class StreamConsumer:
         self._watchdog = watchdog
         self.name = name or new_consumer_name()
         self._clock = clock
-        # (entry id, status) whose publish failed: no reading or claiming until it goes through.
-        self._held: tuple[str, StatusEvent] | None = None
+        self._failures = failures
+        self._now = now
+        # (entry id, status, record still missing) that could not be recorded or published: no
+        # reading or claiming until both go through.
+        self._held: tuple[str, StatusEvent, bool] | None = None
         self._held_failures = 0
         self._stop = threading.Event()
         # sleep(seconds) -> True when the full wait happened, False when stop() cut it short.
@@ -374,33 +380,77 @@ class StreamConsumer:
 
     def _finish(self, entry_id: str, status: StatusEvent, started: float) -> bool:
         """Publish the status, then acknowledge. When the publish cannot be done the entry and its
-        status are held: nothing else is read or claimed until they go through."""
+        status are held: nothing else is read or claimed until they go through.
+
+        A FAILED status is recorded first (spec D1), so a status that was lost or never sent still
+        leaves the failure where IndexStatus reads it."""
+        if status.status is Status.FAILED:
+            try:
+                self._record(status)
+            except Exception as exc:
+                # Any error counts (A3): the adapter is a port, so no sqlite3 types here. Publishing
+                # on would report a failure the registry cannot show; reading on would add
+                # deliveries to blameless entries while the disk stays full.
+                logger.error(
+                    "cannot record the failure of %s (hash %s); holding the entry: %s",
+                    entry_id,
+                    status.hash,
+                    type(exc).__name__,
+                )
+                self._hold(entry_id, status, record_pending=True)
+                return False
         if self._publish(status, started):
             self._ack(entry_id)
             return True
-        self._held = (entry_id, status)
-        self._held_failures = 0
+        self._hold(entry_id, status, record_pending=False)
         return False
 
+    def _hold(self, entry_id: str, status: StatusEvent, *, record_pending: bool) -> None:
+        self._held = (entry_id, status, record_pending)
+        self._held_failures = 0
+
+    def _record(self, status: StatusEvent) -> None:
+        assert status.reason is not None and status.retryable is not None
+        self._failures.record_failure(
+            IngestFailure(
+                hash=status.hash,
+                namespace=status.namespace,
+                attempts=status.attempts,
+                reason=status.reason,
+                retryable=status.retryable,
+                failed_at=self._now(),
+            )
+        )
+
     def _retry_held(self) -> bool:
-        """One more try at the held status. The job already ran and is not run again."""
+        """One more try at the held entry: the record first, if it is still missing, then the
+        publish. The job already ran and is not run again."""
         assert self._held is not None
-        entry_id, status = self._held
+        entry_id, status, record_pending = self._held
         self._renew(entry_id)
+        if record_pending:
+            try:
+                self._record(status)
+            except Exception as exc:
+                self._note_held_failure(f"failure of {entry_id} still cannot be recorded", entry_id, exc)
+                return False
+            # Written once per hold: a publish that fails next must not write it again.
+            self._held = (entry_id, status, False)
         try:
             self._publisher.publish(status)
         except RedisError as exc:
-            self._held_failures += 1
-            if self._held_failures == 1 or self._held_failures % 30 == 0:  # not a line per second
-                logger.warning(
-                    "status for %s still cannot be published (%d tries): %s", entry_id, self._held_failures, _clip(exc)
-                )
+            self._note_held_failure(f"status for {entry_id} still cannot be published", entry_id, exc)
             return False
         self._held = None
         self._held_failures = 0
         logger.info("the held status for %s was published; resuming", entry_id)
         self._ack(entry_id)
         return True
+
+    def _note_held_failure(self, what: str, entry_id: str, exc: Exception) -> None:
+        self._held_failures += 1
+        if self._held_failures == 1 or self._held_failures % 30 == 0:  # not a line per second
+            logger.warning("%s (%d tries): %s", what, self._held_failures, _clip(exc))
 
     def _renew(self, entry_id: str) -> None:
         """Keep a held entry from becoming reclaimable: XCLAIM ... JUSTID resets its idle time,

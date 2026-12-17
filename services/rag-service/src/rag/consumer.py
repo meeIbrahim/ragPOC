@@ -23,7 +23,8 @@ from redis.retry import Retry
 from rag.core import config_reader, logging_setup, wiring
 from rag.core.startup import StartupError, check_collections, check_embedding_dim, check_registry, log_fingerprint
 from rag.ingest.outcome import Processor
-from rag.ingest.stub import Mode, StubProcessor
+from rag.ports import FailureRecorder
+from rag.ingest.stub import Mode, NoFailureRecorder, StubProcessor
 from rag.transport.status_publisher import StatusPublisher
 from rag.transport.stream_consumer import ConsumerSettings, StreamConsumer, socket_timeout_for
 from rag.transport.watchdog import Watchdog
@@ -128,11 +129,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         return EXIT_USAGE
     config_reader.warn_unknown_keys(config, logger)
 
+    failures: FailureRecorder
     if mode is not None:
         processor: Processor = StubProcessor(mode)
+        failures = NoFailureRecorder()
     else:
         try:
             processor = _real_processor(config)
+            failures = wiring.registry(config)
         except StartupError as exc:
             logger.error("%s", exc)
             return EXIT_UNAVAILABLE if exc.transient else EXIT_USAGE
@@ -148,6 +152,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         # let the container restart. min_idle is validated to exceed this, so the entry is not
         # reclaimed while the job could still be alive.
         Watchdog((consumer_config.job_timeout + consumer_config.watchdog_grace).total_seconds()),
+        failures=failures,
     )
     if mode is not None:
         logger.info("starting ingest consumer %s in stub mode %s", consumer.name, mode.value)

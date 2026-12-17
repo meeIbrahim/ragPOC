@@ -173,6 +173,26 @@ class FakeRegistry(_Recorder):
         self.failures = {key: f for key, f in self.failures.items() if key[1] != namespace}
 
 
+class FakeFailureRecorder:
+    """Records failures into `records`. With `log` (a list shared with other fakes) every call
+    also appends "record:<hash>:<namespace>:<attempts>", so tests can check order. Each
+    exception in `errors` is raised by one call, then calls work again."""
+
+    def __init__(self, log: list[str] | None = None) -> None:
+        self.records: list[IngestFailure] = []
+        self.errors: list[BaseException] = []
+        self.calls = 0
+        self._log = log
+
+    def record_failure(self, failure: IngestFailure) -> None:
+        self.calls += 1
+        if self._log is not None:
+            self._log.append(f"record:{failure.hash}:{failure.namespace.value}:{failure.attempts}")
+        if self.errors:
+            raise self.errors.pop(0)
+        self.records.append(failure)
+
+
 class FakeQdrantServer:
     """Collections and aliases as a real Qdrant 1.19 server reports them (probed 2026-12-16):
     creating over an existing collection is 409, over an alias 400; an alias over a collection

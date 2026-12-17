@@ -7,7 +7,7 @@ import pytest
 
 from rag import consumer as entry
 from rag.core.fingerprint import collection_name
-from rag.ingest.stub import Mode, StubProcessor
+from rag.ingest.stub import Mode, NoFailureRecorder, StubProcessor
 from rag.transport.status_event import Namespace
 from rag.transport.stream_consumer import ConsumerSettings
 from support import assert_fingerprint_logged_once
@@ -18,6 +18,7 @@ class FakeStreamConsumer:
 
     def __init__(self, redis, settings, publisher, processor, watchdog, **kwargs):
         self.redis, self.settings, self.publisher, self.processor, self.watchdog = redis, settings, publisher, processor, watchdog
+        self.failures = kwargs.get("failures")
         self.name = "host/ingest/fake"
         self.ran = False
         self.raise_on_run = None
@@ -58,6 +59,15 @@ def test_a_valid_mode_flag_starts_the_consumer(wired):
     (consumer,) = FakeStreamConsumer.instances
     assert consumer.ran
     assert isinstance(consumer.processor, StubProcessor)
+
+
+def test_t15_stub_mode_gets_the_no_op_recorder_and_never_opens_the_registry(wired, monkeypatch):
+    def forbidden(config):
+        raise AssertionError("stub mode must not open the registry")
+
+    monkeypatch.setattr(entry.wiring, "registry", forbidden)
+    assert entry.main(["--mode", "failed-permanent"]) == 0
+    assert isinstance(FakeStreamConsumer.instances[0].failures, NoFailureRecorder)
 
 
 @pytest.mark.parametrize("mode", [m.value for m in Mode])
@@ -121,6 +131,7 @@ def test_no_mode_runs_the_real_ingest_service(real, monkeypatch, env):
     assert entry.main([]) == 0
     (consumer,) = FakeStreamConsumer.instances
     assert consumer.processor is real.service
+    assert consumer.failures is real.registry  # T15: the registry is the failure recorder
     assert real.indexes[Namespace.USER].names() == ["collection_exists"]
     assert real.indexes[Namespace.EVAL].names() == ["collection_exists"]
     assert real.embedder.names() == ["dimension"]

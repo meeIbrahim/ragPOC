@@ -16,6 +16,7 @@ import pytest
 import redis as redis_lib
 from redis.exceptions import ResponseError
 
+from fakes import FakeFailureRecorder
 from rag.ingest.outcome import Failed, Indexed
 from rag.transport.status_event import Reason
 from rag.transport.status_publisher import StatusPublisher
@@ -88,11 +89,11 @@ class NoWatchdog:
         pass
 
 
-def make(r, streams, processor=None, name=None, **changes):
+def make(r, streams, processor=None, name=None, failures=None, **changes):
     ingest, status = streams
     return StreamConsumer(
         r, settings(ingest, **changes), StatusPublisher(r, status, 1000), processor or Processor(), NoWatchdog(),
-        name=name,
+        name=name, failures=failures or FakeFailureRecorder(),
     )
 
 
@@ -244,7 +245,8 @@ def add_raw(r, stream, payload: bytes) -> str:
 def test_a_non_utf8_entry_is_acked_without_crashing_on_the_read_path(r, streams, prod):
     ingest, status = streams
     add_raw(r, ingest, b"\xff\xfe not json")
-    consumer = StreamConsumer(prod, settings(ingest), StatusPublisher(prod, status, 1000), Processor(), NoWatchdog())
+    consumer = StreamConsumer(prod, settings(ingest), StatusPublisher(prod, status, 1000), Processor(), NoWatchdog(),
+                              failures=FakeFailureRecorder())
     consumer.ensure_group()
     consumer.read_once()  # must not raise UnicodeDecodeError
     assert r.xpending(ingest, "rag-it")["pending"] == 0
@@ -257,7 +259,8 @@ def test_a_non_utf8_entry_is_acked_without_crashing_on_the_reclaim_path(r, strea
     add_raw(r, ingest, b"\xff\xfe")
     prod.xreadgroup("rag-it", "dead", {ingest: ">"}, count=1)  # the plain `r` client would choke on it
     time.sleep(0.4)
-    consumer = StreamConsumer(prod, settings(ingest), StatusPublisher(prod, status, 1000), Processor(), NoWatchdog())
+    consumer = StreamConsumer(prod, settings(ingest), StatusPublisher(prod, status, 1000), Processor(), NoWatchdog(),
+                              failures=FakeFailureRecorder())
     consumer.recover_once()  # must not raise
     assert r.xpending(ingest, "rag-it")["pending"] == 0
 
