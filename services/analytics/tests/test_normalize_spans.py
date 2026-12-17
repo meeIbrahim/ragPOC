@@ -102,3 +102,27 @@ def test_disagreement_with_normalize_is_never_silent(monkeypatch):
 
     with pytest.raises(RuntimeError, match="normalize_spans disagrees with normalize"):
         matcher.normalize_spans("some text here")
+
+
+@pytest.mark.parametrize("text", ["a.éte", "(é)x", " .Źß́ ﬁͅ\rZ", "x́́y.z"])
+def test_decomposed_accents_next_to_punctuation_keep_spans_disjoint(text):  # N3
+    spans = matcher.normalize_spans(text)
+
+    assert [t for t, _, _ in spans] == matcher.normalize(text)
+    for (_, _, prev_end), (_, next_start, _) in zip(spans, spans[1:]):
+        assert prev_end <= next_start
+    assert all(0 <= s < e <= len(text) for _, s, e in spans)
+
+
+def test_random_unicode_heavy_strings_keep_spans_valid():  # N3
+    import random
+
+    rng = random.Random(7)
+    alphabet = ["a", "Z", "é", "́", "ß", "ﬁ", "Ｆ", ".", "-", "\n", " ", " ", "­", "\r", "‐", "1"]
+    for _ in range(3000):
+        text = "".join(rng.choice(alphabet) for _ in range(rng.randint(0, 14)))
+        spans = matcher.normalize_spans(text)
+
+        assert [t for t, _, _ in spans] == matcher.normalize(text), repr(text)
+        assert all(0 <= s < e <= len(text) for _, s, e in spans), repr(text)
+        assert all(a[2] <= b[1] for a, b in zip(spans, spans[1:])), repr(text)

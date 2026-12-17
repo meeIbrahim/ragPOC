@@ -50,15 +50,23 @@ def normalize_spans(text: str) -> list[tuple[str, int, int]]:
                 ends.append(offset + i + 1)
             continue
         whole = _fold(raw)
-        per_char = [_fold(char) for char in raw]
-        if "".join(per_char) == whole:
-            for i, folded in enumerate(per_char):
+        # A base character composes with the combining marks after it, so fold per cluster. Two
+        # tokens in one piece (a.e\u0301te) then never share a span.
+        clusters: list[tuple[int, int]] = []
+        for i, char in enumerate(raw):
+            if clusters and unicodedata.combining(char):
+                clusters[-1] = (clusters[-1][0], i + 1)
+            else:
+                clusters.append((i, i + 1))
+        per_cluster = [_fold(raw[lo:hi]) for lo, hi in clusters]
+        if "".join(per_cluster) == whole:
+            for (lo, hi), folded in zip(clusters, per_cluster):
                 for char in folded:
                     chars.append(char)
-                    starts.append(offset + i)
-                    ends.append(offset + i + 1)
+                    starts.append(offset + lo)
+                    ends.append(offset + hi)
         else:
-            # A combining mark composed with its base: every output character maps to the whole piece.
+            # Folding does not split at cluster edges: every output character maps to the whole piece.
             for char in whole:
                 chars.append(char)
                 starts.append(offset)

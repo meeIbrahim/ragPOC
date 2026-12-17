@@ -2,7 +2,7 @@
 
 Passages are found with matcher.containment over matcher.normalize_spans, so "lint says contained"
 and "show finds it" are the same statement. The library functions are pure or take explicit paths;
-the command (task 5) only orders the setup checks and maps results to exit codes, as analytics.lint
+the command only orders the setup checks and maps results to exit codes, as analytics.lint
 does.
 """
 
@@ -83,7 +83,8 @@ def render_context(text: str, start: int, end: int, color: bool) -> list[str]:
         + text[end:right]
         + (_ELLIPSIS if right < len(text) else "")
     )
-    return rendered.replace("\r\n", "\n").split("\n")
+    # A lone \r would move the cursor and overwrite the line in a terminal.
+    return rendered.replace("\r\n", "\n").replace("\r", "\n").split("\n")
 
 
 # --- lookup --------------------------------------------------------------------------------------

@@ -66,6 +66,9 @@ def test_locate_agrees_with_containment(passage):  # H9
     except ValueError:
         pytest.skip("passage under 3 tokens")
 
+    expected = [i for i in range(len(tokens)) if tokens[i : i + len(prepared.tokens)] == list(prepared.tokens)]
+
+    assert len(show.locate(passage, doc_spans)) == len(expected)
     assert bool(show.locate(passage, doc_spans)) == matcher.containment(prepared, tokens).contained
 
 
@@ -381,3 +384,7 @@ def test_blank_context_lines_carry_no_trailing_whitespace(lint_env):
     lines = _show(env, "a-one").lines
 
     assert all(l == l.rstrip() for l in lines)
+
+
+def test_lone_carriage_return_does_not_reach_the_terminal():
+    assert show.render_context("aaa\rbbb ccc", 4, 11, False) == ["aaa", ">>>bbb ccc<<<"]
