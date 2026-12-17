@@ -234,7 +234,7 @@ def test_load_non_utf8_file_is_a_manifest_error(tmp_path):
 
 
 def test_pure_modules_do_not_import_rag():
-    code = "import sys, analytics.errors, analytics.manifest, analytics.paths; assert 'rag' not in sys.modules"
+    code = "import sys, analytics.errors, analytics.manifest, analytics.paths, analytics.readme_table; assert 'rag' not in sys.modules"
 
     assert subprocess.run([sys.executable, "-c", code]).returncode == 0
 
