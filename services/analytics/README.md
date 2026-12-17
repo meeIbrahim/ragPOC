@@ -88,3 +88,33 @@ constant.
 Bump `MATCHER_VERSION` on any change to normalization, n-gram formation, coverage, hit or
 containment logic, then add the new hash to `PINNED` in `tests/test_matcher_version.py` (the test
 failure message prints it). Slice 1b folds the version into `scorer_version`.
+
+## Golden set schema
+
+`analytics.golden` defines the golden item (PRD 6.6) and reads `evals/golden.jsonl` (and, for
+lint, `evals/golden.drafts.jsonl`), one JSON object per line. Standard library only: it never
+imports `rag` or the matcher.
+
+All seven fields are required on every item; unknown fields are rejected, and so is a key written
+twice on one line.
+
+| Field | Rule |
+|-------|------|
+| `id` | lowercase slug, `^[a-z0-9]+(-[a-z0-9]+)*$`, at most 64 characters, unique in the file |
+| `question`, `golden_answer` | non-empty, not whitespace-only; stored exactly as written |
+| `type` | `single_fact`, `multi_sentence`, `multi_doc` or `unanswerable` |
+| `evidence` | list of `{doc_hash, text}`; `[]` is fine here (type rules belong to lint). `doc_hash` is 64 lowercase hex, `text` is verbatim and non-empty |
+| `tags` | list of unique non-empty strings; `[]` is fine |
+| `provenance` | `human` or `synthetic_reviewed`; `draft` only in the drafts file |
+
+Only a `\n` ends a line (a trailing `\r` is ignored), because a raw U+2028 or U+0085 can sit inside
+a verbatim passage. Blank lines are skipped. A missing file, invalid UTF-8 or a BOM is a
+`SetupError` (exit 2).
+
+- `parse_golden(text, allow_draft=False)` returns the clean items, their line numbers and every
+  problem (`Problem.line`, `item_id`, `message`), so lint keeps checking the other lines.
+- `load_golden(path)` is the strict path for slice 1b: any problem raises `GoldenError`, which
+  lists them all.
+- `golden_version(items)` is the SHA-256 of the canonical JSON of the items sorted by `id`. Blank
+  lines, whitespace, key order, line order, CRLF and `é` vs `é` do not change it. Any change
+  to a field value does, including tag order, evidence order and Unicode normalization form.
