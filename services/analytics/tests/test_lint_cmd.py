@@ -2,7 +2,6 @@ import pytest
 
 from analytics import extractor
 from analytics.golden import load_golden
-from conftest import words
 
 
 def quiet(err: str) -> list[str]:

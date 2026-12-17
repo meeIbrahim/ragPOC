@@ -14,8 +14,17 @@ from pathlib import Path
 from analytics import corpus, extractor, matcher, roundtrip
 from analytics.config import Config, default_config_path, load_config
 from analytics.errors import EXIT_OK, EXIT_PROBLEMS, SetupError
-from analytics.golden import GoldenItem, GoldenParse, ItemType, Problem, Provenance, golden_version, parse_golden, read_golden_text
-from analytics.manifest import Manifest
+from analytics.golden import (
+    GoldenItem,
+    GoldenParse,
+    ItemType,
+    Problem,
+    Provenance,
+    golden_version,
+    parse_golden,
+    read_golden_text,
+)
+from analytics.manifest import Document, Manifest
 from analytics.paths import DRAFTS_NAME, GOLDEN_NAME, CorpusPaths, resolve_corpus_paths
 
 Progress = Callable[[int, int, str], None]
@@ -39,7 +48,7 @@ class LintResult:
     warnings: list[str]
     summary: Summary | None
     items_with_problems: int
-    manifest_documents: tuple = ()
+    manifest_documents: tuple[Document, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -120,6 +129,7 @@ def _check_cross_file(run: _Run, sources: list[_Source]) -> set[tuple[int, str]]
                 name, first_line = first_id[item.id]
                 run.add(source, line, item.id, ID_DUP, f"id also in {name}:{first_line} (move the item, do not copy it)")
                 copies.add((source.order, item.id))
+                continue  # a copy shares the question too; one mistake, one line
             else:
                 first_id[item.id] = (source.name, line)
             key = tuple(matcher.normalize(item.question))

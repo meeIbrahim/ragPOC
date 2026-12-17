@@ -146,7 +146,7 @@ covered 1.0 by the chunks it touches when `chunk_overlap >= full_coverage_min_ov
 least `tau`. A chunk the matcher cannot place is a problem (the chunker and the matcher disagree),
 never a setup error. Placement uses each chunk's character position (found after the previous
 chunk's end minus the overlap), then checks the tokens there; an edge token cut by a hyphenated
-line break is allowed. `tests/test_golden_roundtrip.py` runs this on the whole real corpus even
+line break is allowed. This assumes the splitter measures overlap in characters, as `RecursiveCharacterTextSplitter` does. `tests/test_golden_roundtrip.py` runs this on the whole real corpus even
 with 0 items.
 
 `[lint]` in `analytics.toml` (all keys required, unknown keys rejected):

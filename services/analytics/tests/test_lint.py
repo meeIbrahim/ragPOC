@@ -1,6 +1,7 @@
 import pytest
+from conftest import words
 
-from golden_helpers import item as base_item, without
+from golden_helpers import without
 
 from analytics.lint import LintResult
 
@@ -124,7 +125,6 @@ def test_f1_a_copied_item_gets_no_further_lines(lint_env):
 
 # --- per-passage rules: length and containment (T3, T4, T6) -------------------------------------
 
-from conftest import words  # noqa: E402
 
 
 def passage_item(env, text, doc="a.md", **overrides):
@@ -372,3 +372,12 @@ def test_a_placement_failure_is_one_problem_per_document_and_config(lint_env, mo
     assert len(problems) == 1
     assert problems[0].startswith("golden.jsonl:1 item-1 evidence[0]: round-trip ")
     assert "cannot place the chunks of a.md" in problems[0] and "chunk 3" in problems[0]
+
+
+def test_f1_a_true_copy_is_one_line_not_two(lint_env):
+    env = lint_env()
+    env.write_golden(env.item(id="dup-1"))
+    env.write_drafts(env.item(id="dup-1", provenance="draft"))  # same question too
+    assert env.run(with_drafts=True).problems == [
+        "golden.drafts.jsonl:1 dup-1 id also in golden.jsonl:1 (move the item, do not copy it)"
+    ]
