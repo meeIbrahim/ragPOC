@@ -118,3 +118,42 @@ a verbatim passage. Blank lines are skipped. A missing file, invalid UTF-8 or a 
 - `golden_version(items)` is the SHA-256 of the canonical JSON of the items sorted by `id`. Blank
   lines, whitespace, key order, line order, CRLF and `é` vs `é` do not change it. Any change
   to a field value does, including tag order, evidence order and Unicode normalization form.
+
+## Lint
+
+```
+uv run analytics golden lint [--golden PATH] [--drafts [PATH]] [--corpus PATH] [--manifest PATH] [--config PATH]
+```
+
+Checks the golden file, and with `--drafts` also `evals/golden.drafts.jsonl` (never read without
+the flag), against the corpus. Defaults resolve from the eval root, so it works from the repo root
+and from `services/analytics`. Exit `0` clean (stdout: counts by type, provenance and document,
+then `golden_version`, and `drafts: N items, clean` when drafts were linted), `1` problems (one
+line each on stderr as `FILE:LINE ID MESSAGE`, ending `N problems in M items`), `2` setup error.
+Progress, warnings and problems go to stderr, so `lint > summary.txt` captures only the result.
+
+The corpus is verified against the manifest first; on drift lint stops and checks no items. Then,
+in order, per item: schema (the loader), ids and questions unique across both files, type rules
+(`unanswerable` has no evidence; `multi_doc` cites two documents), every `doc_hash` in the
+manifest, and per passage: length, contained in its document's normalized tokens (the hint names
+the first token that differs), and the chunker round-trip. Then leakage: no run of
+`leakage_ngram` question tokens shared with the cited documents (every document for
+`unanswerable`). A failed rule skips the later ones for that passage.
+
+**Round-trip.** Each cited document is split with the recipe's chunker, once per recipe config.
+The chunks are placed in the document's tokens, and every occurrence of the passage must be
+covered 1.0 by the chunks it touches when `chunk_overlap >= full_coverage_min_overlap`, else at
+least `tau`. A chunk the matcher cannot place is a problem (the chunker and the matcher disagree),
+never a setup error. Placement uses each chunk's character position (found after the previous
+chunk's end minus the overlap), then checks the tokens there; an edge token cut by a hyphenated
+line break is allowed. This assumes the splitter measures overlap in characters, as `RecursiveCharacterTextSplitter` does. `tests/test_golden_roundtrip.py` runs this on the whole real corpus even
+with 0 items.
+
+`[lint]` in `analytics.toml` (all keys required, unknown keys rejected):
+
+| Key | Meaning |
+|-----|---------|
+| `min_passage_tokens`, `max_passage_tokens` | passage length in normalized tokens, `3 <= min <= max` |
+| `leakage_ngram` | shared-run length that counts as leakage |
+| `full_coverage_min_overlap` | overlap (characters) from which round-trip coverage must be 1.0 |
+| `recipe_configs` | recipe config files, relative to `analytics.toml`; `[rag] chunk_size` and `chunk_overlap` are read from each. Slice 1c adds recipe B's file here |

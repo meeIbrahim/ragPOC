@@ -89,3 +89,97 @@ def run_cli(capsys):
         return code, captured.out, captured.err
 
     return run
+
+
+def words(prefix: str, start: int, stop: int) -> str:
+    return " ".join(f"{prefix}{i}" for i in range(start, stop))
+
+
+def numbered_doc(prefix: str, count: int = 200, per_line: int = 10) -> str:
+    """count unique tokens (prefix0, prefix1, ...), per_line to a line, so any slice is a passage."""
+    return "\n".join(words(prefix, i, min(i + per_line, count)) for i in range(0, count, per_line)) + "\n"
+
+
+class LintEnv:
+    """A tiny repo (corpus, manifest, golden and drafts files, configs) for lint tests."""
+
+    def __init__(self, tmp_path, make_corpus, files, chunk, lint_overrides, tau):
+        from analytics import corpus, extractor, manifest
+        from analytics.config import Config, LintConfig, MatcherConfig
+        from analytics.paths import CorpusPaths
+
+        self.tmp_path = tmp_path
+        corpus_dir = make_corpus(files)
+        self.root = corpus_dir.parent
+        built, problems = corpus.build_manifest(corpus_dir, extractor.reference_parser_version(), lambda *a: None)
+        assert not problems, problems
+        self.manifest_path = self.root / "corpus-manifest.json"
+        manifest.write_atomic(self.manifest_path, built)
+        self.paths = CorpusPaths(corpus=corpus_dir, manifest=self.manifest_path)
+        self.hashes = {d.path: d.doc_hash for d in built.documents}
+        self.recipe = tmp_path / "recipe.toml"
+        self.set_chunk(*chunk)
+        values = {
+            "min_passage_tokens": 15,
+            "max_passage_tokens": 80,
+            "leakage_ngram": 5,
+            "full_coverage_min_overlap": 50,
+        }
+        values.update(lint_overrides)
+        self.lint_config = LintConfig(recipe_configs=(self.recipe,), **values)
+        self.config = Config(matcher=MatcherConfig(tau=tau), lint=self.lint_config)
+        self.golden = self.root / "golden.jsonl"
+        self.drafts = self.root / "golden.drafts.jsonl"
+        self.golden.write_text("")
+
+    def set_chunk(self, size: int, overlap: int) -> None:
+        self.recipe.write_text(f"[rag]\nchunk_size = {size}\nchunk_overlap = {overlap}\n")
+
+    def item(self, doc: str = "a.md", span: tuple[int, int] = (10, 25), **overrides) -> dict:
+        from golden_helpers import item
+
+        defaults = {"id": "item-1", "question": "How are the numbered tokens arranged?"}
+        if "evidence" not in overrides:
+            defaults["evidence"] = [{"doc_hash": self.hashes[doc], "text": words(doc[0], *span)}]
+        return item(**{**defaults, **overrides})
+
+    def write(self, path, entries) -> None:
+        import json
+
+        path.write_text("".join((e if isinstance(e, str) else json.dumps(e)) + "\n" for e in entries))
+
+    def write_golden(self, *entries) -> None:
+        self.write(self.golden, entries)
+
+    def write_drafts(self, *entries) -> None:
+        self.write(self.drafts, entries)
+
+    def write_config(self, extra: str = "") -> None:
+        values = self.lint_config
+        self.toml = self.tmp_path / "analytics.toml"
+        self.toml.write_text(
+            f"[matcher]\ntau = {self.config.matcher.tau}\n\n[lint]\n"
+            f"min_passage_tokens = {values.min_passage_tokens}\nmax_passage_tokens = {values.max_passage_tokens}\n"
+            f"leakage_ngram = {values.leakage_ngram}\nfull_coverage_min_overlap = {values.full_coverage_min_overlap}\n"
+            f'recipe_configs = ["{self.recipe}"]\n{extra}'
+        )
+
+    def args(self, *extra: str, drafts: bool = False) -> list[str]:
+        self.write_config()
+        base = ["golden", "lint", "--golden", str(self.golden), "--corpus", str(self.paths.corpus)]
+        base += ["--manifest", str(self.manifest_path), "--config", str(self.toml)]
+        return base + (["--drafts", str(self.drafts)] if drafts else []) + list(extra)
+
+    def run(self, with_drafts: bool = False):
+        from analytics.lint import lint
+
+        return lint(self.golden, self.drafts if with_drafts else None, self.paths, self.config, lambda *a: None)
+
+
+@pytest.fixture
+def lint_env(tmp_path, make_corpus):
+    def make(files=None, chunk=(1000, 150), lint_overrides=None, tau=0.8):
+        docs = files if files is not None else {"a.md": numbered_doc("a"), "b.txt": numbered_doc("b")}
+        return LintEnv(tmp_path, make_corpus, docs, chunk, lint_overrides or {}, tau)
+
+    return make

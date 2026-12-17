@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from importlib import metadata
 from pathlib import Path
 
-from analytics import corpus
+from analytics import corpus, lint
 from analytics.errors import EXIT_OK, EXIT_PROBLEMS, EXIT_USAGE, SetupError
 
 __all__ = ["EXIT_OK", "EXIT_PROBLEMS", "EXIT_USAGE", "build_parser", "main"]
@@ -61,13 +61,33 @@ def _add_corpus_commands(group: argparse.ArgumentParser) -> None:
     text.set_defaults(func=corpus.cmd_text)
 
 
+def _add_golden_commands(group: argparse.ArgumentParser) -> None:
+    commands = group.add_subparsers(dest="golden_command")
+    command = commands.add_parser(
+        "lint",
+        help="Check the golden file (and optionally the drafts file) against the corpus.",
+        description="Exit 0 when clean (summary and golden_version on stdout), 1 on problems, 2 on a setup error.",
+    )
+    command.add_argument("--golden", type=Path, help="golden file (default: evals/golden.jsonl)")
+    command.add_argument(
+        "--drafts",
+        nargs="?",
+        const=True,  # not a str: argparse would run a str const through `type`
+        help="also lint a drafts file (default: evals/golden.drafts.jsonl); never read without this flag",
+    )
+    _add_path_flags(command)
+    command.add_argument("--config", type=Path, help="analytics.toml (default: the one next to the package)")
+    command.set_defaults(func=lint.cmd_lint)
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="analytics", description="Golden-set tools for the RAG eval.")
     parser.add_argument("--version", action="version", version=f"analytics {metadata.version('analytics')}")
     subparsers = parser.add_subparsers(dest="command")
     corpus_group = _group(subparsers, "corpus", "Corpus manifest and extracted text.")
     _add_corpus_commands(corpus_group)
-    _group(subparsers, "golden", "Golden set loading, linting and inspection.")
+    golden_group = _group(subparsers, "golden", "Golden set loading, linting and inspection.")
+    _add_golden_commands(golden_group)
     return parser
 
 
