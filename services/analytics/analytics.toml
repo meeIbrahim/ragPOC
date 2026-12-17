@@ -1,2 +1,9 @@
 [matcher]
 tau = 0.8
+
+[lint]
+min_passage_tokens = 15
+max_passage_tokens = 80
+leakage_ngram = 5
+full_coverage_min_overlap = 50
+recipe_configs = ["../../deploy/config.compose.toml"]
