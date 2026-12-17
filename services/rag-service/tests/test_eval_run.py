@@ -103,7 +103,7 @@ def test_t23_an_unmigrated_registry_is_a_setup_error_that_creates_no_file(corpus
     assert not directory.exists() or list(directory.glob("*")) == []
 
 
-def test_t22_a_missing_user_collection_exits_2_before_anything_is_published(corpus, rag_config, monkeypatch, capsys):
+def test_t22_a_missing_eval_collection_exits_2_before_anything_is_published(corpus, rag_config, monkeypatch, capsys):
     from fakes import FakeIndex
     from rag.core.fingerprint import collection_name
     from rag.transport.status_event import Namespace
@@ -133,11 +133,11 @@ def test_t22_a_missing_user_collection_exits_2_before_anything_is_published(corp
     assert run_eval.main(["--corpus", str(path), "--questions", str(questions),
                           "--negatives", str(path / "none.jsonl")]) == 2
     err = capsys.readouterr().err
-    assert "make run_migrations" in err and collection_name(rag_config.rag, Namespace.USER) in err
-    assert requested == [Namespace.USER]
+    assert "make run_migrations" in err and collection_name(rag_config.rag, Namespace.EVAL) in err
+    assert requested == [Namespace.EVAL]
 
 
-def test_t23_the_eval_retrieves_with_the_configured_top_k_in_the_user_namespace_without_a_threshold(monkeypatch):
+def test_t11_the_eval_retrieves_with_the_configured_top_k_in_the_eval_namespace_without_a_threshold(monkeypatch):
     calls = []
 
     class Service:
@@ -148,4 +148,51 @@ def test_t23_the_eval_retrieves_with_the_configured_top_k_in_the_user_namespace_
     monkeypatch.setattr(run_eval.wiring, "query_service", lambda config, llm_adapter: Service())
     q = Question("q1", "Which day?", "keeper.txt", "h" * 64)
     run_eval.evaluate(SimpleNamespace(rag=SimpleNamespace(top_k=5)), [q], [])
-    assert calls == [("Which day?", {"k": 5, "namespace": run_eval.Namespace.USER, "min_score": 0.0})]
+    assert calls == [("Which day?", {"k": 5, "namespace": run_eval.Namespace.EVAL, "min_score": 0.0})]
+
+
+def test_t10_ingest_corpus_checks_skips_and_ingests_in_the_eval_namespace(corpus, rag_config, monkeypatch):
+    from fakes import FakeIndex, FakeRegistry
+    from rag.core.fingerprint import collection_name
+
+    path, digest = corpus
+    other = path / "other.txt"
+    other.write_text("A second document.")
+    other_digest = hashlib.sha256(other.read_bytes()).hexdigest()
+    registry = FakeRegistry()
+    registry.rows[(digest, run_eval.Namespace.EVAL)] = None  # keeper.txt is already indexed as eval
+    registry.rows[(other_digest, run_eval.Namespace.USER)] = None  # other.txt only as user: still needs eval
+    registry.is_migrated = lambda: True
+    registry.path = "registry.db"
+    checked, ingested = [], []
+    monkeypatch.setattr(run_eval.wiring, "registry", lambda config: registry)
+    monkeypatch.setattr(run_eval.wiring, "index", lambda config, namespace: checked.append(namespace) or FakeIndex())
+    monkeypatch.setattr(run_eval.ingest_file, "connect", lambda config: (object(), object()))
+    monkeypatch.setattr(run_eval.ingest_file, "run",
+                        lambda p, config, minio, redis_client, wait, namespace: ingested.append((p.name, namespace)) or 0)
+    assert run_eval.ingest_corpus(rag_config, [path / "keeper.txt", other]) == []
+    assert checked == [run_eval.Namespace.EVAL]
+    assert ingested == [("other.txt", run_eval.Namespace.EVAL)]
+    assert {ns for name, args in registry.calls if name == "exists" for ns in args[1:]} == {run_eval.Namespace.EVAL}
+    assert collection_name(rag_config.rag, run_eval.Namespace.EVAL)  # the name the check reports
+
+
+def test_t13_top_k_above_max_k_exits_2_naming_both_keys_before_any_ingest(corpus, rag_config, monkeypatch, capsys):
+    import dataclasses
+
+    path, digest = corpus
+    questions = path / "q.jsonl"
+    questions.write_text('{"id": "q1", "question": "On which weekday?", "file": "keeper.txt", "expected_hash": "%s"}\n' % digest)
+    bad = dataclasses.replace(rag_config, rag=dataclasses.replace(rag_config.rag, top_k=11, max_k=10))
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError("the k check comes before any registry, Qdrant or MinIO call")
+
+    monkeypatch.setattr(run_eval.config_reader, "load", lambda path: bad)
+    monkeypatch.setattr(run_eval.wiring, "registry", forbidden)
+    monkeypatch.setattr(run_eval.wiring, "index", forbidden)
+    monkeypatch.setattr(run_eval.ingest_file, "connect", forbidden)
+    assert run_eval.main(["--corpus", str(path), "--questions", str(questions),
+                          "--negatives", str(path / "none.jsonl")]) == 2
+    err = capsys.readouterr().err
+    assert "top_k" in err and "max_k" in err
