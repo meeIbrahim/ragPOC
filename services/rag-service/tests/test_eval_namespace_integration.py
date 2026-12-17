@@ -25,12 +25,12 @@ from generated import rag_pb2, rag_pb2_grpc
 from migration.qdrant_collection_v1 import ensure_collections
 from migration.qdrant_payload_index_v2 import QdrantPayloadIndex
 from migration.sqlite_registry_v2 import migrate_registry
+from rag.adapters.minio_blob_store import MinioBlobStore
 from rag.adapters.parsers import parser_for
 from rag.consumer import make_redis
 from rag.core import qdrant_manager, wiring
 from rag.core.fingerprint import collection_name, config_fingerprint
 from rag.ingest.service import IngestService, IngestSettings
-from rag.adapters.minio_blob_store import MinioBlobStore
 from rag.query.index_status import IndexStatusService
 from rag.query.service import QueryService, QuerySettings
 from rag.tools import ingest_file, reset_index
