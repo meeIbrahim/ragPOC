@@ -1,8 +1,8 @@
 import importlib.util
 
+from analytics.errors import SetupError
 
-class SetupError(Exception):
-    """The environment lacks something a command needs; the CLI reports it and exits 2."""
+__all__ = ["SetupError", "require_reference_extractor"]
 
 
 def require_reference_extractor() -> None:
