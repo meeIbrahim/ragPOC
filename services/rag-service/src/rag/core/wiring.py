@@ -14,13 +14,14 @@ from rag.adapters.minio_blob_store import MinioBlobStore
 from rag.adapters.ollama_embedder import OllamaEmbedder
 from rag.adapters.parsers import parser_for
 from rag.adapters.qdrant_index import QdrantIndex
-from rag.adapters.sqlite_index_registry import SqliteIndexRegistry
+from rag.adapters.sqlite_index_registry import SqliteIndexRegistry, SqliteRegistryReader
 from rag.core import minio_client, qdrant_manager
 from rag.core.config_reader import Config
-from rag.core.fingerprint import collection_name, index_name
+from rag.core.fingerprint import collection_name, config_fingerprint, index_name
 from rag.core.startup import StartupError
 from rag.ingest.service import IngestService, IngestSettings
-from rag.ports import LLM
+from rag.ports import LLM, RegistryReader
+from rag.query.index_status import IndexStatusService
 from rag.query.service import QueryService, QuerySettings
 from rag.transport.status_event import Namespace
 
@@ -36,6 +37,15 @@ def index(config: Config, namespace: Namespace, client: QdrantClient | None = No
 
 def registry(config: Config) -> SqliteIndexRegistry:
     return SqliteIndexRegistry(index_name(config.rag), config.sqlite.dir)
+
+
+def registry_reader(config: Config) -> SqliteRegistryReader:
+    """The server's read-only view of the same file the consumer writes."""
+    return SqliteRegistryReader(index_name(config.rag), config.sqlite.dir)
+
+
+def index_status_service(config: Config, reader: RegistryReader) -> IndexStatusService:
+    return IndexStatusService(reader, config_fingerprint(config.rag), config.rag.max_document_ids)
 
 
 def blob_store(config: Config) -> MinioBlobStore:
