@@ -47,6 +47,15 @@ def _add_corpus_commands(group: argparse.ArgumentParser) -> None:
     _add_path_flags(verify)
     verify.set_defaults(func=corpus.cmd_verify)
 
+    text = commands.add_parser(
+        "text",
+        help="Print a document's text exactly as the reference parser extracts it.",
+        description="Copy golden evidence from this output, never from the raw file.",
+    )
+    text.add_argument("path", help="manifest name (kubernetes-pods.md) or a path to a file in the corpus directory")
+    _add_path_flags(text)
+    text.set_defaults(func=corpus.cmd_text)
+
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="analytics", description="Golden-set tools for the RAG eval.")

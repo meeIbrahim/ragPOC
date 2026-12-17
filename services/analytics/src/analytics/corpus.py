@@ -7,6 +7,8 @@ one place.
 
 import argparse
 import hashlib
+import io
+import os
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -252,4 +254,46 @@ def cmd_verify(args: argparse.Namespace) -> int:
     manifest = result.manifest
     print(f"corpus ok ({len(manifest.documents)} documents)")
     print(f"corpus_hash: {corpus_hash(manifest)}")
+    return EXIT_OK
+
+
+def _manifest_name(raw: str, corpus_dir: Path) -> str | None:
+    """A bare name is a manifest name; anything with a separator must resolve to a file directly
+    inside the corpus directory (symlinks resolved, so a link out of the corpus does not count)."""
+    if "/" not in raw and os.sep not in raw:
+        return raw
+    resolved = (Path.cwd() / raw).resolve()
+    return resolved.name if resolved.parent == corpus_dir.resolve() else None
+
+
+def _write_stdout(data: bytes) -> None:
+    try:
+        sys.stdout.buffer.write(data)
+        sys.stdout.buffer.flush()
+    except BrokenPipeError:
+        # The reader stopped early (`corpus text X | head`). Point stdout at devnull so the
+        # interpreter's final flush does not raise again.
+        try:
+            os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        except (OSError, ValueError, io.UnsupportedOperation):
+            pass
+
+
+def cmd_text(args: argparse.Namespace) -> int:
+    parser_version, paths = _setup(args)
+    if not extractor.is_supported(args.path):
+        raise SetupError(f"unsupported extension: {args.path}")
+    manifest = load_manifest(paths.manifest)
+    name = _manifest_name(args.path, paths.corpus)
+    entry = manifest.by_path().get(name) if name is not None else None
+    if entry is None:
+        _err(f"{args.path}: not in the manifest (pass a corpus file name, see `analytics corpus verify`)")
+        return EXIT_PROBLEMS
+    problems = parser_version_problem(manifest, parser_version)
+    text, document_problems = check_document(entry, paths.corpus, parser_matches=not problems)
+    problems += document_problems
+    if text is None or problems:
+        _err(*problems)
+        return EXIT_PROBLEMS
+    _write_stdout(extractor.text_bytes(text))
     return EXIT_OK
