@@ -4,12 +4,16 @@ Pure: standard library and analytics.errors only. No rag import, no matcher impo
 image can use it without the golden dependency group.
 """
 
+import hashlib
 import json
 import re
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from enum import StrEnum
+from pathlib import Path
 from typing import Any
+
+from analytics.errors import SetupError
 
 
 class ItemType(StrEnum):
@@ -210,3 +214,62 @@ def parse_golden(text: str, *, allow_draft: bool = False) -> GoldenParse:
             items.append(item)
             lines[item.id] = number
     return GoldenParse(tuple(items), lines, tuple(problems))
+
+
+@dataclass(frozen=True)
+class GoldenSet:
+    items: tuple[GoldenItem, ...]
+    golden_version: str
+
+
+class GoldenError(SetupError):
+    def __init__(self, file_name: str, problems: tuple[Problem, ...]) -> None:
+        self.problems = problems
+        super().__init__("\n".join(f"{file_name}:{problem}" for problem in problems))
+
+
+UTF8_BOM = b"\xef\xbb\xbf"
+
+
+def read_golden_text(path: Path) -> str:
+    try:
+        data = path.read_bytes()
+    except FileNotFoundError:
+        raise SetupError(f"golden file not found: {path}") from None
+    except OSError as error:
+        raise SetupError(f"cannot read golden file {path}: {error.strerror or error}") from None
+    # Strict "utf-8", not "utf-8-sig": a BOM would otherwise be silently dropped from line 1.
+    if data.startswith(UTF8_BOM):
+        raise SetupError(f"{path}: starts with a UTF-8 BOM; save it without one")
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError as error:
+        raise SetupError(f"{path}: not valid UTF-8 (byte {error.start})") from None
+
+
+def load_golden(path: Path) -> GoldenSet:
+    parsed = parse_golden(read_golden_text(path))
+    if parsed.problems:
+        raise GoldenError(path.name, parsed.problems)
+    return GoldenSet(parsed.items, golden_version(parsed.items))
+
+
+def _canonical(item: GoldenItem) -> dict[str, Any]:
+    return {
+        "id": item.id,
+        "question": item.question,
+        "golden_answer": item.golden_answer,
+        "type": item.type.value,
+        "evidence": [{"doc_hash": e.doc_hash, "text": e.text} for e in item.evidence],
+        "tags": list(item.tags),
+        "provenance": item.provenance.value,
+    }
+
+
+def golden_version(items: Iterable[GoldenItem]) -> str:
+    ordered = sorted(items, key=lambda item: item.id)
+    for first, second in zip(ordered, ordered[1:]):
+        if first.id == second.id:
+            raise ValueError(f"duplicate id {first.id}: the order of the items would be ambiguous")
+    canonical = json.dumps([_canonical(item) for item in ordered], sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+    return hashlib.sha256(canonical.encode("ascii")).hexdigest()

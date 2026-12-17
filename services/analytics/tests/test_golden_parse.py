@@ -2,6 +2,8 @@ import json
 
 import pytest
 
+from golden_helpers import HASH, HASH_B, item, line, raw_line, without
+
 from analytics.golden import (
     Evidence,
     GoldenItem,
@@ -9,32 +11,6 @@ from analytics.golden import (
     Provenance,
     parse_golden,
 )
-
-HASH = "a" * 64
-HASH_B = "b" * 64
-
-
-def item(**overrides) -> dict:
-    base = {
-        "id": "k8s-003",
-        "question": "What happens to a Pod's containers when the Pod is deleted?",
-        "golden_answer": "They are terminated after a grace period.",
-        "type": "single_fact",
-        "evidence": [{"doc_hash": HASH, "text": "containers are terminated"}],
-        "tags": ["pods", "lifecycle"],
-        "provenance": "human",
-    }
-    base.update(overrides)
-    return base
-
-
-def line(d: dict) -> str:
-    return json.dumps(d)
-
-
-def without(d: dict, *keys: str) -> dict:
-    return {k: v for k, v in d.items() if k not in keys}
-
 
 def messages(text: str, **kwargs) -> list[str]:
     return [p.message for p in parse_golden(text, **kwargs).problems]
@@ -210,10 +186,6 @@ def test_present_fields_are_checked_even_when_another_field_is_missing():
     assert sorted(messages(line(d))) == sorted(
         ["missing field 'tags'", "type: must be one of single_fact, multi_sentence, multi_doc, unanswerable"]
     )
-
-
-def raw_line(**overrides) -> str:
-    return line(item(**overrides))
 
 
 # P1: a duplicate key is a problem, at the top level and inside an evidence object (edge 1).
