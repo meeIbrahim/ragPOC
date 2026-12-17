@@ -149,6 +149,13 @@ class IngestFailure:
     failed_at: datetime
 
 
+class FailureRecorder(Protocol):
+    def record_failure(self, failure: IngestFailure) -> None:
+        """Keep the failure, replacing the stored one unless its attempts are lower. Any
+        exception means the failure is not recorded."""
+        ...
+
+
 class IndexRegistry(Protocol):
     # No namespace has a default: a caller that forgets it must fail, not silently mean user.
     def exists(self, hash: str, namespace: Namespace) -> bool: ...

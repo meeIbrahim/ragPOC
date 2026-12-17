@@ -35,12 +35,13 @@ class Harness:
         self.registry = FakeRegistry(indexed)
         self.embedder = FakeEmbedder(on_call=on_embed)
         self.index = FakeIndex()
+        self.eval_index = FakeIndex()
         self.parsed_for: list[str] = []
         self.service = IngestService(
             registry=self.registry,
             blobs=self.blobs,
             embedder=self.embedder,
-            index=self.index,
+            indexes={Namespace.USER: self.index, Namespace.EVAL: self.eval_index},
             settings=settings,
             parser_for=self._parser_for,
             now=lambda: NOW,
@@ -189,12 +190,47 @@ def test_delete_happens_before_upsert_and_register_after():
     assert order == ["delete", "upsert", "register"]
 
 
-def test_t21_an_eval_event_still_checks_and_registers_the_user_namespace():
-    # Until features 6 and 7 every point goes to the one user collection, so an eval row would
-    # claim an index that does not exist. Feature 7 replaces this test.
+def _eval_harness():
     h = Harness()
     h.event = ingest_event(filename="guide.TXT", size=len(TEXT), namespace=Namespace.EVAL)
     h.blobs.objects[h.event.bucket_path] = TEXT.encode()
+    return h
+
+
+def test_t1_an_eval_event_is_checked_indexed_and_registered_in_eval_only():
+    h = _eval_harness()
+    assert h.run() == Indexed(chunk_count=4)
+    assert h.registry.calls[0] == ("exists", (h.event.hash, Namespace.EVAL))
+    assert h.registry.calls[1][1][0].namespace is Namespace.EVAL
+    assert h.eval_index.names() == ["delete_by_hash", "upsert"]
+    assert h.index.calls == []
+
+
+def test_t2_a_user_event_touches_only_the_user_index():
+    h = Harness()
     assert h.run() == Indexed(chunk_count=4)
     assert h.registry.calls[0] == ("exists", (h.event.hash, Namespace.USER))
     assert h.registry.calls[1][1][0].namespace is Namespace.USER
+    assert h.index.names() == ["delete_by_hash", "upsert"]
+    assert h.eval_index.calls == []
+
+
+def test_t3_a_row_in_one_namespace_does_not_skip_the_other():
+    for namespace, other in ((Namespace.EVAL, Namespace.USER), (Namespace.USER, Namespace.EVAL)):
+        h = Harness()
+        h.event = ingest_event(filename="guide.TXT", size=len(TEXT), namespace=namespace)
+        h.blobs.objects[h.event.bucket_path] = TEXT.encode()
+        h.registry.rows[(h.event.hash, other)] = None
+        assert h.run() == Indexed(chunk_count=4)
+        assert h.blobs.calls, f"a {other} row skipped the {namespace} event"
+        assert h.registry.rows[(h.event.hash, namespace)] is not None
+
+
+def test_t4_an_index_is_needed_for_every_namespace():
+    for missing in Namespace:
+        indexes = {ns: FakeIndex() for ns in Namespace if ns is not missing}
+        with pytest.raises(ValueError):
+            IngestService(
+                registry=FakeRegistry(), blobs=FakeBlobStore(), embedder=FakeEmbedder(), indexes=indexes,
+                settings=SETTINGS, parser_for=parser_for,
+            )

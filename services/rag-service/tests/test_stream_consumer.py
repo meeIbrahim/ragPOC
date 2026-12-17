@@ -10,6 +10,9 @@ import pytest
 from redis.exceptions import ConnectionError as RedisConnectionError
 from redis.exceptions import ResponseError
 
+from datetime import UTC, datetime
+
+from fakes import FakeFailureRecorder
 from rag.ingest.errors import TransientError
 from rag.ingest.outcome import Failed, Indexed
 from rag.transport.status_event import Reason
@@ -172,8 +175,12 @@ class Processor:
         return self.outcome
 
 
+FAILED_AT = datetime(2026, 12, 17, 9, 0, tzinfo=UTC)
+
+
 def build(redis=None, outcome=Indexed(0), settings=SETTINGS, sleeps=None):
     redis = redis or FakeRedis()
+    failures = FakeFailureRecorder(redis.log)
     watchdog = FakeWatchdog(redis.log)
     processor = Processor(redis, outcome)
     sleeps = sleeps if sleeps is not None else []
@@ -186,8 +193,9 @@ def build(redis=None, outcome=Indexed(0), settings=SETTINGS, sleeps=None):
 
     consumer = StreamConsumer(
         redis, settings, StatusPublisher(redis, STATUS_STREAM, 1000), processor, watchdog,
-        name="host/ingest/test", sleep=sleep,
+        name="host/ingest/test", sleep=sleep, failures=failures, now=lambda: FAILED_AT,
     )
+    consumer.failures = failures  # for the tests; the consumer keeps its own reference
     return consumer, redis, processor, watchdog, sleeps
 
 
@@ -859,3 +867,164 @@ def test_a_hostname_with_undecodable_bytes_gives_a_name_that_survives_redis(monk
     name = new_consumer_name()
     assert name == name.encode("utf-8").decode("utf-8")  # round-trips unchanged
     assert name.startswith("h") and "/ingest/" in name
+
+
+# ---- feature 7: the status event echoes the ingest event's namespace (T7)
+
+@pytest.mark.parametrize("namespace", ["user", "eval"])
+@pytest.mark.parametrize(
+    "outcome",
+    [Indexed(3), Failed(True, Reason.INTERNAL, "boom"), Failed(False, Reason.CORRUPT_FILE, "bad")],
+    ids=["indexed", "failed-retryable", "failed-permanent"],
+)
+def test_t7_a_job_status_echoes_the_namespace_of_its_event(namespace, outcome):
+    consumer, redis, *_ = build(outcome=outcome)
+    redis.reads = [[[STREAM, [entry("1-0", namespace=namespace)]]]]
+    consumer.read_once()
+    (status,) = published(redis)
+    assert status["namespace"] == namespace
+
+
+@pytest.mark.parametrize("namespace", ["user", "eval"])
+def test_t7_a_poison_report_echoes_the_namespace_of_its_event(namespace):
+    consumer, redis, *_ = build()
+    redis.pending = {"1-0": 4}
+    redis.claims = [["0-0", [entry("1-0", attempts=2, namespace=namespace)]], ["0-0", []]]
+    consumer.recover_once()
+    (status,) = published(redis)
+    assert (status["reason"], status["namespace"]) == ("POISON_MESSAGE", namespace)
+
+
+# ---- feature 7: the failure is recorded before its FAILED status is published (T8-T10, T16)
+
+def steps(redis):
+    return [e for e in redis.log if e.startswith(("record", "xadd", "ack"))]
+
+
+@pytest.mark.parametrize("namespace", ["user", "eval"])
+@pytest.mark.parametrize("retryable", [True, False])
+def test_t8_a_job_failure_is_recorded_before_its_status_is_published(namespace, retryable):
+    consumer, redis, *_ = build(outcome=Failed(retryable, Reason.CORRUPT_FILE, "bad"))
+    redis.reads = [[[STREAM, [entry("1-0", attempts=2, namespace=namespace)]]]]
+    consumer.read_once()
+    assert steps(redis) == [f"record:{HASH}:{namespace}:2", f"xadd:{STATUS_STREAM}", "ack:1-0"]
+    (record,) = consumer.failures.records
+    assert (record.hash, record.namespace.value, record.attempts) == (HASH, namespace, 2)
+    assert (record.reason, record.retryable, record.failed_at) == (Reason.CORRUPT_FILE, retryable, FAILED_AT)
+
+
+def test_t9_a_poison_entry_is_recorded_as_permanent_before_its_report_is_published():
+    consumer, redis, *_ = build()
+    redis.pending = {"1-0": 4}
+    redis.claims = [["0-0", [entry("1-0", attempts=2, namespace="eval")]], ["0-0", []]]
+    consumer.recover_once()
+    assert steps(redis) == [f"record:{HASH}:eval:2", f"xadd:{STATUS_STREAM}", "ack:1-0"]
+    (record,) = consumer.failures.records
+    assert (record.reason, record.retryable) == (Reason.POISON_MESSAGE, False)
+
+
+def test_t10_an_indexed_status_records_nothing():
+    consumer, redis, *_ = build(outcome=Indexed(3))
+    redis.reads = [[[STREAM, [entry("1-0")]]]]
+    consumer.read_once()
+    assert consumer.failures.calls == 0
+    assert steps(redis) == [f"xadd:{STATUS_STREAM}", "ack:1-0"]
+
+
+def test_t16_a_consumer_without_a_failure_recorder_cannot_be_built():
+    redis = FakeRedis()
+    with pytest.raises(TypeError):
+        StreamConsumer(redis, SETTINGS, StatusPublisher(redis, STATUS_STREAM, 1000), Processor(redis), FakeWatchdog(redis.log))
+
+
+# ---- feature 7: a failed record write holds the entry, like a failed publish (T11-T13, D1)
+
+DISK_FULL = OSError("database or disk is full")
+
+
+def failing_job():
+    return build(outcome=Failed(True, Reason.INTERNAL, "boom"))
+
+
+def test_t11_a_failed_record_write_holds_the_entry_until_it_goes_through():
+    consumer, redis, processor, *_ = failing_job()
+    consumer.failures.errors = [DISK_FULL, DISK_FULL]  # the first try and one retry fail
+    drive(consumer, redis, [[[STREAM, [entry("1-0")]]], [[STREAM, [entry("2-0")]]]])
+    log = redis.log
+    first_try = log.index(f"record:{HASH}:user:0")
+    before_publish = log[first_try : log.index(f"xadd:{STATUS_STREAM}")]
+    assert not any(e.startswith(("read", "claim", "process")) for e in before_publish), before_publish
+    assert [e for e in before_publish if e.startswith("renew")] == ["renew:1-0:justid=True"] * 2
+    assert len([e for e in before_publish if e.startswith("record")]) == 3  # fail, fail, then it works
+    assert [r.attempts for r in consumer.failures.records] == [0, 0]  # entry 1-0, then entry 2-0
+    assert len(processor.events) == 2  # the job of 1-0 ran once; 2-0 was read after the hold ended
+    assert log.index("ack:1-0") < log.index("process:0", log.index("ack:1-0") + 1)
+
+
+def test_t11_nothing_is_published_or_acked_while_the_record_cannot_be_written():
+    consumer, redis, *_ = failing_job()
+    consumer.failures.errors = [DISK_FULL] * 10
+    redis.reads = [[[STREAM, [entry("1-0")]]]]
+    consumer.read_once()
+    assert not any(e.startswith(("xadd", "ack")) for e in redis.log)
+    assert consumer._held is not None
+
+
+def test_t11_the_log_names_the_entry_and_the_error_type_but_not_the_text(caplog):
+    consumer, redis, *_ = failing_job()
+    consumer.failures.errors = [DISK_FULL]
+    redis.reads = [[[STREAM, [entry("1-0")]]]]
+    with caplog.at_level("ERROR"):
+        consumer.read_once()
+    text = " ".join(r.getMessage() for r in caplog.records)
+    assert "1-0" in text and HASH in text and "OSError" in text
+
+
+def test_t12_a_publish_that_fails_after_the_record_does_not_write_it_again():
+    consumer, redis, *_ = failing_job()
+    redis.xadd_errors = [RedisConnectionError("down")] * 5  # 3 tries, then 2 more while held
+    drive(consumer, redis, [[[STREAM, [entry("1-0")]]]])
+    assert consumer.failures.calls == 1
+    assert "ack:1-0" in redis.log
+
+
+def test_t12_a_record_that_failed_once_is_written_once_more_not_once_per_publish_retry():
+    consumer, redis, *_ = failing_job()
+    consumer.failures.errors = [DISK_FULL]
+    redis.xadd_errors = [RedisConnectionError("down")] * 5
+    drive(consumer, redis, [[[STREAM, [entry("1-0")]]]])
+    assert consumer.failures.calls == 2  # the failed write and the one that worked
+    assert "ack:1-0" in redis.log
+
+
+def test_t13_a_process_that_dies_after_the_record_leaves_the_record_and_an_unacked_entry():
+    consumer, redis, *_ = failing_job()
+    redis.xadd_errors = [Crashed()]
+    redis.reads = [[[STREAM, [entry("1-0")]]]]
+    with pytest.raises(Crashed):
+        consumer.read_once()
+    assert [r.hash for r in consumer.failures.records] == [HASH]
+    assert not any(e.startswith("ack") for e in redis.log)
+
+
+def test_an_unexpected_error_from_the_recorder_does_not_end_the_process():
+    consumer, redis, *_ = failing_job()
+    consumer.failures.errors = [RuntimeError("not a sqlite error")]
+    drive(consumer, redis, [[[STREAM, [entry("1-0")]]]])
+    assert "ack:1-0" in redis.log
+
+
+def test_the_publish_warning_is_logged_after_the_record_needed_retries(caplog):
+    consumer, redis, *_ = failing_job()
+    consumer.failures.errors = [DISK_FULL, DISK_FULL]  # the first try and one retry fail
+    redis.xadd_errors = [RedisConnectionError("down")]  # then the first publish retry fails
+    with caplog.at_level("WARNING"):
+        drive(consumer, redis, [[[STREAM, [entry("1-0")]]]])
+    assert [r for r in caplog.records if "still cannot be published" in r.getMessage()]
+
+
+def test_an_unexpected_recorder_error_while_held_does_not_end_the_process():
+    consumer, redis, *_ = failing_job()
+    consumer.failures.errors = [DISK_FULL, RuntimeError("bug")]
+    drive(consumer, redis, [[[STREAM, [entry("1-0")]]]])
+    assert "ack:1-0" in redis.log

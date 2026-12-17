@@ -7,6 +7,7 @@ import os
 
 import ollama
 from groq import Groq
+from qdrant_client import QdrantClient
 
 from rag.adapters.groq_llm import GroqLLM
 from rag.adapters.minio_blob_store import MinioBlobStore
@@ -29,8 +30,8 @@ def embedder(config: Config) -> OllamaEmbedder:
     return OllamaEmbedder(client, model=config.rag.embedding_model, query_instruction=config.rag.query_instruction)
 
 
-def index(config: Config, namespace: Namespace) -> QdrantIndex:
-    return QdrantIndex(qdrant_manager.build_client(config), collection=collection_name(config.rag, namespace))
+def index(config: Config, namespace: Namespace, client: QdrantClient | None = None) -> QdrantIndex:
+    return QdrantIndex(client if client is not None else qdrant_manager.build_client(config), collection=collection_name(config.rag, namespace))
 
 
 def registry(config: Config) -> SqliteIndexRegistry:
@@ -51,12 +52,12 @@ def llm(config: Config) -> GroqLLM:
 
 
 def ingest_service(config: Config) -> IngestService:
+    client = qdrant_manager.build_client(config)
     return IngestService(
         registry=registry(config),
         blobs=blob_store(config),
         embedder=embedder(config),
-        # Feature 7 routes by event.namespace; until then everything goes to the user collection.
-        index=index(config, Namespace.USER),
+        indexes={namespace: index(config, namespace, client) for namespace in Namespace},
         settings=IngestSettings(
             chunk_size=config.rag.chunk_size,
             chunk_overlap=config.rag.chunk_overlap,

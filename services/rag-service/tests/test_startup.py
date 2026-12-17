@@ -100,10 +100,17 @@ def test_wiring_index_needs_a_namespace_and_names_the_collection_by_it(rag_confi
         assert wiring.index(rag_config, namespace)._collection == collection_name(rag_config.rag, namespace)
 
 
-def test_t20_both_services_are_wired_to_the_user_collection(rag_config, monkeypatch):
+def test_t5_ingest_routes_each_namespace_to_its_collection_on_one_client(rag_config):
+    indexes = wiring.ingest_service(rag_config)._indexes
+    assert set(indexes) == set(Namespace)
+    for namespace in Namespace:
+        assert indexes[namespace]._collection == collection_name(rag_config.rag, namespace)
+    assert indexes[Namespace.USER]._client is indexes[Namespace.EVAL]._client
+
+
+def test_the_query_service_is_wired_to_the_user_collection(rag_config, monkeypatch):
     monkeypatch.setenv("GROQ_API_KEY", "test-key-not-used")
     user = collection_name(rag_config.rag, Namespace.USER)
-    assert wiring.ingest_service(rag_config)._index._collection == user
     assert wiring.query_service(rag_config)._index._collection == user
 
 
@@ -114,7 +121,7 @@ def test_wiring_builds_real_adapters_from_the_given_config(rag_config, monkeypat
     assert isinstance(service._blobs, MinioBlobStore)
     assert isinstance(service._registry, SqliteIndexRegistry)
     assert isinstance(service._embedder, OllamaEmbedder)
-    assert isinstance(service._index, QdrantIndex)
+    assert isinstance(service._indexes[Namespace.USER], QdrantIndex)
     assert isinstance(wiring.llm(rag_config), GroqLLM)
 
 

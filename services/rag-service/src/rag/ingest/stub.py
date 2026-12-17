@@ -14,6 +14,7 @@ from collections.abc import Callable
 from enum import StrEnum
 
 from rag.ingest.outcome import Failed, Indexed, Outcome
+from rag.ports import IngestFailure
 from rag.transport.status_event import IngestEvent, Reason
 from rag.transport.watchdog import Deadline
 
@@ -67,3 +68,11 @@ class StubProcessor:
                 self._hang.wait()
                 raise RuntimeError("hang mode: released")
         raise AssertionError(f"unhandled mode {self._mode}")  # pragma: no cover
+
+
+class NoFailureRecorder:
+    """The stub consumer keeps no registry, so it records nothing: the compose e2e then needs no
+    registry file or migration step."""
+
+    def record_failure(self, failure: IngestFailure) -> None:
+        return None

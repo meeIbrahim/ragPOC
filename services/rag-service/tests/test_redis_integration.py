@@ -12,10 +12,13 @@ import time
 import uuid
 from datetime import timedelta
 
+from types import SimpleNamespace
+
 import pytest
 import redis as redis_lib
 from redis.exceptions import ResponseError
 
+from fakes import FakeFailureRecorder
 from rag.ingest.outcome import Failed, Indexed
 from rag.transport.status_event import Reason
 from rag.transport.status_publisher import StatusPublisher
@@ -88,11 +91,11 @@ class NoWatchdog:
         pass
 
 
-def make(r, streams, processor=None, name=None, **changes):
+def make(r, streams, processor=None, name=None, failures=None, **changes):
     ingest, status = streams
     return StreamConsumer(
         r, settings(ingest, **changes), StatusPublisher(r, status, 1000), processor or Processor(), NoWatchdog(),
-        name=name,
+        name=name, failures=failures or FakeFailureRecorder(),
     )
 
 
@@ -244,7 +247,8 @@ def add_raw(r, stream, payload: bytes) -> str:
 def test_a_non_utf8_entry_is_acked_without_crashing_on_the_read_path(r, streams, prod):
     ingest, status = streams
     add_raw(r, ingest, b"\xff\xfe not json")
-    consumer = StreamConsumer(prod, settings(ingest), StatusPublisher(prod, status, 1000), Processor(), NoWatchdog())
+    consumer = StreamConsumer(prod, settings(ingest), StatusPublisher(prod, status, 1000), Processor(), NoWatchdog(),
+                              failures=FakeFailureRecorder())
     consumer.ensure_group()
     consumer.read_once()  # must not raise UnicodeDecodeError
     assert r.xpending(ingest, "rag-it")["pending"] == 0
@@ -257,7 +261,8 @@ def test_a_non_utf8_entry_is_acked_without_crashing_on_the_reclaim_path(r, strea
     add_raw(r, ingest, b"\xff\xfe")
     prod.xreadgroup("rag-it", "dead", {ingest: ">"}, count=1)  # the plain `r` client would choke on it
     time.sleep(0.4)
-    consumer = StreamConsumer(prod, settings(ingest), StatusPublisher(prod, status, 1000), Processor(), NoWatchdog())
+    consumer = StreamConsumer(prod, settings(ingest), StatusPublisher(prod, status, 1000), Processor(), NoWatchdog(),
+                              failures=FakeFailureRecorder())
     consumer.recover_once()  # must not raise
     assert r.xpending(ingest, "rag-it")["pending"] == 0
 
@@ -389,3 +394,109 @@ def test_a_backlog_of_pending_entries_is_recovered_one_at_a_time_and_all_reporte
         assert wait_for(lambda: r.xlen(status) == 4)
     attempts = sorted(json.loads(fields["payload"])["attempts"] for _, fields in r.xrange(status))
     assert attempts == [0, 1, 2, 3]
+
+
+# ---- feature 7: namespace routing and the failure record with real Redis, Qdrant and SQLite
+# (T6, T14). Needs a throwaway Qdrant too: the tests create and delete collections.
+#
+#     docker run -d -p 16333:6333 qdrant/qdrant:v1.19.0
+#     REDIS_URL=redis://localhost:16379 QDRANT_URL=http://localhost:16333 uv run pytest -m integration
+
+DIM = 4
+TEXT = "alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu"
+
+
+@pytest.fixture
+def real_stack(rag_config, tmp_path):
+    from qdrant_client import QdrantClient, models
+
+    from rag.adapters.qdrant_index import QdrantIndex
+    from rag.adapters.sqlite_index_registry import SqliteIndexRegistry
+    from rag.core.fingerprint import collection_name, index_name
+    from migration.sqlite_registry_v2 import migrate_registry
+    from rag.transport.status_event import Namespace
+
+    url = os.environ.get("QDRANT_URL")
+    if not url:
+        pytest.skip("set QDRANT_URL (a throwaway Qdrant: the test creates and deletes collections)")
+    client = QdrantClient(url=url)
+    try:
+        client.get_collections()
+    except Exception:
+        pytest.skip(f"Qdrant is not reachable at {url}")
+    import dataclasses
+
+    rag = dataclasses.replace(rag_config.rag, collection_prefix=f"t7-{uuid.uuid4().hex[:10]}")
+    migrate_registry(rag, tmp_path)
+    registry = SqliteIndexRegistry(index_name(rag), tmp_path)
+    indexes = {}
+    for namespace in Namespace:
+        name = collection_name(rag, namespace)
+        client.create_collection(name, vectors_config=models.VectorParams(size=DIM, distance=models.Distance.COSINE))
+        client.create_payload_index(name, "hash", models.PayloadSchemaType.KEYWORD, wait=True)
+        indexes[namespace] = QdrantIndex(client, collection=name)
+    try:
+        yield SimpleNamespace(client=client, registry=registry, indexes=indexes, rag=rag, names={
+            ns: collection_name(rag, ns) for ns in Namespace})
+    finally:
+        for name in [collection_name(rag, ns) for ns in Namespace]:
+            client.delete_collection(name)
+        client.close()
+
+
+def test_t6_the_same_file_as_user_and_as_eval_is_indexed_in_both_namespaces(r, streams, real_stack):
+    from fakes import FakeBlobStore, FakeEmbedder
+    from rag.adapters.parsers import parser_for
+    from rag.ingest.service import IngestService, IngestSettings
+    from rag.transport.status_event import Namespace
+
+    ingest, status = streams
+    path = "aa/bb/notes"
+    service = IngestService(
+        registry=real_stack.registry,
+        blobs=FakeBlobStore({path: TEXT.encode()}),
+        embedder=FakeEmbedder(dim=DIM),
+        indexes=real_stack.indexes,
+        settings=IngestSettings(chunk_size=20, chunk_overlap=0, embed_batch_size=2, max_file_bytes=1000),
+        parser_for=parser_for,
+    )
+    consumer = StreamConsumer(
+        r, settings(ingest), StatusPublisher(r, status, 1000), service, NoWatchdog(), failures=real_stack.registry,
+    )
+    consumer.ensure_group()
+    for namespace in ("user", "eval"):
+        document = json.loads(ingest_payload()) | {"filename": "notes.txt", "bucket_path": path, "size": len(TEXT), "namespace": namespace}
+        r.xadd(ingest, {"event_type": "IngestionRequest", "payload": json.dumps(document)})
+    consumer.read_once()
+    consumer.read_once()
+
+    for namespace in Namespace:
+        assert real_stack.registry.exists(HASH, namespace)
+        assert real_stack.client.count(real_stack.names[namespace]).count == 4
+    events = [json.loads(fields["payload"]) for _, fields in r.xrange(status)]
+    assert [(e["status"], e["namespace"]) for e in events] == [("INDEXED", "user"), ("INDEXED", "eval")]
+
+
+def test_t14_the_real_registry_keeps_the_newest_failure_and_a_success_does_not_remove_it(r, streams, real_stack):
+    from datetime import UTC, datetime
+
+    from rag.ports import IndexedDocument
+    from rag.transport.status_event import Namespace
+
+    ingest, status = streams
+    processor = Processor(outcome=Failed(True, Reason.INTERNAL, "boom"))
+    consumer = StreamConsumer(
+        r, settings(ingest), StatusPublisher(r, status, 1000), processor, NoWatchdog(), failures=real_stack.registry,
+    )
+    consumer.ensure_group()
+    add_ingest(r, ingest, attempts=2)
+    add_ingest(r, ingest, attempts=1)  # a late failure of an older attempt
+    consumer.read_once()
+    consumer.read_once()
+    failure = real_stack.registry.failure(HASH, Namespace.USER)
+    assert (failure.attempts, failure.reason, failure.retryable) == (2, Reason.INTERNAL, True)
+    assert real_stack.registry.failure(HASH, Namespace.EVAL) is None
+
+    real_stack.registry.register(IndexedDocument(HASH, Namespace.USER, "notes.txt", "aa/bb/notes", 1, datetime.now(UTC)))
+    assert real_stack.registry.exists(HASH, Namespace.USER)
+    assert real_stack.registry.failure(HASH, Namespace.USER).attempts == 2
