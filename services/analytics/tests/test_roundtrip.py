@@ -6,8 +6,9 @@ import pytest
 
 from analytics.config import default_config_path, load_config
 from analytics.errors import SetupError
+from analytics import matcher
 from analytics.matcher import normalize
-from analytics.roundtrip import ChunkConfig, PlacementError, load_chunk_configs, place_chunks, split_document
+from analytics.roundtrip import ChunkConfig, PlacementError, load_chunk_configs, place_chunks, roundtrip_problems, split_document
 
 
 def recipe(tmp_path, body: str, name: str = "recipe.toml"):
@@ -80,7 +81,7 @@ def test_x1_real_split_output_is_placed_in_order_and_covers_every_token():
         tokens = normalize(text)
         chunks = real_split(text, name, 200, 30)
         assert len(chunks) > 3
-        placed = place_chunks(text, tokens, chunks)
+        placed = place_chunks(text, tokens, chunks, 30)
         assert [c.index for c in placed] == list(range(len(chunks)))
         starts = [c.start for c in placed]
         assert starts == sorted(starts) and len(set(starts)) == len(starts)
@@ -135,3 +136,116 @@ def test_x3_a_cut_edge_must_be_a_prefix_or_suffix_of_the_document_token():
 def test_x3_a_chunk_that_is_not_in_the_text_raises():
     with pytest.raises(PlacementError, match="chunk 0.*not found in the text"):
         place_chunks("alpha beta gamma", normalize("alpha beta gamma"), ["delta epsilon zeta"])
+
+
+def toks(prefix: str, start: int, stop: int) -> str:
+    return " ".join(f"{prefix}{i}" for i in range(start, stop))
+
+
+STRICT = ChunkConfig("deploy/a.toml", 1000, 150)  # overlap >= 50: coverage must be 1.0
+LOOSE = ChunkConfig("deploy/b.toml", 1000, 0)  # overlap < 50: coverage must reach tau
+
+
+def check(text, chunk_texts, passage_text, config=STRICT, tau=0.8, drop=()):
+    doc = normalize(text)
+    placed = [c for c in place_chunks(text, doc, chunk_texts, config.overlap) if c.index not in drop]
+    passage = matcher.prepare_passage(passage_text)
+    occurrences = matcher.containment(passage, doc).occurrences
+    assert occurrences, "fixture passage must be in the document"
+    return roundtrip_problems(passage, occurrences, placed, config, tau, 50)
+
+
+DOC60 = toks("w", 0, 60)
+
+
+def test_x4_a_passage_inside_one_chunk_has_no_problem():
+    chunks = [toks("w", 0, 30), toks("w", 30, 60)]
+    assert check(DOC60, chunks, toks("w", 5, 20)) == []
+    assert check(DOC60, chunks, toks("w", 15, 30)) == []  # ends exactly at the chunk end
+    assert check(DOC60, chunks, toks("w", 30, 45)) == []  # starts exactly at the next chunk
+
+
+def test_x4_a_chunk_that_only_touches_the_passage_is_not_named():
+    chunks = [toks("w", 0, 30), toks("w", 30, 60)]
+    problems = check(DOC60, chunks, toks("w", 15, 30), drop=(0,))
+    assert problems == ["round-trip deploy/a.toml (1000/150): coverage 0.00 over no chunks, needs 1.0"]
+
+
+def test_x5_a_passage_across_an_overlapping_boundary_reaches_full_coverage():
+    chunks = [toks("w", 0, 30), toks("w", 25, 60)]
+    assert check(DOC60, chunks, toks("w", 20, 35)) == []
+
+
+def test_x6_a_boundary_that_leaves_one_token_on_a_side_scores_below_one():
+    chunks = [toks("w", 0, 30), toks("w", 30, 60)]
+    passage = toks("w", 29, 44)  # 15 tokens; w29 is alone in the first chunk's side of the boundary
+    assert check(DOC60, chunks, passage, LOOSE, tau=0.9) == []
+    assert check(DOC60, chunks, passage, LOOSE, tau=0.8) == []
+    assert check(DOC60, chunks, passage, LOOSE, tau=0.95) == [
+        "round-trip deploy/b.toml (1000/0): coverage 0.93 over chunks 0-1, needs 0.95"
+    ]
+    assert check(DOC60, chunks, passage, STRICT) == [
+        "round-trip deploy/a.toml (1000/150): coverage 0.93 over chunks 0-1, needs 1.0"
+    ]
+
+
+def test_x6_the_threshold_boundary_is_inclusive():
+    chunks = [toks("w", 0, 30), toks("w", 30, 60)]
+    passage = toks("w", 29, 44)
+    exact = 14 / 15
+    assert check(DOC60, chunks, passage, LOOSE, tau=exact) == []
+    assert check(DOC60, chunks, passage, LOOSE, tau=exact + 1e-9) != []
+
+
+def test_x6_the_overlap_threshold_boundary_is_inclusive():
+    chunks = [toks("w", 0, 30), toks("w", 30, 60)]
+    passage = toks("w", 29, 44)
+    at = ChunkConfig("c.toml", 1000, 50)
+    just_below = ChunkConfig("c.toml", 1000, 49)
+    doc = normalize(DOC60)
+    placed = place_chunks(DOC60, doc, chunks, 150)
+    prepared = matcher.prepare_passage(passage)
+    occurrences = matcher.containment(prepared, doc).occurrences
+    assert roundtrip_problems(prepared, occurrences, placed, at, 0.8, 50) != []
+    assert roundtrip_problems(prepared, occurrences, placed, just_below, 0.8, 50) == []
+
+
+def test_x7_a_passage_longer_than_a_chunk_is_scored_over_every_chunk_it_touches():
+    chunks = [toks("w", i, i + 10) for i in range(0, 55, 5)]  # 10 tokens each, overlap 5
+    passage = toks("w", 3, 43)  # 40 tokens, touches many chunks
+    assert check(DOC60, chunks, passage) == []
+    problems = check(DOC60, chunks, passage, drop=(3, 4))
+    assert len(problems) == 1
+    assert "over chunks 0-" in problems[0]
+    assert "needs 1.0" in problems[0]
+
+
+def test_x8_passages_at_the_start_and_end_of_the_document():
+    chunks = [toks("w", 0, 30), toks("w", 25, 55), toks("w", 50, 60)]
+    assert check(DOC60, chunks, toks("w", 0, 15)) == []
+    assert check(DOC60, chunks, toks("w", 45, 60)) == []
+
+
+def test_x9_every_occurrence_of_a_repeated_passage_must_pass():
+    passage = toks("p", 0, 15)
+    text = f"{toks('a', 0, 10)} {passage} {toks('b', 0, 10)} {passage} {toks('c', 0, 10)}"
+    chunks = [
+        f"{toks('a', 0, 10)} {passage} {toks('b', 0, 9)}",  # the first occurrence, whole
+        f"b9 {toks('p', 0, 14)}",  # the second occurrence leaves p14 alone in the next chunk
+        f"p14 {toks('c', 0, 10)}",
+    ]
+    problems = check(text, chunks, passage)
+    assert len(problems) == 1
+    assert "coverage 0.93 over chunks 1-2" in problems[0]
+    assert "occurrence 2 of 2" in problems[0]
+
+
+def test_x2_a_repeat_inside_the_previous_chunk_is_not_mistaken_for_the_next_chunk():
+    # Searching from the previous chunk's start would match the copy inside chunk 0.
+    repeated = "alpha beta gamma delta epsilon zeta eta theta"
+    text = f"intro {repeated} middle words here {repeated}"
+    chunks = [f"intro {repeated} middle words here", repeated]
+    placed = place_chunks(text, normalize(text), chunks, 0)
+    assert placed[1].start == len(normalize(f"intro {repeated} middle words here"))
+    # With overlap allowed, the second chunk may start inside the first, so the copy inside it wins.
+    assert place_chunks(text, normalize(text), chunks, 150)[1].start == 1
