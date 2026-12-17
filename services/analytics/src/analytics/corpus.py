@@ -9,6 +9,7 @@ import argparse
 import hashlib
 import sys
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 
 from analytics import extractor
@@ -103,6 +104,80 @@ def build_manifest(corpus_dir: Path, parser_version: str, progress: Progress) ->
     return make_manifest(parser_version, documents), []
 
 
+
+@dataclass(frozen=True)
+class VerifyResult:
+    manifest: Manifest
+    problems: list[str]
+    warnings: list[str]
+    # Extracted text of every document that verified, so lint extracts each document once per run.
+    texts_by_path: dict[str, str]
+
+
+def parser_version_problem(manifest: Manifest, installed: str) -> list[str]:
+    if manifest.parser_version == installed:
+        return []
+    return [f"parser version differs: manifest {manifest.parser_version}, installed {installed}"]
+
+
+def check_document(entry: Document, corpus_dir: Path, parser_matches: bool) -> tuple[str | None, list[str]]:
+    """One read and one extraction of a manifest document; its text only when nothing differs."""
+    path = corpus_dir / entry.path
+    if not path.is_file():
+        return None, [f"{entry.path}: in the manifest but missing from the corpus"]
+    data, text, problems = read_and_extract(path)
+    if data is None:
+        return None, problems
+    actual = doc_hash(data)
+    bytes_match = actual == entry.doc_hash
+    if not bytes_match:
+        problems.insert(0, f"{entry.path}: bytes changed (expected doc_hash {entry.doc_hash}, actual {actual})")
+    # A text difference is only unexplained when the bytes and the parser are both the same.
+    if text is not None and bytes_match and parser_matches and text_sha256(text) != entry.text_sha256:
+        problems.append(
+            f"{entry.path}: extraction not deterministic (same bytes and parser version, different text_sha256)"
+        )
+    if problems or not parser_matches:
+        return None, problems
+    return text, []
+
+
+def _readme_warnings(corpus_dir: Path, manifest: Manifest) -> list[str]:
+    rows, problems = read_readme(corpus_dir / CORPUS_README)
+    warnings = [f"warning: README not checked: {problem}" for problem in problems]
+    for document in manifest.documents:
+        row = rows.get(document.path)
+        if row is None:
+            if not problems:
+                warnings.append(f"warning: README has no row for {document.path} (manifest wins)")
+            continue
+        fields = [f for f in ("license", "source_url", "title") if getattr(row, f) != getattr(document, f)]
+        if fields:
+            warnings.append(
+                f"warning: README differs from manifest for {document.path}: {', '.join(fields)} "
+                "(manifest wins; --update changes corpus_hash)"
+            )
+    return warnings
+
+
+def verify_corpus(paths: CorpusPaths, parser_version: str, progress: Progress) -> VerifyResult:
+    """Everything that makes the corpus differ from the manifest; ManifestError if it cannot be read."""
+    manifest = load_manifest(paths.manifest)
+    parser_matches = manifest.parser_version == parser_version
+    problems = parser_version_problem(manifest, parser_version)
+    listed = manifest.by_path()
+    problems += [
+        f"{p.name}: not in manifest, run_eval would ingest it" for p in corpus_files(paths.corpus) if p.name not in listed
+    ]
+    texts: dict[str, str] = {}
+    for index, entry in enumerate(manifest.documents, start=1):
+        progress(index, len(manifest.documents), entry.path)
+        text, document_problems = check_document(entry, paths.corpus, parser_matches)
+        problems += document_problems
+        if text is not None:
+            texts[entry.path] = text
+    return VerifyResult(manifest=manifest, problems=problems, warnings=_readme_warnings(paths.corpus, manifest), texts_by_path=texts)
+
 # --- commands ------------------------------------------------------------------------------------
 
 DIFFERS = "manifest differs, rerun with --update (changes corpus_hash and invalidates golden versions tied to the old one)"
@@ -164,4 +239,17 @@ def cmd_manifest(args: argparse.Namespace) -> int:
     print(*changes, sep="\n")
     print(f"updated {paths.manifest} ({len(manifest.documents)} documents)")
     print(hash_line)
+    return EXIT_OK
+
+
+def cmd_verify(args: argparse.Namespace) -> int:
+    parser_version, paths = _setup(args)
+    result = verify_corpus(paths, parser_version, _progress)
+    _err(*result.warnings)
+    if result.problems:
+        _err(*result.problems)
+        return EXIT_PROBLEMS
+    manifest = result.manifest
+    print(f"corpus ok ({len(manifest.documents)} documents)")
+    print(f"corpus_hash: {corpus_hash(manifest)}")
     return EXIT_OK

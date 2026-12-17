@@ -39,6 +39,14 @@ def _add_corpus_commands(group: argparse.ArgumentParser) -> None:
     )
     manifest.set_defaults(func=corpus.cmd_manifest)
 
+    verify = commands.add_parser(
+        "verify",
+        help="Check the corpus files and the installed parser against the manifest.",
+        description="Exit 1 on byte, parser or extraction drift; README drift is only a warning.",
+    )
+    _add_path_flags(verify)
+    verify.set_defaults(func=corpus.cmd_verify)
+
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="analytics", description="Golden-set tools for the RAG eval.")
