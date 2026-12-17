@@ -336,3 +336,19 @@ def test_problems_are_sorted_by_line():
 
     assert lines == sorted(lines)
     assert lines[0] == 1
+
+
+# P10: only "\n" ends a line. A raw U+2028, U+0085 or form feed inside a JSON string (verbatim PDF
+# text) must not split the item, and must not shift later line numbers.
+def test_unicode_line_separators_inside_strings_do_not_split_a_line():
+    passage = "a\u2028b\u0085c\x0cd"
+    text = "\n".join([line_unescaped(item(id="a-1", evidence=[{"doc_hash": HASH, "text": passage}])), raw_line(id="b-1", type="x")])
+
+    result = parse_golden(text)
+
+    assert result.items[0].evidence[0].text == passage
+    assert [p.line for p in result.problems] == [2]
+
+
+def line_unescaped(d: dict) -> str:
+    return json.dumps(d, ensure_ascii=False).replace("\x0c", "\\f")

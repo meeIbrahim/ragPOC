@@ -180,7 +180,9 @@ def parse_golden(text: str, *, allow_draft: bool = False) -> GoldenParse:
     lines: dict[str, int] = {}
     problems: list[Problem] = []
     first_line_of: dict[str, int] = {}
-    for number, source in enumerate(text.splitlines(), start=1):
+    # Not splitlines(): it also splits on U+2028, U+0085 and form feeds, which can sit raw inside a
+    # verbatim passage. A trailing "\r" from CRLF is JSON whitespace.
+    for number, source in enumerate(text.split("\n"), start=1):
         if not source.strip():
             continue
         found: list[str] = []
