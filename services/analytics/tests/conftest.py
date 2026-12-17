@@ -154,6 +154,22 @@ class LintEnv:
     def write_drafts(self, *entries) -> None:
         self.write(self.drafts, entries)
 
+    def write_config(self, extra: str = "") -> None:
+        values = self.lint_config
+        self.toml = self.tmp_path / "analytics.toml"
+        self.toml.write_text(
+            f"[matcher]\ntau = {self.config.matcher.tau}\n\n[lint]\n"
+            f"min_passage_tokens = {values.min_passage_tokens}\nmax_passage_tokens = {values.max_passage_tokens}\n"
+            f"leakage_ngram = {values.leakage_ngram}\nfull_coverage_min_overlap = {values.full_coverage_min_overlap}\n"
+            f'recipe_configs = ["{self.recipe}"]\n{extra}'
+        )
+
+    def args(self, *extra: str, drafts: bool = False) -> list[str]:
+        self.write_config()
+        base = ["golden", "lint", "--golden", str(self.golden), "--corpus", str(self.paths.corpus)]
+        base += ["--manifest", str(self.manifest_path), "--config", str(self.toml)]
+        return base + (["--drafts", str(self.drafts)] if drafts else []) + list(extra)
+
     def run(self, with_drafts: bool = False):
         from analytics.lint import lint
 

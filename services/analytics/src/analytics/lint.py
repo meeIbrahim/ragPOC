@@ -4,16 +4,19 @@ lint() is a pure result function (problems, warnings, summary); cmd_lint only or
 checks, formats and picks the exit code, as analytics.corpus does.
 """
 
+import argparse
+import sys
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
 from analytics import corpus, extractor, matcher, roundtrip
-from analytics.config import Config
-from analytics.golden import GoldenItem, GoldenParse, ItemType, Problem, golden_version, parse_golden, read_golden_text
+from analytics.config import Config, default_config_path, load_config
+from analytics.errors import EXIT_OK, EXIT_PROBLEMS, SetupError
+from analytics.golden import GoldenItem, GoldenParse, ItemType, Problem, Provenance, golden_version, parse_golden, read_golden_text
 from analytics.manifest import Manifest
-from analytics.paths import CorpusPaths
+from analytics.paths import DRAFTS_NAME, GOLDEN_NAME, CorpusPaths, resolve_corpus_paths
 
 Progress = Callable[[int, int, str], None]
 
@@ -36,6 +39,7 @@ class LintResult:
     warnings: list[str]
     summary: Summary | None
     items_with_problems: int
+    manifest_documents: tuple = ()
 
 
 @dataclass(frozen=True)
@@ -285,7 +289,7 @@ def lint(golden: Path, drafts: Path | None, paths: CorpusPaths, config: Config, 
         if not golden_items:
             warnings.append(f"warning: {golden.name} has 0 items")
         summary = _summary(golden_items, verified.manifest, len(sources[1].parsed.items) if drafts is not None else None)
-    return LintResult(problems, warnings, summary, run.items_with_problems())
+    return LintResult(problems, warnings, summary, run.items_with_problems(), verified.manifest.documents)
 
 
 def _summary(items: tuple[GoldenItem, ...], manifest: Manifest, drafts: int | None) -> Summary:
@@ -299,3 +303,55 @@ def _summary(items: tuple[GoldenItem, ...], manifest: Manifest, drafts: int | No
             documents["(no evidence)"] += 1
         documents.update(cited)
     return Summary(dict(types), dict(provenance), dict(documents), golden_version(items), drafts)
+
+
+# --- command -------------------------------------------------------------------------------------
+
+def _err(*lines: str) -> None:
+    for line in lines:
+        print(line, file=sys.stderr)
+
+
+def _progress(index: int, total: int, name: str) -> None:
+    _err(f"[{index}/{total}] {name}")
+
+
+def _counts(counter: dict[str, int], order: list[str]) -> str:
+    present = [f"{name} {counter[name]}" for name in order if counter.get(name)]
+    return ", ".join(present) if present else "none"
+
+
+def _print_summary(summary: Summary, manifest_order: list[str]) -> None:
+    print("type: " + _counts(summary.by_type, [t.value for t in ItemType]))
+    print("provenance: " + _counts(summary.by_provenance, [p.value for p in Provenance if p is not Provenance.DRAFT]))
+    print("document: " + _counts(summary.by_document, [*manifest_order, "(no evidence)"]))
+    print(f"golden_version {summary.golden_version}")
+    if summary.drafts is not None:
+        print(f"drafts: {summary.drafts} items, clean")
+
+
+def _plural(count: int, word: str) -> str:
+    return f"{count} {word}" if count == 1 else f"{count} {word}s"
+
+
+def cmd_lint(args: argparse.Namespace) -> int:
+    extractor.require_reference_extractor()
+    config = load_config(args.config if args.config is not None else default_config_path())
+    cwd = Path.cwd()
+    paths = resolve_corpus_paths(args.corpus, args.manifest, cwd)
+    if paths.manifest.is_dir():
+        raise SetupError(f"manifest path is a directory: {paths.manifest}")
+    eval_dir = paths.corpus.parent
+    golden = (cwd / args.golden).resolve() if args.golden is not None else eval_dir / GOLDEN_NAME
+    drafts: Path | None = None
+    if args.drafts is not None:
+        drafts = eval_dir / DRAFTS_NAME if args.drafts is True else (cwd / args.drafts).resolve()
+
+    result = lint(golden, drafts, paths, config, _progress)
+    _err(*result.warnings)
+    if result.problems:
+        _err(*result.problems, f"{_plural(len(result.problems), 'problem')} in {_plural(result.items_with_problems, 'item')}")
+        return EXIT_PROBLEMS
+    if result.summary is not None:
+        _print_summary(result.summary, [d.path for d in result.manifest_documents])
+    return EXIT_OK
