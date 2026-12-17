@@ -5,14 +5,19 @@
 
 1. Checks questions.jsonl: each expected_hash is its file's SHA-256, and no question shares a
    5-word sequence with its document (the leakage gate). Any problem stops the run (exit 2).
-2. Ingests every corpus file through rag.tools.ingest_file, skipping ones already indexed.
-3. Retrieves top_k for every question with min_score 0, so every score is visible.
+2. Ingests every corpus file into the `eval` namespace through rag.tools.ingest_file, skipping
+   ones already indexed there. Nothing is written to `user`.
+3. Retrieves top_k from `eval` for every question with min_score 0, so every score is visible.
+   top_k must not exceed [rag].max_k (the server's cap); the run exits 2 before ingesting if it does.
 4. Writes evals/results/<UTC date>-<chunk_size>-<overlap>-k<top_k>.md and prints a summary.
 
 Already indexed files are skipped per index configuration, so after changing chunk_size or
 chunk_overlap run `make run_migrations` (the new fingerprint gets its own registry and
-collections) and the corpus is ingested again. The corpus still goes into the `user` collection;
-the run exits 2 if that collection does not exist.
+collections) and the corpus is ingested again. The run exits 2 if the `eval` collection does not
+exist. Start the eval index over with `make reset_index ARGS="--namespace eval --yes"`.
+
+Retire note: this harness is removed when slice 1b's analytics reaches parity (PRD rev 3.1,
+epic decision 14).
 
 Exit codes: 0 every document at or above the bar, 1 a document below it, 2 setup problem.
 """
@@ -111,20 +116,27 @@ def check_questions(questions: list[Question], corpus: Path) -> list[str]:
     return problems
 
 
+def check_k(config: Config) -> None:
+    if config.rag.top_k > config.rag.max_k:
+        raise StartupError(f"[rag].top_k ({config.rag.top_k}) is above [rag].max_k ({config.rag.max_k}): "
+                           "Retrieve would reject every query; lower top_k or raise max_k")
+
+
 def ingest_corpus(config: Config, files: list[Path]) -> list[str]:
+    check_k(config)
     registry = wiring.registry(config)
     check_registry(registry)
     # Without it the consumer refuses to start, and this would wait a full job timeout for it.
-    check_collection(wiring.index(config, Namespace.USER), collection_name(config.rag, Namespace.USER))
+    check_collection(wiring.index(config, Namespace.EVAL), collection_name(config.rag, Namespace.EVAL))
     minio, redis_client = ingest_file.connect(config)
     wait = (config.rag.consumer.job_timeout + config.rag.consumer.watchdog_grace).total_seconds()
     failures = []
     for path in files:
-        if registry.exists(hashlib.sha256(path.read_bytes()).hexdigest(), Namespace.USER):
+        if registry.exists(hashlib.sha256(path.read_bytes()).hexdigest(), Namespace.EVAL):
             print(f"already indexed: {path.name}")
             continue
         print(f"ingesting {path.name} (waits up to {wait:.0f}s)")
-        if ingest_file.run(path, config, minio, redis_client, wait=wait) != ingest_file.EXIT_OK:
+        if ingest_file.run(path, config, minio, redis_client, wait=wait, namespace=Namespace.EVAL) != ingest_file.EXIT_OK:
             failures.append(path.name)
     return failures
 
@@ -133,7 +145,7 @@ def evaluate(config: Config, questions: list[Question], negatives: list[Question
     service = wiring.query_service(config, llm_adapter=_NoLLM())
 
     def run(q: Question) -> Result:
-        hits = service.retrieve(q.question, k=config.rag.top_k, namespace=Namespace.USER, min_score=0.0)
+        hits = service.retrieve(q.question, k=config.rag.top_k, namespace=Namespace.EVAL, min_score=0.0)
         hashes = [h.hash for h in hits]
         rank = hashes.index(q.expected_hash) + 1 if q.expected_hash in hashes else None
         return Result(q, rank, hits[rank - 1].score if rank else None, hits[0].score if hits else None)

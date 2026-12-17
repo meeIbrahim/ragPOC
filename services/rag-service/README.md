@@ -38,6 +38,13 @@ cd services/rag-service
 uv run python -m rag.tools.ingest_file ../../evals/corpus/<file> --wait 900
 ```
 
+`--namespace {user,eval}` (default `user`) picks the index. `--wait` returns only for the status event of that hash **in that namespace**; a status event with no `namespace` counts as `user`. `make eval` ingests its corpus with `--namespace eval`, so test documents never show up in answers:
+
+```sh
+uv run python -m rag.tools.ingest_file ../../evals/corpus/<file> --namespace eval --wait 900
+make reset_index ARGS="--namespace eval --yes"   # start the eval index over; user is untouched
+```
+
 Query with `grpcurl`. Reflection is on, so it needs no `.proto`:
 
 ```sh
@@ -141,18 +148,20 @@ If a real `…-user` collection and a legacy `pdf-fixed` both exist (fresh insta
 If the registry has rows but the collection is gone, `make run_migrations` fails with the collection name and the row count, and the consumer and the server refuse to start. It will not replace your vectors with an empty collection. Either restore the Qdrant data, or clear the rows and start over:
 
 ```sh
-make reset_index ARGS=--yes      # clears the user rows; the collection is already gone
+make reset_index ARGS="--namespace user --yes"   # clears the user rows; the collection is already gone
 make run_migrations              # creates the empty collections
 ```
 
 then re-ingest. In the compose stack, use the migration container, because it has the registry volume and does not depend on the failed step:
 
 ```sh
-docker compose --profile app run --rm rag-migrate python -m rag.tools.reset_index --yes
+docker compose --profile app run --rm rag-migrate python -m rag.tools.reset_index --namespace user --yes
 docker compose --profile app run --rm rag-migrate
 ```
 
-`reset_index` only clears the `user` collection and `user` rows. `eval` rows cannot be cleared until the eval tooling lands, and nothing in the service clears them yet.
+`reset_index --namespace {user,eval}` clears exactly one namespace: its rows, its failure records and its collection. `--namespace` is required, so a mistyped command cannot clear `user`.
+
+Earlier `make eval` runs put the eval corpus into `user`, and no tool removes those rows (`--namespace user` would also delete your real documents). If they bother you, run `make reset_index ARGS="--namespace user --yes"` and re-ingest your real documents from center (dev only).
 
 ## Namespaces in the consumer
 

@@ -1,10 +1,11 @@
 """Dev tool: ingest one file without the Go service (PRD 5.1, spec R8).
 
-    python -m rag.tools.ingest_file <path> [--config PATH] [--wait SECONDS]
+    python -m rag.tools.ingest_file <path> [--config PATH] [--wait SECONDS] [--namespace {user,eval}]
 
 Hashes the file, uploads it to the ingestion bucket under the content-addressed key Go uses,
 and XADDs a schema-valid ingest event with attempts=0. With --wait it follows the status stream
-until that hash's status event arrives.
+until the status event for that hash in that namespace arrives (default `user`; `eval` keeps
+the file out of the user's index).
 
 Exit codes: 0 published (or INDEXED with --wait), 1 FAILED, 2 usage or connection error,
 3 --wait timed out.
@@ -32,7 +33,7 @@ from minio.error import MinioException
 
 from rag.core import config_reader, minio_client
 from rag.core.config_reader import Config
-from rag.transport.status_event import IngestEvent, format_timestamp
+from rag.transport.status_event import IngestEvent, Namespace, format_timestamp
 
 EXIT_OK = 0
 EXIT_FAILED = 1
@@ -55,7 +56,13 @@ def _last_status_id(client: redis.Redis, stream: str) -> str:
     return newest[0][0] if newest else "0-0"
 
 
-def _wait(client: redis.Redis, stream: str, after: str, digest: str, seconds: float,
+def _matches(payload: object, digest: str, namespace: Namespace) -> bool:
+    """A status event for this hash in this namespace; one without a namespace is `user` (old producer)."""
+    return (isinstance(payload, dict) and payload.get("hash") == digest
+            and payload.get("namespace", Namespace.USER.value) == namespace.value)
+
+
+def _wait(client: redis.Redis, stream: str, after: str, digest: str, namespace: Namespace, seconds: float,
           clock: Callable[[], float]) -> int:
     deadline = clock() + seconds
     last = after
@@ -67,16 +74,16 @@ def _wait(client: redis.Redis, stream: str, after: str, digest: str, seconds: fl
                     payload = json.loads(fields.get("payload", ""))
                 except ValueError:
                     continue  # not ours to judge; the Go consumer drops malformed entries
-                if not isinstance(payload, dict) or payload.get("hash") != digest:
+                if not _matches(payload, digest, namespace):
                     continue
                 print(json.dumps(payload, indent=2))
                 return EXIT_OK if payload.get("status") == "INDEXED" else EXIT_FAILED
-    print(f"no status for {digest} within {seconds:g}s: is rag-consumer running?", file=sys.stderr)
+    print(f"no {namespace.value!r} status for {digest} within {seconds:g}s: is rag-consumer running?", file=sys.stderr)
     return EXIT_TIMEOUT
 
 
 def run(path: Path, config: Config, minio: Minio, redis_client: redis.Redis, wait: float | None,
-        now: Callable[[], datetime] = lambda: datetime.now(UTC),
+        namespace: Namespace, now: Callable[[], datetime] = lambda: datetime.now(UTC),
         clock: Callable[[], float] = time.monotonic) -> int:
     try:
         data = path.read_bytes()
@@ -95,6 +102,7 @@ def run(path: Path, config: Config, minio: Minio, redis_client: redis.Redis, wai
         "attempts": 0,
         "created_at": format_timestamp(now()),
         "schema_version": SCHEMA_VERSION,
+        "namespace": namespace.value,
     })
     IngestEvent.parse(payload)  # the consumer's own validation: never publish what it would drop
 
@@ -115,7 +123,7 @@ def run(path: Path, config: Config, minio: Minio, redis_client: redis.Redis, wai
         print(digest)
         if wait is None:
             return EXIT_OK
-        return _wait(redis_client, config.redis.status_stream, after, digest, wait, clock)
+        return _wait(redis_client, config.redis.status_stream, after, digest, namespace, wait, clock)
     except redis.exceptions.RedisError as exc:
         print(f"Redis at {config.redis.host}:{config.redis.port} failed: {type(exc).__name__}: {exc}", file=sys.stderr)
         return EXIT_USAGE
@@ -140,6 +148,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("path", type=Path)
     parser.add_argument("--config", help="path to config.toml (default: $RAG_CONFIG, else the repo's config.toml)")
     parser.add_argument("--wait", type=float, metavar="SECONDS", help="wait this long for the status event")
+    parser.add_argument("--namespace", type=Namespace, choices=list(Namespace), default=Namespace.USER,
+                        help="index to ingest into (default: user)")
     args = parser.parse_args(argv)
     try:
         config = config_reader.load(args.config)
@@ -147,7 +157,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(exc, file=sys.stderr)
         return EXIT_USAGE
     minio, client = connect(config)
-    return run(args.path, config, minio, client, args.wait)
+    return run(args.path, config, minio, client, args.wait, args.namespace)
 
 
 if __name__ == "__main__":

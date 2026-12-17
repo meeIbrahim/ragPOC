@@ -106,7 +106,7 @@ def test_t9_user_rows_without_any_user_collection_fail_with_both_repairs():
     message = str(excinfo.value)
     assert USER in message and "7" in message
     assert "restore" in message.lower()
-    assert "make reset_index ARGS=--yes" in message and "make run_migrations" in message
+    assert 'make reset_index ARGS="--namespace user --yes"' in message and "make run_migrations" in message
     assert USER not in server.collections and USER not in server.aliases
     assert creates(server) == []
 
@@ -422,13 +422,13 @@ def test_t10_lost_collections_are_repaired_by_reset_index_and_another_run(rag_co
     server = FakeQdrantServer()
     user = collection_name(rag_config.rag, Namespace.USER)
 
-    with pytest.raises(RuntimeError, match="make reset_index ARGS=--yes") as excinfo:
+    with pytest.raises(RuntimeError, match="--namespace user --yes") as excinfo:
         QdrantCollection(server).run()
     assert user in str(excinfo.value) and server.collections == {}
 
     # The collection is missing, so reset_index must still clear the rows.
     monkeypatch.setattr(reset_index.wiring, "index", lambda config, namespace: FakeIndex(exists=False))
-    assert reset_index.main(["--yes"]) == 0
+    assert reset_index.main(["--namespace", "user", "--yes"]) == 0
     assert registry.count(Namespace.USER) == 0
     capsys.readouterr()
 

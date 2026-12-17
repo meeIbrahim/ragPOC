@@ -50,11 +50,14 @@ run_worker:
 run_server:
 	cd services/rag-service && uv run python -m rag.server $(ARGS)
 
-# Deletes every indexed point and indexed_documents row (dev only). Dry run unless ARGS=--yes.
+# Deletes one namespace's points and indexed_documents rows (dev only). ARGS must carry
+# --namespace {user,eval}; dry run unless it also has --yes:
+#   make reset_index ARGS="--namespace eval --yes"
 reset_index:
 	cd services/rag-service && uv run python -m rag.tools.reset_index $(ARGS)
 
-# Retrieval eval: ingests evals/corpus (needs run_worker) and reports hit@k; no Groq calls.
+# Retrieval eval: ingests evals/corpus into the `eval` namespace (needs run_worker) and reports
+# hit@k; never writes to `user`; no Groq calls.
 eval:
 	cd services/rag-service && uv run python ../../evals/run_eval.py $(ARGS)
 
