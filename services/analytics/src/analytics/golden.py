@@ -46,6 +46,11 @@ class GoldenItem:
     provenance: Provenance
 
 
+def _printable(raw_id: str) -> str:
+    # A raw id may hold a newline or spaces; escape it so one problem stays one line.
+    return raw_id.encode("unicode_escape").decode("ascii").replace(" ", "\\x20")
+
+
 @dataclass(frozen=True)
 class Problem:
     line: int
@@ -53,7 +58,7 @@ class Problem:
     message: str
 
     def __str__(self) -> str:
-        return f"{self.line} {self.item_id or '-'} {self.message}"
+        return f"{self.line} {_printable(self.item_id) if self.item_id else '-'} {self.message}"
 
 
 @dataclass(frozen=True)
@@ -81,14 +86,11 @@ def _text(value: Any, path: str, problems: list[str]) -> str | None:
 
 def _enum[E: StrEnum](kind: type[E], value: Any, path: str, problems: list[str]) -> E | None:
     try:
-        # StrEnum(1) would raise too, but a bool or number must never match a string value.
-        if isinstance(value, str):
-            return kind(value)
+        return kind(value)
     except ValueError:
-        pass
-    allowed = ", ".join(member.value for member in kind)
-    problems.append(f"{path}: must be one of {allowed}")
-    return None
+        allowed = ", ".join(member.value for member in kind)
+        problems.append(f"{path}: must be one of {allowed}")
+        return None
 
 
 def _fields(raw: dict[str, Any], allowed: tuple[str, ...], path: str, problems: list[str]) -> None:
@@ -162,9 +164,9 @@ def _item(raw: dict[str, Any], problems: list[str]) -> GoldenItem | None:
     evidence = _evidence(raw["evidence"], problems) if "evidence" in raw else None
     tags = _tags(raw["tags"], problems) if "tags" in raw else None
     provenance = _enum(Provenance, raw["provenance"], "provenance", problems) if "provenance" in raw else None
-    if problems:
+    if problems or None in (item_id, question, answer, kind, evidence, tags, provenance):
         return None
-    return GoldenItem(item_id, question, answer, kind, evidence, tags, provenance)  # type: ignore[arg-type]
+    return GoldenItem(item_id, question, answer, kind, evidence, tags, provenance)
 
 
 def _reject_duplicate_keys(duplicates: list[str]):
@@ -195,17 +197,21 @@ def parse_golden(text: str, *, allow_draft: bool = False) -> GoldenParse:
         except json.JSONDecodeError as error:
             problems.append(Problem(number, None, f"invalid JSON: {error.msg} (column {error.colno})"))
             continue
+        except (ValueError, RecursionError) as error:
+            # Int digit limit and nesting depth raise these, not JSONDecodeError.
+            problems.append(Problem(number, None, f"invalid JSON: {type(error).__name__}"))
+            continue
         if not isinstance(raw, dict):
             problems.append(Problem(number, None, "line must be a JSON object"))
             continue
         item_id = raw.get("id") if isinstance(raw.get("id"), str) else None
         item = _item(raw, found)
-        if item is not None and item.provenance is Provenance.DRAFT and not allow_draft:
+        if not allow_draft and raw.get("provenance") == Provenance.DRAFT.value:
             found.append("provenance 'draft' is only allowed in the drafts file")
             item = None
-        if item_id is not None:
+        if item_id:
             if item_id in first_line_of:
-                found.append(f"duplicate id {item_id}, first on line {first_line_of[item_id]}")
+                found.append(f"duplicate id {_printable(item_id)}, first on line {first_line_of[item_id]}")
                 item = None
             else:
                 first_line_of[item_id] = number
@@ -223,6 +229,8 @@ class GoldenSet:
 
 
 class GoldenError(SetupError):
+    """Every problem of a golden file, one per line, for the strict loader."""
+
     def __init__(self, file_name: str, problems: tuple[Problem, ...]) -> None:
         self.problems = problems
         super().__init__("\n".join(f"{file_name}:{problem}" for problem in problems))
@@ -271,5 +279,7 @@ def golden_version(items: Iterable[GoldenItem]) -> str:
     for first, second in zip(ordered, ordered[1:]):
         if first.id == second.id:
             raise ValueError(f"duplicate id {first.id}: the order of the items would be ambiguous")
-    canonical = json.dumps([_canonical(item) for item in ordered], sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+    canonical = json.dumps(
+        [_canonical(item) for item in ordered], sort_keys=True, separators=(",", ":"), ensure_ascii=True
+    )
     return hashlib.sha256(canonical.encode("ascii")).hexdigest()

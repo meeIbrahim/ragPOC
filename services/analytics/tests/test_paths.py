@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 
 from analytics.errors import SetupError
-from analytics.paths import CorpusPaths, find_eval_root, resolve_corpus_paths
+from analytics.paths import DRAFTS_NAME, GOLDEN_NAME, CorpusPaths, find_eval_root, resolve_corpus_paths
 
 
 @pytest.fixture
@@ -78,6 +78,4 @@ def test_manifest_whose_parent_directory_is_missing_is_a_setup_error(repo):
 
 
 def test_golden_file_names():
-    from analytics.paths import DRAFTS_NAME, GOLDEN_NAME
-
     assert (GOLDEN_NAME, DRAFTS_NAME) == ("golden.jsonl", "golden.drafts.jsonl")

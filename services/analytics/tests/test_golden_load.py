@@ -1,5 +1,5 @@
 import hashlib
-import json
+import os
 import subprocess
 import sys
 
@@ -28,6 +28,18 @@ def test_directory_is_a_setup_error(tmp_path):
 
     with pytest.raises(SetupError, match="golden.jsonl"):
         read_golden_text(tmp_path / "golden.jsonl")
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root can read anything")
+def test_unreadable_file_is_a_setup_error(tmp_path):
+    path = write(tmp_path, raw_line())
+    path.chmod(0)
+
+    try:
+        with pytest.raises(SetupError, match="golden.jsonl"):
+            read_golden_text(path)
+    finally:
+        path.chmod(0o644)
 
 
 def test_invalid_utf8_is_a_setup_error(tmp_path):

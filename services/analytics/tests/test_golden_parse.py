@@ -310,11 +310,11 @@ def test_problems_are_sorted_by_line():
     assert lines[0] == 1
 
 
-# P10: only "\n" ends a line. A raw U+2028, U+0085 or form feed inside a JSON string (verbatim PDF
+# P10: only "\n" ends a line. A raw U+2028, U+2029 or U+0085 inside a JSON string (verbatim PDF
 # text) must not split the item, and must not shift later line numbers.
 def test_unicode_line_separators_inside_strings_do_not_split_a_line():
-    passage = "a\u2028b\u0085c\x0cd"
-    text = "\n".join([line_unescaped(item(id="a-1", evidence=[{"doc_hash": HASH, "text": passage}])), raw_line(id="b-1", type="x")])
+    passage = "a\u2028b\u2029c\u0085d"
+    text = "\n".join([raw_unicode_line(item(id="a-1", evidence=[{"doc_hash": HASH, "text": passage}])), raw_line(id="b-1", type="x")])
 
     result = parse_golden(text)
 
@@ -322,5 +322,37 @@ def test_unicode_line_separators_inside_strings_do_not_split_a_line():
     assert [p.line for p in result.problems] == [2]
 
 
-def line_unescaped(d: dict) -> str:
-    return json.dumps(d, ensure_ascii=False).replace("\x0c", "\\f")
+def raw_unicode_line(d: dict) -> str:
+    return json.dumps(d, ensure_ascii=False)
+
+
+# P11: draft is reported together with the other problems on the line, not one round later.
+def test_draft_is_reported_alongside_other_problems():
+    result = parse_golden(raw_line(provenance="draft", type="nope"))
+
+    assert len(result.problems) == 2
+    assert any("only allowed in the drafts file" in p.message for p in result.problems)
+    assert any(p.message.startswith("type:") for p in result.problems)
+
+
+# P12: a line json.loads cannot handle is a problem, never a crash.
+@pytest.mark.parametrize("source", ['{"id": ' + "9" * 5000 + "}", "[" * 100000])
+def test_pathological_json_is_a_problem_not_a_crash(source):
+    result = parse_golden("\n".join([raw_line(id="a-1"), source]))
+
+    assert [i.id for i in result.items] == ["a-1"]
+    assert [(p.line, p.message.startswith("invalid JSON")) for p in result.problems] == [(2, True)]
+
+
+# P13: an id with whitespace or a newline never breaks the one-line-per-problem format.
+def test_odd_ids_are_escaped_in_the_problem_string():
+    result = parse_golden("\n".join([raw_line(id="a\nb"), raw_line(id="a\nb")]))
+
+    assert all("\n" not in str(p) for p in result.problems)
+    assert result.problems[0].item_id == "a\nb"
+
+
+def test_empty_id_is_not_tracked_as_a_duplicate():
+    result = parse_golden("\n".join([raw_line(id=""), raw_line(id="")]))
+
+    assert not any("duplicate" in p.message for p in result.problems)
