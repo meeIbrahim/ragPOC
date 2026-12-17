@@ -5,13 +5,13 @@ from analytics.matcher import MATCHER_VERSION, containment, coverage, normalize,
 
 # One entry per MATCHER_VERSION. Behaviour changes without a version bump fail this test; a bump
 # means adding the new hash here.
-PINNED = {"1": "4697add66c9c2d2e3220ac97e3447a5598e9ced58c6cf6a3d698dad31f117e79"}
+PINNED = {"1": "68ac3b47309b235f213431ea13114651264b329b452ba34a34cbe5bdeb609f86"}
 
 NORMALIZE_INPUTS = [
     "The quick\tbrown\r\nFOX",
     'say "hi" — “now”, ’ok’',
-    "ﬁle ＡＢＣ ǰ ΐ",
-    "infor-\nmation infor‐\nmation infor­mation well-known",
+    "ﬁle ＡＢＣ \u01f0 ΐ",
+    "infor-\nmation infor\u2010\nmation infor\u00admation well-known infor-\r\nmation",
     "String::from Rc<T> snake_case Straße José",
     "",
 ]

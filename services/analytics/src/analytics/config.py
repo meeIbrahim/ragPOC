@@ -26,6 +26,8 @@ def load_config(path: Path) -> Config:
         raw = path.read_text(encoding="utf-8")
     except OSError as error:
         raise SetupError(f"{path}: cannot read ({error.strerror or error})") from None
+    except UnicodeDecodeError:
+        raise SetupError(f"{path}: cannot read (not valid UTF-8)") from None
     try:
         data = tomllib.loads(raw)
     except tomllib.TOMLDecodeError as error:
@@ -37,7 +39,9 @@ def load_config(path: Path) -> Config:
             problems.append(f"unknown table [{key}]")
     matcher = data.get("matcher")
     tau: float | None = None
-    if not isinstance(matcher, dict):
+    if "matcher" in data and not isinstance(matcher, dict):
+        problems.append("matcher must be a table")
+    elif not isinstance(matcher, dict):
         problems.append("missing [matcher] table")
     else:
         for key in matcher:

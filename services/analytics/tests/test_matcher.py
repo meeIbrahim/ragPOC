@@ -58,8 +58,10 @@ def test_m9_big_chunk_with_same_vocabulary_scores_below_tau():
 
 def test_m10_chunk_size_alone_changes_nothing():
     p = passage(0, 15)
-    small = prepare_chunk(words(0, 15) + " " + words(0, 20, "x")[:300])
+    small_text = words(0, 15) + " " + "lorem ipsum dolor sit amet " * 17
+    small = prepare_chunk(small_text)
     big = prepare_chunk(words(0, 15) + " " + "lorem ipsum dolor sit amet " * 90)
+    assert 450 <= len(small_text) <= 600
     assert coverage(p, [small]) == 1.0
     assert coverage(p, [big]) == 1.0
 

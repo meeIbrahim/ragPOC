@@ -28,6 +28,7 @@ def test_k1_committed_config_loads():
         ("[matcher]\ntau = true\n", "number"),
         ("[matcher]\ntau = 0\n", "(0, 1]"),
         ("[matcher]\ntau = 1.01\n", "(0, 1]"),
+        ("matcher = 5\n", "must be a table"),
         ("[matcher]\ntau = 0.8\n[other]\nx = 1\n", "other"),
     ],
 )
@@ -55,3 +56,10 @@ def test_k3_tau_one_accepted_and_int_becomes_float(tmp_path):
     config = load_config(write(tmp_path, "[matcher]\ntau = 1\n"))
     assert config.matcher.tau == 1.0
     assert isinstance(config.matcher.tau, float)
+
+
+def test_k2_invalid_utf8(tmp_path):
+    path = tmp_path / "analytics.toml"
+    path.write_bytes(b"[matcher]\ntau=\xff\n")
+    with pytest.raises(SetupError, match="UTF-8"):
+        load_config(path)

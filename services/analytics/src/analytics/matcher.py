@@ -12,9 +12,9 @@ N = 3
 # tests/test_matcher_version.py fails when behaviour changes without a bump.
 MATCHER_VERSION = "1"
 
-_SOFT_HYPHEN = "­"
+_SOFT_HYPHEN = "\u00ad"
 # word char, hyphen (-, U+2010, U+2011), optional blanks, newline, optional whitespace, word char
-_LINE_BREAK_HYPHEN = re.compile(r"(?<=\w)[-‐‑][ \t\r]*\n\s*(?=\w)")
+_LINE_BREAK_HYPHEN = re.compile(r"(?<=\w)[-\u2010\u2011][ \t\r]*\n\s*(?=\w)")
 _TOKEN = re.compile(r"\w+")
 
 
@@ -55,7 +55,7 @@ def prepare_chunk(text: str) -> Chunk:
 
 
 def coverage(passage: Passage, chunks: Sequence[Chunk]) -> float:
-    available = set()
+    available: set[tuple[str, ...]] = set()
     for chunk in chunks:
         available |= chunk.grams
     tokens = passage.tokens

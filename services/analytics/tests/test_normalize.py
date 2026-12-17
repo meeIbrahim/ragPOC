@@ -25,7 +25,7 @@ def test_m3_nfkc_ligature_and_fullwidth():
     assert normalize("ＡＢＣ") == ["abc"]
 
 
-@pytest.mark.parametrize("text", ["ΐ ΰ ﬁnal Σίσυφος", "ǰ ẖ ﬂow", "ǰ ẗ"])
+@pytest.mark.parametrize("text", ["ΐ ΰ ﬁnal Σίσυφος", "\u01f0 \u1e96 ﬂow", "\u01f0 \u1e97"])
 def test_m3_idempotent(text):
     once = normalize(text)
     assert normalize(" ".join(once)) == once
@@ -34,12 +34,12 @@ def test_m3_idempotent(text):
 def test_m3_casefold_result_is_renormalized():
     # U+01F0 casefolds to j + combining caron, which NFKC recomposes; without the second NFKC the
     # token would differ from the NFKC form of the same text.
-    assert normalize("ǰ") == ["ǰ"]
+    assert normalize("\u01f0") == ["\u01f0"]
 
 
 @pytest.mark.parametrize(
     "text",
-    ["infor-\nmation", "infor-  \n  mation", "infor‐\nmation", "infor‑\nmation", "infor-\t\n\tmation"],
+    ["infor-\nmation", "infor-  \n  mation", "infor\u2010\nmation", "infor\u2011\nmation", "infor-\t\n\tmation", "infor-\r\nmation"],
 )
 def test_m4_line_break_hyphen_rejoins(text):
     assert normalize(text) == ["information"]
@@ -47,7 +47,7 @@ def test_m4_line_break_hyphen_rejoins(text):
 
 def test_m4_ordinary_hyphen_splits_and_soft_hyphen_vanishes():
     assert normalize("well-known") == ["well", "known"]
-    assert normalize("infor­mation") == ["information"]
+    assert normalize("infor\u00admation") == ["information"]
 
 
 def test_m5_code_and_non_ascii_tokens():
