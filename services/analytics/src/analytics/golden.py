@@ -163,16 +163,47 @@ def _item(raw: dict[str, Any], problems: list[str]) -> GoldenItem | None:
     return GoldenItem(item_id, question, answer, kind, evidence, tags, provenance)  # type: ignore[arg-type]
 
 
+def _reject_duplicate_keys(duplicates: list[str]):
+    def hook(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+        result: dict[str, Any] = {}
+        for key, value in pairs:
+            if key in result:
+                duplicates.append(f"duplicate key {key!r}")
+            result[key] = value
+        return result
+
+    return hook
+
+
 def parse_golden(text: str, *, allow_draft: bool = False) -> GoldenParse:
     items: list[GoldenItem] = []
     lines: dict[str, int] = {}
     problems: list[Problem] = []
+    first_line_of: dict[str, int] = {}
     for number, source in enumerate(text.splitlines(), start=1):
         if not source.strip():
             continue
         found: list[str] = []
-        item = _item(json.loads(source), found)
-        problems += [Problem(number, None, message) for message in found]
+        try:
+            raw = json.loads(source, object_pairs_hook=_reject_duplicate_keys(found))
+        except json.JSONDecodeError as error:
+            problems.append(Problem(number, None, f"invalid JSON: {error.msg} (column {error.colno})"))
+            continue
+        if not isinstance(raw, dict):
+            problems.append(Problem(number, None, "line must be a JSON object"))
+            continue
+        item_id = raw.get("id") if isinstance(raw.get("id"), str) else None
+        item = _item(raw, found)
+        if item is not None and item.provenance is Provenance.DRAFT and not allow_draft:
+            found.append("provenance 'draft' is only allowed in the drafts file")
+            item = None
+        if item_id is not None:
+            if item_id in first_line_of:
+                found.append(f"duplicate id {item_id}, first on line {first_line_of[item_id]}")
+                item = None
+            else:
+                first_line_of[item_id] = number
+        problems += [Problem(number, item_id, message) for message in found]
         if item is not None:
             items.append(item)
             lines[item.id] = number

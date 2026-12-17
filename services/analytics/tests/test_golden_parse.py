@@ -210,3 +210,129 @@ def test_present_fields_are_checked_even_when_another_field_is_missing():
     assert sorted(messages(line(d))) == sorted(
         ["missing field 'tags'", "type: must be one of single_fact, multi_sentence, multi_doc, unanswerable"]
     )
+
+
+def raw_line(**overrides) -> str:
+    return line(item(**overrides))
+
+
+# P1: a duplicate key is a problem, at the top level and inside an evidence object (edge 1).
+def test_duplicate_top_level_key_is_a_problem():
+    text = raw_line().replace('"type": "single_fact"', '"type": "single_fact", "type": "unanswerable"')
+
+    result = parse_golden(text)
+
+    assert result.items == ()
+    assert [p.message for p in result.problems] == ["duplicate key 'type'"]
+
+
+def test_duplicate_key_inside_an_evidence_object_is_a_problem():
+    text = raw_line().replace(f'"text": "containers are terminated"', '"text": "a", "text": "b"')
+
+    assert [p.message for p in parse_golden(text).problems] == ["duplicate key 'text'"]
+
+
+# P2: every problem on a line is reported (edge 2).
+def test_three_problems_on_one_line_give_three_problems():
+    d = item(type="nope", evidence=[{"doc_hash": "zz", "text": "t"}])
+    d["extra"] = 1
+
+    result = parse_golden(line(d))
+
+    assert len(result.problems) == 3
+    assert {p.line for p in result.problems} == {1}
+
+
+# P3: line numbers are physical 1-based lines; clean items survive a bad neighbour (edge 3).
+def test_line_numbers_and_clean_items_survive_blank_and_malformed_lines():
+    text = "\n".join(
+        [
+            "",
+            raw_line(id="a-1"),
+            "   ",
+            '{"id": "broken", "question": ',
+            raw_line(id="a-2"),
+            raw_line(id="a-3", type="nope"),
+        ]
+    )
+
+    result = parse_golden(text)
+
+    assert [i.id for i in result.items] == ["a-1", "a-2"]
+    assert dict(result.lines) == {"a-1": 2, "a-2": 5}
+    assert [(p.line, p.item_id) for p in result.problems] == [(4, None), (6, "a-3")]
+    assert result.problems[0].message.startswith("invalid JSON")
+
+
+# P4: a line that is not an object (edge 12).
+@pytest.mark.parametrize("source", ["[1, 2]", '"text"', "null", "42", "true"])
+def test_non_object_line_is_a_problem(source):
+    result = parse_golden(source)
+
+    assert result.items == ()
+    assert [p.message for p in result.problems] == ["line must be a JSON object"]
+    assert result.problems[0].item_id is None
+
+
+# P5: first duplicate id wins; the later line is reported against the first (edge 5, PD2).
+def test_duplicate_id_keeps_the_first_and_names_its_line():
+    text = "\n".join([raw_line(id="a-1"), raw_line(id="b-1"), raw_line(id="a-1", question="other")])
+
+    result = parse_golden(text)
+
+    assert [i.id for i in result.items] == ["a-1", "b-1"]
+    assert result.items[0].question != "other"
+    assert [(p.line, p.item_id, p.message) for p in result.problems] == [(3, "a-1", "duplicate id a-1, first on line 1")]
+
+
+def test_a_first_line_with_other_problems_still_owns_its_id():
+    text = "\n".join([raw_line(id="a-1", type="nope"), raw_line(id="a-1")])
+
+    result = parse_golden(text)
+
+    assert result.items == ()
+    assert [(p.line, p.message) for p in result.problems if "duplicate" in p.message] == [
+        (2, "duplicate id a-1, first on line 1")
+    ]
+
+
+# P6: draft provenance only when allowed (edge 6).
+def test_draft_is_a_problem_by_default_and_accepted_when_allowed():
+    text = raw_line(provenance="draft")
+
+    assert [p.message for p in parse_golden(text).problems] == [
+        "provenance 'draft' is only allowed in the drafts file"
+    ]
+    allowed = parse_golden(text, allow_draft=True)
+    assert allowed.problems == ()
+    assert allowed.items[0].provenance is Provenance.DRAFT
+
+
+# P7: blank lines and CRLF change nothing.
+def test_blank_lines_and_crlf_give_the_same_items_as_lf():
+    lf = "\n".join([raw_line(id="a-1"), raw_line(id="b-1")])
+    crlf = "\r\n\r\n".join([raw_line(id="a-1"), raw_line(id="b-1")]) + "\r\n\r\n   \r\n"
+
+    assert parse_golden(crlf).problems == ()
+    assert parse_golden(crlf).items == parse_golden(lf).items
+
+
+# P8: Problem text format.
+def test_problem_string_has_line_id_and_message():
+    result = parse_golden("\n".join([raw_line(id="K_1"), raw_line(id=5)]))
+
+    assert [str(p) for p in result.problems] == [
+        f"1 K_1 {result.problems[0].message}",
+        f"2 - {result.problems[1].message}",
+    ]
+    assert result.problems[0].item_id == "K_1"
+
+
+# P9: problems are sorted by line, then in the order found.
+def test_problems_are_sorted_by_line():
+    text = "\n".join([raw_line(id="a-1", type="x"), "{", raw_line(id="a-1"), raw_line(id="c-1", tags="x")])
+
+    lines = [p.line for p in parse_golden(text).problems]
+
+    assert lines == sorted(lines)
+    assert lines[0] == 1
