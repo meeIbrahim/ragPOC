@@ -157,3 +157,26 @@ with 0 items.
 | `leakage_ngram` | shared-run length that counts as leakage |
 | `full_coverage_min_overlap` | overlap (characters) from which round-trip coverage must be 1.0 |
 | `recipe_configs` | recipe config files, relative to `analytics.toml`; `[rag] chunk_size` and `chunk_overlap` are read from each. Slice 1c adds recipe B's file here |
+
+## Show
+
+```
+uv run analytics golden show ID [--golden PATH] [--drafts PATH] [--corpus PATH] [--manifest PATH]
+```
+
+Prints one item from the golden file or the drafts file (both are always searched; a missing
+drafts file is empty): id, `file:line`, type, provenance, tags, the question and answer, then each
+evidence passage inside about 300 characters of extracted text, widened to whitespace. The passage
+is highlighted with ANSI reverse video on a terminal and with `>>> <<<` when piped or when
+`NO_COLOR` is set. A passage that occurs more than once is listed per occurrence (`[1/2]`,
+`[2/2]`). An `unanswerable` item prints `no evidence (reviewer checks the topic)`.
+
+Passages are located with `matcher.normalize_spans` and `matcher.containment`, the same token
+matching as lint, so a passage lint calls contained is always found. Exit `0` when the item is
+shown and every passage is contained (warnings, such as an id in both files or `provenance: draft`
+in the golden file, go to stderr), `1` for an unknown id (with up to 3 close ids), an item on a
+line that fails the schema, or a passage that is not contained (everything else is still
+printed), `2` for a setup error, including drift: only the documents the item cites are checked
+against the manifest and the installed parser (`corpus drift, run analytics corpus verify`).
+
+The authoring workflow and the review checklist are in `evals/golden.README.md`.
