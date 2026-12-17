@@ -11,7 +11,7 @@ from rag.adapters.sqlite_index_registry import SqliteIndexRegistry
 from rag.core import wiring
 from migration.sqlite_registry_v2 import migrate_registry
 from rag.core.fingerprint import index_name
-from rag.core.fingerprint import collection_name
+from rag.core.fingerprint import collection_name, config_fingerprint
 from rag.core.startup import StartupError, check_collection, check_collections, check_embedding_dim, check_registry
 from rag.transport.status_event import Namespace
 from rag.ingest.service import IngestService
@@ -108,10 +108,29 @@ def test_t5_ingest_routes_each_namespace_to_its_collection_on_one_client(rag_con
     assert indexes[Namespace.USER]._client is indexes[Namespace.EVAL]._client
 
 
-def test_the_query_service_is_wired_to_the_user_collection(rag_config, monkeypatch):
+def test_the_query_service_routes_each_namespace_to_its_collection_on_one_client(rag_config, monkeypatch):
     monkeypatch.setenv("GROQ_API_KEY", "test-key-not-used")
-    user = collection_name(rag_config.rag, Namespace.USER)
-    assert wiring.query_service(rag_config)._index._collection == user
+    indexes = wiring.query_service(rag_config)._indexes
+    assert set(indexes) == set(Namespace)
+    for namespace in Namespace:
+        assert indexes[namespace]._collection == collection_name(rag_config.rag, namespace)
+    assert indexes[Namespace.USER]._client is indexes[Namespace.EVAL]._client
+
+
+def test_the_query_service_gets_max_k_from_the_config(rag_config, monkeypatch):
+    monkeypatch.setenv("GROQ_API_KEY", "test-key-not-used")
+    assert wiring.query_service(rag_config)._settings.max_k == rag_config.rag.max_k
+
+
+def test_the_registry_reader_points_at_the_file_the_consumer_writes(rag_config):
+    reader = wiring.registry_reader(rag_config)
+    assert reader.path == wiring.registry(rag_config).path
+
+
+def test_the_index_status_service_gets_the_fingerprint_and_the_hash_cap(rag_config):
+    service = wiring.index_status_service(rag_config, wiring.registry_reader(rag_config))
+    assert service._fingerprint == config_fingerprint(rag_config.rag)
+    assert service._max_hashes == rag_config.rag.max_document_ids
 
 
 def test_wiring_builds_real_adapters_from_the_given_config(rag_config, monkeypatch):

@@ -133,7 +133,7 @@ def evaluate(config: Config, questions: list[Question], negatives: list[Question
     service = wiring.query_service(config, llm_adapter=_NoLLM())
 
     def run(q: Question) -> Result:
-        hits = service.retrieve(q.question, [], min_score=0.0)
+        hits = service.retrieve(q.question, k=config.rag.top_k, namespace=Namespace.USER, min_score=0.0)
         hashes = [h.hash for h in hits]
         rank = hashes.index(q.expected_hash) + 1 if q.expected_hash in hashes else None
         return Result(q, rank, hits[rank - 1].score if rank else None, hits[0].score if hits else None)

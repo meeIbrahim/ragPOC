@@ -7,11 +7,13 @@ carries the sources and an empty answer, then only answer deltas follow (PRD L16
 
 from __future__ import annotations
 
+import math
 import re
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 
 from rag.ports import DependencyUnavailable, Embedder, Hit, LLM, VectorIndex
+from rag.transport.status_event import Namespace
 
 NO_RELEVANT_ANSWER = "No relevant information was found in the indexed documents."
 
@@ -32,6 +34,7 @@ class QuerySettings:
     min_score: float
     max_query_chars: int
     max_document_ids: int
+    max_k: int
     system_prompt: str
 
 
@@ -66,35 +69,45 @@ def _attribute(value: str) -> str:
 
 
 class QueryService:
-    def __init__(self, embedder: Embedder, index: VectorIndex, llm: LLM, settings: QuerySettings) -> None:
+    def __init__(
+        self, embedder: Embedder, indexes: Mapping[Namespace, VectorIndex], llm: LLM, settings: QuerySettings
+    ) -> None:
         self._embedder = embedder
-        self._index = index
+        self._indexes = indexes
         self._llm = llm
         self._settings = settings
 
-    def retrieve(self, query: str, document_ids: Sequence[str], min_score: float | None = None) -> list[Hit]:
-        """Validated retrieval, best first. min_score overrides the configured threshold (the eval
-        uses 0 to see every score)."""
-        self._validate(query, document_ids)
+    def retrieve(self, query: str, *, k: int, namespace: Namespace, min_score: float) -> list[Hit]:
+        """The top k hits of one namespace, best first, with exactly this k and min_score (S22).
+        No hash filter and no LLM call. Nothing here falls back to the configured top_k or
+        min_score, so a run's parameters are fully explicit."""
+        self._validate_query(query)
+        if not 1 <= k <= self._settings.max_k:
+            raise InvalidQuery(f"k must be between 1 and {self._settings.max_k}")
+        if not math.isfinite(min_score) or min_score < 0:
+            raise InvalidQuery("min_score must be a finite number >= 0")
+        return self._search(query, k, min_score, [], namespace)
+
+    def ask_stream(self, query: str, document_ids: Sequence[str], namespace: Namespace) -> Iterator[Message]:
+        self._validate_query(query)
+        if len(document_ids) > self._settings.max_document_ids:
+            raise InvalidQuery(f"more than {self._settings.max_document_ids} document_ids")
+        hits = self._search(query, self._settings.top_k, self._settings.min_score, document_ids, namespace)
+        return self._answer(query, hits)
+
+    def ask(self, query: str, document_ids: Sequence[str], namespace: Namespace) -> tuple[str, list[Hit]]:
+        messages = list(self.ask_stream(query, document_ids, namespace))
+        return "".join(m.answer for m in messages), messages[0].sources
+
+    def _search(
+        self, query: str, top_k: int, min_score: float, document_ids: Sequence[str], namespace: Namespace
+    ) -> list[Hit]:
         try:
             vector = self._embedder.embed_query(query)
-            hits = self._index.search(
-                vector,
-                self._settings.top_k,
-                self._settings.min_score if min_score is None else min_score,
-                list(document_ids),
-            )
+            hits = self._indexes[namespace].search(vector, top_k, min_score, list(document_ids))
         except DependencyUnavailable as exc:
             raise QueryUnavailable(str(exc)) from exc
         return sorted(hits, key=lambda hit: hit.score, reverse=True)
-
-    def ask_stream(self, query: str, document_ids: Sequence[str]) -> Iterator[Message]:
-        hits = self.retrieve(query, document_ids)
-        return self._answer(query, hits)
-
-    def ask(self, query: str, document_ids: Sequence[str]) -> tuple[str, list[Hit]]:
-        messages = list(self.ask_stream(query, document_ids))
-        return "".join(m.answer for m in messages), messages[0].sources
 
     def _answer(self, query: str, hits: list[Hit]) -> Iterator[Message]:
         yield Message(sources=hits)
@@ -108,10 +121,8 @@ class QueryService:
         except DependencyUnavailable as exc:
             raise QueryUnavailable(str(exc)) from exc
 
-    def _validate(self, query: str, document_ids: Sequence[str]) -> None:
+    def _validate_query(self, query: str) -> None:
         if not query.strip():
             raise InvalidQuery("query is empty")
         if len(query) > self._settings.max_query_chars:
             raise InvalidQuery(f"query is longer than {self._settings.max_query_chars} characters")
-        if len(document_ids) > self._settings.max_document_ids:
-            raise InvalidQuery(f"more than {self._settings.max_document_ids} document_ids")

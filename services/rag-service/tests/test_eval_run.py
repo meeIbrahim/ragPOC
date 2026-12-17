@@ -135,3 +135,17 @@ def test_t22_a_missing_user_collection_exits_2_before_anything_is_published(corp
     err = capsys.readouterr().err
     assert "make run_migrations" in err and collection_name(rag_config.rag, Namespace.USER) in err
     assert requested == [Namespace.USER]
+
+
+def test_t23_the_eval_retrieves_with_the_configured_top_k_in_the_user_namespace_without_a_threshold(monkeypatch):
+    calls = []
+
+    class Service:
+        def retrieve(self, query, **kwargs):
+            calls.append((query, kwargs))
+            return []
+
+    monkeypatch.setattr(run_eval.wiring, "query_service", lambda config, llm_adapter: Service())
+    q = Question("q1", "Which day?", "keeper.txt", "h" * 64)
+    run_eval.evaluate(SimpleNamespace(rag=SimpleNamespace(top_k=5)), [q], [])
+    assert calls == [("Which day?", {"k": 5, "namespace": run_eval.Namespace.USER, "min_score": 0.0})]

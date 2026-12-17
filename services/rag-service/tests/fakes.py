@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator, Sequence
 from types import SimpleNamespace
 
-from rag.ports import Hit, IndexedDocument, IngestFailure, Point, Vector
+from rag.ports import DocumentState, DocumentStatus, Hit, IndexedDocument, IngestFailure, Point, Vector
 from rag.transport.status_event import Namespace
 
 
@@ -171,6 +171,18 @@ class FakeRegistry(_Recorder):
         self._record("clear", namespace)
         self.rows = {key: row for key, row in self.rows.items() if key[1] != namespace}
         self.failures = {key: f for key, f in self.failures.items() if key[1] != namespace}
+
+
+class FakeRegistryReader(_Recorder):
+    """states() answers from `known` (hash -> DocumentState); any other hash is NOT_INDEXED."""
+
+    def __init__(self, known: dict[str, DocumentState] | None = None) -> None:
+        super().__init__()
+        self.known = dict(known or {})
+
+    def states(self, namespace: Namespace, hashes: Sequence[str]) -> list[DocumentState]:
+        self._record("states", namespace, list(hashes))
+        return [self.known.get(h, DocumentState(h, DocumentStatus.NOT_INDEXED)) for h in hashes]
 
 
 class FakeFailureRecorder:

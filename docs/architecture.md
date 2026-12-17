@@ -98,7 +98,8 @@ flowchart TB
 All ports bind to `127.0.0.1`. One shared `config.toml` (compose uses `deploy/config.compose.toml`)
 configures every service. `rag-migrate` is the only step that creates Qdrant collections (one per namespace
 and index fingerprint, plus an alias for the pre-upgrade `pdf-fixed` data); `rag-consumer` and `rag-server`
-only check that both names exist and refuse to start otherwise. The only secret passed through the environment is `GROQ_API_KEY`. The
+only check that both names exist and refuse to start otherwise. `rag-server` also mounts the consumer's registry volume
+and reads it through a read-only SQLite connection to answer `IndexStatus`; it never writes a row. The only secret passed through the environment is `GROQ_API_KEY`. The
 SPA is built by a Node stage in the center image and served from the same origin as the API, so the
 Go API needs no CORS. MinIO allows CORS from `:8080` and from the Vite dev server on `:5173`.
 

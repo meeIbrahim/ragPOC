@@ -34,7 +34,7 @@ INDEX_FIELDS = {"chunk_size", "chunk_overlap", "embedding_model", "embedding_dim
 # Query-time or runtime only (S22). A new RagConfig field fails T4 until it is listed in one set.
 NOT_INDEX_FIELDS = {
     "collection_prefix", "llm_model", "top_k", "call_timeout", "min_score", "embed_batch_size",
-    "reasoning_effort", "max_query_chars", "max_document_ids", "system_prompt", "consumer",
+    "reasoning_effort", "max_query_chars", "max_document_ids", "max_k", "system_prompt", "consumer",
 }
 
 

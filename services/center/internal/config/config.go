@@ -110,6 +110,7 @@ type RAGConfig struct {
 
 	// Read only by the Python RAG service (retrieval, embedding and generation). Go models them
 	// so the shared file has no unknown keys; it does not use or validate them.
+	MaxK             int     `toml:"max_k"`
 	MinScore         float64 `toml:"min_score"`
 	EmbedBatchSize   int     `toml:"embed_batch_size"`
 	QueryInstruction string  `toml:"query_instruction"`

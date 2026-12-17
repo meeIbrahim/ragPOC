@@ -7,9 +7,21 @@ import pytest
 from fakes import FakeEmbedder, FakeIndex
 from support import assert_fingerprint_logged_once
 from rag import server as entry
-from rag.core.fingerprint import collection_name
+from rag.core.fingerprint import collection_name, config_fingerprint
 from rag.ports import DependencyUnavailable
 from rag.transport.status_event import Namespace
+
+
+class FakeReader:
+    """Stands in for SqliteRegistryReader: only the startup check's surface."""
+
+    path = "/data/rag/pdf-fixed-x.db"
+
+    def __init__(self, migrated=True):
+        self.migrated = migrated
+
+    def is_migrated(self):
+        return self.migrated
 
 
 class FakeServer:
@@ -35,17 +47,19 @@ def parts(rag_config, monkeypatch):
         "embedder": FakeEmbedder(dim=4096),
         "index": FakeIndex(),
         "eval_index": FakeIndex(),
+        "reader": FakeReader(),
         "served": [],
         "server": FakeServer(),
     }
+    monkeypatch.setattr(entry.wiring, "registry_reader", lambda config: state["reader"])
     monkeypatch.setattr(entry.wiring, "embedder", lambda config: state["embedder"])
     monkeypatch.setattr(
         entry.wiring, "index", lambda config, namespace: state["index" if namespace is Namespace.USER else "eval_index"]
     )
     monkeypatch.setattr(entry.wiring, "query_service", lambda config, llm: ("query-service", llm))
 
-    def fake_serve(service, port, max_workers):
-        state["served"].append((service, port, max_workers))
+    def fake_serve(service, index_status, port, max_workers):
+        state["served"].append((service, index_status, port, max_workers))
         return state["server"], port
 
     monkeypatch.setattr(entry, "serve", fake_serve)
@@ -54,7 +68,7 @@ def parts(rag_config, monkeypatch):
 
 def test_starts_the_server_on_the_configured_port(parts):
     assert entry.main([]) == 0
-    ((service, llm), port, workers), = parts["served"]
+    (((service, llm), _, port, workers),) = parts["served"]
     assert (service, port, workers) == ("query-service", 50051, 8)
     assert type(llm).__name__ == "GroqLLM"
     assert parts["server"].waited
@@ -138,4 +152,28 @@ def test_logs_the_fingerprint_even_when_the_groq_key_is_unset(parts, rag_config,
     monkeypatch.delenv("GROQ_API_KEY")
     with caplog.at_level(logging.INFO):
         assert entry.main([]) == 2
+    assert_fingerprint_logged_once(caplog, rag_config.rag)
+
+
+def test_t22_an_unmigrated_registry_exits_2_names_the_migration_and_serves_nothing(parts, caplog):
+    parts["reader"].migrated = False
+    with caplog.at_level(logging.ERROR):
+        assert entry.main([]) == 2
+    assert "make run_migrations" in caplog.text and parts["reader"].path in caplog.text
+    assert parts["served"] == []
+
+
+def test_the_registry_check_runs_after_the_collection_check(parts, caplog):
+    parts["index"].exists = False
+    parts["reader"].migrated = False
+    with caplog.at_level(logging.ERROR):
+        assert entry.main([]) == 2
+    assert "collection" in caplog.text and "registry" not in caplog.text
+
+
+def test_the_probe_fingerprint_is_the_logged_one(parts, rag_config, caplog):
+    with caplog.at_level(logging.INFO):
+        assert entry.main([]) == 0
+    (((_, _), index_status, _, _),) = parts["served"]
+    assert index_status.status(Namespace.EVAL, []).fingerprint == config_fingerprint(rag_config.rag)
     assert_fingerprint_logged_once(caplog, rag_config.rag)

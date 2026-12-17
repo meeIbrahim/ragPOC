@@ -115,6 +115,7 @@ def test_parses_the_phase1_keys(tmp_path):
     assert cfg.rag.query_instruction == "Given a question, retrieve passages that answer it"
     assert cfg.rag.reasoning_effort == "low"
     assert (cfg.rag.max_query_chars, cfg.rag.max_document_ids) == (2000, 100)
+    assert cfg.rag.max_k == 50
     assert cfg.rag.system_prompt == "Answer only from the numbered context."
     assert cfg.rag.consumer.max_file_bytes == 10485760
     assert cfg.rag.consumer.allow_skip_dim_check is False
@@ -249,6 +250,11 @@ REJECTIONS = [
     ("unknown reasoning_effort", 'reasoning_effort="low"', 'reasoning_effort="max"', "rag.reasoning_effort"),
     ("zero max_query_chars", "max_query_chars=2000", "max_query_chars=0", "rag.max_query_chars"),
     ("zero max_document_ids", "max_document_ids=100", "max_document_ids=0", "rag.max_document_ids"),
+    ("max_k below 10", "max_k=50", "max_k=9", "rag.max_k"),
+    ("zero max_k", "max_k=50", "max_k=0", "rag.max_k"),
+    ("missing max_k", "max_k=50", "", "rag.max_k"),
+    ("max_k as a boolean", "max_k=50", "max_k=true", "rag.max_k"),
+    ("max_k as a string", "max_k=50", 'max_k="50"', "rag.max_k"),
     ("empty system_prompt", "system_prompt='''Answer only from the numbered context.'''", 'system_prompt=""', "rag.system_prompt"),
     ("zero max_file_bytes", "max_file_bytes=10485760", "max_file_bytes=0", "rag.consumer.max_file_bytes"),
     ("skip marker not a boolean", "max_file_bytes=10485760", 'max_file_bytes=10485760\nallow_skip_dim_check="yes"', "rag.consumer.allow_skip_dim_check"),
@@ -261,6 +267,10 @@ def test_rejects(tmp_path, name, old, new, expected):
     with pytest.raises(ConfigError) as excinfo:
         load(write(tmp_path, broken(old, new)))
     assert expected in str(excinfo.value)
+
+
+def test_max_k_of_exactly_10_is_valid(tmp_path):
+    assert load(write(tmp_path, broken("max_k=50", "max_k=10"))).rag.max_k == 10
 
 
 def test_boundaries_just_above_the_limits_are_valid(tmp_path):
