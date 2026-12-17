@@ -1,0 +1,36 @@
+[project]
+name = "analytics"
+version = "0.1.0"
+description = "Golden-set tools (manifest, matcher, schema, lint) and, from slice 1b, the eval analytics service"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = []
+
+[dependency-groups]
+dev = [
+    "pytest>=8.4.2",
+]
+# The reference extractor, so lint reads documents exactly as the recipes do. On by default;
+# an image that has no rag-service builds with --no-group golden.
+golden = [
+    "rag-service",
+]
+
+[tool.uv]
+default-groups = ["dev", "golden"]
+
+[tool.uv.sources]
+rag-service = { path = "../rag-service", editable = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/analytics"]
+
+[project.scripts]
+analytics = "analytics.cli:main"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
