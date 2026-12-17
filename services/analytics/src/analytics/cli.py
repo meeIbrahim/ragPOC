@@ -2,14 +2,12 @@ import argparse
 import sys
 from collections.abc import Sequence
 from importlib import metadata
+from pathlib import Path
 
-from analytics.extractor import SetupError
+from analytics import corpus
+from analytics.errors import EXIT_OK, EXIT_PROBLEMS, EXIT_USAGE, SetupError
 
-# Every command returns one of these: 0 success (warnings allowed), 1 problems found in the
-# input, 2 usage or setup error.
-EXIT_OK = 0
-EXIT_PROBLEMS = 1
-EXIT_USAGE = 2
+__all__ = ["EXIT_OK", "EXIT_PROBLEMS", "EXIT_USAGE", "build_parser", "main"]
 
 
 def _group(subparsers: "argparse._SubParsersAction[argparse.ArgumentParser]", name: str, help_text: str) -> argparse.ArgumentParser:
@@ -23,11 +21,52 @@ def _group(subparsers: "argparse._SubParsersAction[argparse.ArgumentParser]", na
     return group
 
 
+def _add_path_flags(command: argparse.ArgumentParser) -> None:
+    command.add_argument(
+        "--corpus", type=Path, help="corpus directory (default: evals/corpus above the current folder)"
+    )
+    command.add_argument(
+        "--manifest", type=Path, help="manifest file (default: corpus-manifest.json next to the corpus)"
+    )
+
+
+def _add_corpus_commands(group: argparse.ArgumentParser) -> None:
+    commands = group.add_subparsers(dest="corpus_command")
+    manifest = commands.add_parser(
+        "manifest",
+        help="Write evals/corpus-manifest.json from the corpus files and the README table.",
+        description="Write the corpus manifest. A manifest that would change is not overwritten without --update.",
+    )
+    _add_path_flags(manifest)
+    manifest.add_argument(
+        "--update", action="store_true", help="overwrite a manifest that differs (changes corpus_hash)"
+    )
+    manifest.set_defaults(func=corpus.cmd_manifest)
+
+    verify = commands.add_parser(
+        "verify",
+        help="Check the corpus files and the installed parser against the manifest.",
+        description="Exit 1 on byte, parser or extraction drift; README drift is only a warning.",
+    )
+    _add_path_flags(verify)
+    verify.set_defaults(func=corpus.cmd_verify)
+
+    text = commands.add_parser(
+        "text",
+        help="Print a document's text exactly as the reference parser extracts it.",
+        description="Copy golden evidence from this output, never from the raw file.",
+    )
+    text.add_argument("path", help="manifest name (kubernetes-pods.md) or a path to a file in the corpus directory")
+    _add_path_flags(text)
+    text.set_defaults(func=corpus.cmd_text)
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="analytics", description="Golden-set tools for the RAG eval.")
     parser.add_argument("--version", action="version", version=f"analytics {metadata.version('analytics')}")
     subparsers = parser.add_subparsers(dest="command")
-    _group(subparsers, "corpus", "Corpus manifest and extracted text.")
+    corpus_group = _group(subparsers, "corpus", "Corpus manifest and extracted text.")
+    _add_corpus_commands(corpus_group)
     _group(subparsers, "golden", "Golden set loading, linting and inspection.")
     return parser
 
