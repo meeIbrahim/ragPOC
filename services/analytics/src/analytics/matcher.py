@@ -16,6 +16,7 @@ _SOFT_HYPHEN = "\u00ad"
 # word char, hyphen (-, U+2010, U+2011), optional blanks, newline, optional whitespace, word char
 _LINE_BREAK_HYPHEN = re.compile(r"(?<=\w)[-\u2010\u2011][ \t\r]*\n\s*(?=\w)")
 _TOKEN = re.compile(r"\w+")
+_PIECE = re.compile(r"\s+|\S+")
 
 
 def normalize(text: str) -> list[str]:
@@ -25,6 +26,63 @@ def normalize(text: str) -> list[str]:
     text = text.replace(_SOFT_HYPHEN, "")
     text = _LINE_BREAK_HYPHEN.sub("", text)
     return _TOKEN.findall(text)
+
+
+def _fold(text: str) -> str:
+    folded = unicodedata.normalize("NFKC", text).casefold()
+    return unicodedata.normalize("NFKC", folded).replace(_SOFT_HYPHEN, "")
+
+
+def normalize_spans(text: str) -> list[tuple[str, int, int]]:
+    """normalize(text) with each token's [start, end) span in the original text. A token's span runs
+    from the first to the last original character it came from, so a hyphen-rejoined token covers
+    both raw parts and a ligature token covers exactly the ligature."""
+    chars: list[str] = []
+    starts: list[int] = []
+    ends: list[int] = []
+    # NFKC never composes across whitespace, so each piece can be folded on its own.
+    for piece in _PIECE.finditer(text):
+        raw, offset = piece.group(), piece.start()
+        if raw.isascii():
+            for i, char in enumerate(raw.casefold()):
+                chars.append(char)
+                starts.append(offset + i)
+                ends.append(offset + i + 1)
+            continue
+        whole = _fold(raw)
+        # A base character composes with the combining marks after it, so fold per cluster. Two
+        # tokens in one piece (a.e\u0301te) then never share a span.
+        clusters: list[tuple[int, int]] = []
+        for i, char in enumerate(raw):
+            if clusters and unicodedata.combining(char):
+                clusters[-1] = (clusters[-1][0], i + 1)
+            else:
+                clusters.append((i, i + 1))
+        per_cluster = [_fold(raw[lo:hi]) for lo, hi in clusters]
+        if "".join(per_cluster) == whole:
+            for (lo, hi), folded in zip(clusters, per_cluster):
+                for char in folded:
+                    chars.append(char)
+                    starts.append(offset + lo)
+                    ends.append(offset + hi)
+        else:
+            # Folding does not split at cluster edges: every output character maps to the whole piece.
+            for char in whole:
+                chars.append(char)
+                starts.append(offset)
+                ends.append(piece.end())
+    folded_text = "".join(chars)
+    keep = [True] * len(folded_text)
+    for match in _LINE_BREAK_HYPHEN.finditer(folded_text):
+        for i in range(match.start(), match.end()):
+            keep[i] = False
+    joined = "".join(char for char, kept in zip(chars, keep) if kept)
+    kept_starts = [s for s, kept in zip(starts, keep) if kept]
+    kept_ends = [e for e, kept in zip(ends, keep) if kept]
+    spans = [(m.group(), kept_starts[m.start()], kept_ends[m.end() - 1]) for m in _TOKEN.finditer(joined)]
+    if [token for token, _, _ in spans] != normalize(text):
+        raise RuntimeError("normalize_spans disagrees with normalize")
+    return spans
 
 
 def grams(tokens: Sequence[str]) -> frozenset[tuple[str, ...]]:

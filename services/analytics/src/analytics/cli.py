@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from importlib import metadata
 from pathlib import Path
 
-from analytics import corpus, lint
+from analytics import corpus, lint, show
 from analytics.errors import EXIT_OK, EXIT_PROBLEMS, EXIT_USAGE, SetupError
 
 __all__ = ["EXIT_OK", "EXIT_PROBLEMS", "EXIT_USAGE", "build_parser", "main"]
@@ -78,6 +78,18 @@ def _add_golden_commands(group: argparse.ArgumentParser) -> None:
     _add_path_flags(command)
     command.add_argument("--config", type=Path, help="analytics.toml (default: the one next to the package)")
     command.set_defaults(func=lint.cmd_lint)
+
+    show_command = commands.add_parser(
+        "show",
+        help="Print one golden or drafts item with each passage highlighted in its extracted-text context.",
+        description="Exit 0 when every passage is contained, 1 on an unknown id, a schema failure or a passage "
+        "that is not contained, 2 on a setup error or corpus drift.",
+    )
+    show_command.add_argument("id", metavar="ID", help="item id, looked up in the golden and the drafts file")
+    show_command.add_argument("--golden", type=Path, help="golden file (default: evals/golden.jsonl)")
+    show_command.add_argument("--drafts", type=Path, help="drafts file (default: evals/golden.drafts.jsonl)")
+    _add_path_flags(show_command)
+    show_command.set_defaults(func=show.cmd_show)
 
 
 def build_parser() -> argparse.ArgumentParser:

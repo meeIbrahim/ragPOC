@@ -65,7 +65,7 @@ def test_unknown_command_exits_2(capsys):
 
 def test_import_boundary_keeps_rag_out_of_the_cli():
     result = subprocess.run(
-        [sys.executable, "-c", "import sys, analytics, analytics.cli; assert 'rag' not in sys.modules"],
+        [sys.executable, "-c", "import sys, analytics, analytics.cli, analytics.show; assert 'rag' not in sys.modules"],
         capture_output=True,
         text=True,
     )
