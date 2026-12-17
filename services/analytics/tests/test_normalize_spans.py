@@ -1,5 +1,6 @@
 """normalize_spans (feature 6, N1-N5): tokens equal normalize, each with its span in the original."""
 
+import random
 from pathlib import Path
 
 import pytest
@@ -115,8 +116,6 @@ def test_decomposed_accents_next_to_punctuation_keep_spans_disjoint(text):  # N3
 
 
 def test_random_unicode_heavy_strings_keep_spans_valid():  # N3
-    import random
-
     rng = random.Random(7)
     alphabet = ["a", "Z", "é", "́", "ß", "ﬁ", "Ｆ", ".", "-", "\n", " ", " ", "­", "\r", "‐", "1"]
     for _ in range(3000):
