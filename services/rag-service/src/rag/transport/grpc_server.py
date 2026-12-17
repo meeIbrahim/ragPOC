@@ -116,7 +116,6 @@ class RagEngineServicer(rag_pb2_grpc.RagEngineServiceServicer):
                 if not finished:
                     logger.info("answer stream ended early: the client went away")
 
-
     def Retrieve(self, request: rag_pb2.RetrieveRequest, context: grpc.ServicerContext) -> rag_pb2.RetrieveResponse:
         namespace = _namespace(request.namespace, context)
         try:

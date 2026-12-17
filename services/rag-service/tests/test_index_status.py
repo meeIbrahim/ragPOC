@@ -102,6 +102,17 @@ def test_t15_an_unreadable_file_is_unavailable_without_the_hashes(reader):
     assert H1 not in str(excinfo.value)
 
 
+def test_an_unknown_reason_in_the_file_is_unavailable_not_a_crash(reader, writer):
+    writer.record_failure(failed(H1))
+    conn = sqlite3.connect(reader.path)
+    conn.execute("UPDATE ingest_failures SET reason = 'FROM_THE_FUTURE'")
+    conn.commit()
+    conn.close()
+    with pytest.raises(DependencyUnavailable) as excinfo:
+        reader.states(EVAL, [H1])
+    assert "FROM_THE_FUTURE" not in str(excinfo.value) and H1 not in str(excinfo.value)
+
+
 def test_the_reader_has_no_way_to_write(reader):
     assert not any(hasattr(reader, name) for name in ("register", "record_failure", "clear"))
 

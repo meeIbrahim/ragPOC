@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import os
 import sqlite3
-from datetime import UTC, datetime
 from collections.abc import Sequence
+from datetime import UTC, datetime
 from pathlib import Path
 
 from rag.db.sqlite_manager import BUSY_TIMEOUT_MS, SQLiteManager
@@ -173,7 +173,11 @@ class SqliteRegistryReader:
         except sqlite3.Error as exc:
             # The type name only: a message could carry a hash or a path.
             raise DependencyUnavailable("registry", type(exc).__name__) from exc
-        return [_state(hash, indexed, failures) for hash in hashes]
+        try:
+            return [_state(hash, indexed, failures) for hash in hashes]
+        except ValueError as exc:
+            # A reason this code does not know, written by a newer consumer: not a server bug.
+            raise DependencyUnavailable("registry", "UnknownReason") from exc
 
 
 def _state(hash: str, indexed: set[str], failures: dict[str, tuple[int, str, int]]) -> DocumentState:
