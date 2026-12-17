@@ -65,7 +65,7 @@ To run the whole stack in containers, use `make stack` (`rag-consumer` and `rag-
 
 The registry of indexed documents is one SQLite file per index configuration: `<[sqlite].dir>/<[rag].collection_prefix>-<fingerprint>.db`. For the default recipe that is `pdf-fixed-c988179ffe06.db`. The fingerprint is logged at startup (`index fingerprint ...`). It has two tables:
 - `indexed_documents`, keyed on `(hash, namespace)`. A row means the document is fully indexed in that namespace (`user` or `eval`).
-- `ingest_failures`, keyed on `(hash, namespace)`. It holds the last failure only, and a failure of an older attempt never replaces a newer one. Nothing writes it yet.
+- `ingest_failures`, keyed on `(hash, namespace)`. It holds the last failure only, and a failure of an older attempt never replaces a newer one. The consumer writes it (see "Namespaces in the consumer").
 
 Because the file name carries the fingerprint, changing an index input (chunk size, overlap, embedding model or dimension, query instruction) starts with an empty registry, so documents are re-ingested and not skipped.
 
@@ -129,6 +129,12 @@ docker compose --profile app run --rm rag-migrate
 ```
 
 `reset_index` only clears the `user` collection and `user` rows. `eval` rows cannot be cleared until the eval tooling lands, and nothing writes them yet.
+
+## Namespaces in the consumer
+
+An ingest event names a `namespace` (`user` or `eval`; a missing one means `user`). The consumer checks the registry, writes the points and registers the row in that namespace only, so the same file sent as `user` and as `eval` is indexed twice, in two collections. Every status event echoes the namespace of its ingest event.
+
+Before the consumer publishes a `FAILED` status, including `POISON_MESSAGE`, it writes the failure to `ingest_failures`. If that write fails (disk full, a read-only file, a lock held longer than the busy timeout), the consumer publishes nothing, stops reading and claiming, and retries the record and then the publish until both go through. The job is not run again. A consumer that logs `still cannot be recorded` is in this state: fix the disk or the file, and it resumes on its own. If the process dies meanwhile, the entry is reclaimed after `min_idle` and the job runs again. The stub consumer (`--mode`) records nothing.
 
 ## Re-indexing
 
