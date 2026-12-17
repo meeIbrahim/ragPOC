@@ -16,3 +16,13 @@ def test_real_readme_table_names_exactly_the_corpus_files():  # C7
     assert sorted(rows) == [p.name for p in corpus.corpus_files(CORPUS)]
     assert len(rows) == 4
     assert all(row.source_url.startswith("https://") for row in rows.values())
+
+
+def test_committed_manifest_verifies_with_default_paths(run_cli, monkeypatch):  # C6
+    # Fails on any corpus byte change, parser (pypdf) bump or extraction drift.
+    monkeypatch.chdir(Path(__file__).resolve().parents[1])
+
+    code, out, err = run_cli("corpus", "verify")
+
+    assert code == 0, err
+    assert out.splitlines()[0] == "corpus ok (4 documents)"

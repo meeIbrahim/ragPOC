@@ -1,0 +1,37 @@
+{
+  "documents": [
+    {
+      "doc_hash": "b43448a88391591f9cf82b25553df00faf47a2752a873185fcdd1156eebdb990",
+      "license": "Public domain in the US; Project Gutenberg licence text kept in the file",
+      "path": "jekyll-and-hyde.txt",
+      "source_url": "https://www.gutenberg.org/ebooks/43",
+      "text_sha256": "b43448a88391591f9cf82b25553df00faf47a2752a873185fcdd1156eebdb990",
+      "title": "The Strange Case of Dr Jekyll and Mr Hyde, Robert Louis Stevenson, Project Gutenberg eBook #43"
+    },
+    {
+      "doc_hash": "dbc592a96241fb0be96b797e704a5f8ceabc7531db7ef831539f10d132457792",
+      "license": "CC BY 4.0, \u00a9 The Kubernetes Authors",
+      "path": "kubernetes-pods.md",
+      "source_url": "https://github.com/kubernetes/website/blob/main/content/en/docs/concepts/workloads/pods/_index.md",
+      "text_sha256": "dbc592a96241fb0be96b797e704a5f8ceabc7531db7ef831539f10d132457792",
+      "title": "Kubernetes documentation: Pods"
+    },
+    {
+      "doc_hash": "3c31f46fee98cac0c4323453e5109291a213b4de7fef8c058af9bf67f717433c",
+      "license": "US Government work, public domain in the US",
+      "path": "nist-csf-2.0.pdf",
+      "source_url": "https://nvlpubs.nist.gov/nistpubs/CSWP/NIST.CSWP.29.pdf",
+      "text_sha256": "ab2aec290d67a4b45e6d5cd00e03907aabb8d63661d7f0e4c1eb2330e9316157",
+      "title": "The NIST Cybersecurity Framework (CSF) 2.0, NIST CSWP 29, 2024-02-26"
+    },
+    {
+      "doc_hash": "873724c6862ad0cc447becf0e818eb39a324c5d4bfa26ef721286aae1941c0ba",
+      "license": "MIT or Apache-2.0",
+      "path": "rust-ownership.md",
+      "source_url": "https://github.com/rust-lang/book/blob/main/src/ch04-01-what-is-ownership.md",
+      "text_sha256": "873724c6862ad0cc447becf0e818eb39a324c5d4bfa26ef721286aae1941c0ba",
+      "title": "The Rust Programming Language, 4.1 What Is Ownership?"
+    }
+  ],
+  "parser_version": "pypdf==6.16.2;langchain-text-splitters==1.1.2"
+}
