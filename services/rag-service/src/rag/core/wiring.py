@@ -70,15 +70,17 @@ def ingest_service(config: Config) -> IngestService:
 
 def query_service(config: Config, llm_adapter: LLM | None = None) -> QueryService:
     """llm_adapter defaults to Groq; the retrieval eval passes its own (it never calls the LLM)."""
+    client = qdrant_manager.build_client(config)
     return QueryService(
         embedder=embedder(config),
-        index=index(config, Namespace.USER),
+        indexes={namespace: index(config, namespace, client) for namespace in Namespace},
         llm=llm_adapter if llm_adapter is not None else llm(config),
         settings=QuerySettings(
             top_k=config.rag.top_k,
             min_score=config.rag.min_score,
             max_query_chars=config.rag.max_query_chars,
             max_document_ids=config.rag.max_document_ids,
+            max_k=config.rag.max_k,
             system_prompt=config.rag.system_prompt,
         ),
     )

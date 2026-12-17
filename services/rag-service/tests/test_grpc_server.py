@@ -10,12 +10,18 @@ from grpc_reflection.v1alpha import reflection_pb2, reflection_pb2_grpc
 from fakes import FakeEmbedder, FakeIndex, FakeLLM
 from generated import rag_pb2, rag_pb2_grpc
 from rag.ports import DependencyUnavailable, Hit
+from rag.transport.status_event import Namespace
 from rag.query.service import NO_RELEVANT_ANSWER, QueryService, QuerySettings
 from rag.transport.grpc_server import SERVICE_NAME, serve
 
 H1 = "a" * 64
 HIT = Hit(H1, "guide.md", 2, "chunk text", 0.75)
-SETTINGS = QuerySettings(top_k=5, min_score=0.0, max_query_chars=100, max_document_ids=3, system_prompt="S")
+SETTINGS = QuerySettings(top_k=5, min_score=0.0, max_query_chars=100, max_document_ids=3, max_k=20, system_prompt="S")
+
+
+def indexes_for(user_index, eval_index=None):
+    """Both namespaces; the eval index is empty unless a test passes one."""
+    return {Namespace.USER: user_index, Namespace.EVAL: eval_index or FakeIndex(())}
 
 
 class SlowLLM:
@@ -42,7 +48,7 @@ def make_stub():
     def start(hits=(HIT,), llm=None, index_error=None):
         index = FakeIndex(hits)
         index.error = index_error
-        service = QueryService(FakeEmbedder(), index, llm or FakeLLM(["An ", "answer."]), SETTINGS)
+        service = QueryService(FakeEmbedder(), indexes_for(index), llm or FakeLLM(["An ", "answer."]), SETTINGS)
         server, port = serve(service, port=0, max_workers=4, host="127.0.0.1")
         servers.append(server)
         channel = grpc.insecure_channel(f"127.0.0.1:{port}")
@@ -142,7 +148,7 @@ def test_a_cancelled_stream_is_logged(make_stub, caplog):
 def test_calls_beyond_max_workers_are_rejected_not_queued():
     llm = SlowLLM()
     index = FakeIndex((HIT,))
-    service = QueryService(FakeEmbedder(), index, llm, SETTINGS)
+    service = QueryService(FakeEmbedder(), indexes_for(index), llm, SETTINGS)
     server, port = serve(service, port=0, max_workers=1, host="127.0.0.1")
     try:
         stub = rag_pb2_grpc.RagEngineServiceStub(grpc.insecure_channel(f"127.0.0.1:{port}"))

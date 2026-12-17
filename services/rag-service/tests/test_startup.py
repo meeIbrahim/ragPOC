@@ -108,10 +108,18 @@ def test_t5_ingest_routes_each_namespace_to_its_collection_on_one_client(rag_con
     assert indexes[Namespace.USER]._client is indexes[Namespace.EVAL]._client
 
 
-def test_the_query_service_is_wired_to_the_user_collection(rag_config, monkeypatch):
+def test_the_query_service_routes_each_namespace_to_its_collection_on_one_client(rag_config, monkeypatch):
     monkeypatch.setenv("GROQ_API_KEY", "test-key-not-used")
-    user = collection_name(rag_config.rag, Namespace.USER)
-    assert wiring.query_service(rag_config)._index._collection == user
+    indexes = wiring.query_service(rag_config)._indexes
+    assert set(indexes) == set(Namespace)
+    for namespace in Namespace:
+        assert indexes[namespace]._collection == collection_name(rag_config.rag, namespace)
+    assert indexes[Namespace.USER]._client is indexes[Namespace.EVAL]._client
+
+
+def test_the_query_service_gets_max_k_from_the_config(rag_config, monkeypatch):
+    monkeypatch.setenv("GROQ_API_KEY", "test-key-not-used")
+    assert wiring.query_service(rag_config)._settings.max_k == rag_config.rag.max_k
 
 
 def test_wiring_builds_real_adapters_from_the_given_config(rag_config, monkeypatch):

@@ -17,6 +17,7 @@ from grpc_reflection.v1alpha import reflection
 from generated import rag_pb2, rag_pb2_grpc
 from rag.ports import Hit
 from rag.query.service import InvalidQuery, QueryService, QueryUnavailable
+from rag.transport.status_event import Namespace
 
 logger = logging.getLogger(__name__)
 
@@ -46,7 +47,7 @@ class RagEngineServicer(rag_pb2_grpc.RagEngineServiceServicer):
 
     def Ask(self, request: rag_pb2.AskRequest, context: grpc.ServicerContext) -> rag_pb2.AskResponse:
         try:
-            answer, hits = self._service.ask(request.query, list(request.document_ids))
+            answer, hits = self._service.ask(request.query, list(request.document_ids), Namespace.USER)
         except Exception as exc:
             _abort(context, exc)
         return rag_pb2.AskResponse(answer=answer, context_used=[_source(h) for h in hits])
@@ -57,7 +58,7 @@ class RagEngineServicer(rag_pb2_grpc.RagEngineServiceServicer):
         messages = None
         finished = False
         try:
-            messages = self._service.ask_stream(request.query, list(request.document_ids))
+            messages = self._service.ask_stream(request.query, list(request.document_ids), Namespace.USER)
             for message in messages:
                 if not context.is_active():
                     break
