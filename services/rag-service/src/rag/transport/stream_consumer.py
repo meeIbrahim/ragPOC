@@ -318,6 +318,7 @@ class StreamConsumer:
             event.attempts,
             retryable=False,
             reason=Reason.POISON_MESSAGE,
+            namespace=event.namespace,
             detail=f"delivered {deliveries} times, threshold {self._settings.poison_threshold}",
         )
         self._finish(entry_id, status, started=self._clock())
@@ -414,10 +415,17 @@ class StreamConsumer:
     def _status_for(event: IngestEvent, outcome: Outcome) -> StatusEvent:
         # attempts is echoed from the event, never counted here (L12).
         if isinstance(outcome, Indexed):
-            return StatusEvent.indexed(event.hash, event.attempts, chunk_count=outcome.chunk_count)
+            return StatusEvent.indexed(
+                event.hash, event.attempts, chunk_count=outcome.chunk_count, namespace=event.namespace
+            )
         assert isinstance(outcome, Failed)
         return StatusEvent.failed(
-            event.hash, event.attempts, retryable=outcome.retryable, reason=outcome.reason, detail=outcome.detail
+            event.hash,
+            event.attempts,
+            retryable=outcome.retryable,
+            reason=outcome.reason,
+            detail=outcome.detail,
+            namespace=event.namespace,
         )
 
     def _publish(self, status: StatusEvent, started: float) -> bool:

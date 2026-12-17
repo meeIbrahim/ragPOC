@@ -859,3 +859,29 @@ def test_a_hostname_with_undecodable_bytes_gives_a_name_that_survives_redis(monk
     name = new_consumer_name()
     assert name == name.encode("utf-8").decode("utf-8")  # round-trips unchanged
     assert name.startswith("h") and "/ingest/" in name
+
+
+# ---- feature 7: the status event echoes the ingest event's namespace (T7)
+
+@pytest.mark.parametrize("namespace", ["user", "eval"])
+@pytest.mark.parametrize(
+    "outcome",
+    [Indexed(3), Failed(True, Reason.INTERNAL, "boom"), Failed(False, Reason.CORRUPT_FILE, "bad")],
+    ids=["indexed", "failed-retryable", "failed-permanent"],
+)
+def test_t7_a_job_status_echoes_the_namespace_of_its_event(namespace, outcome):
+    consumer, redis, *_ = build(outcome=outcome)
+    redis.reads = [[[STREAM, [entry("1-0", namespace=namespace)]]]]
+    consumer.read_once()
+    (status,) = published(redis)
+    assert status["namespace"] == namespace
+
+
+@pytest.mark.parametrize("namespace", ["user", "eval"])
+def test_t7_a_poison_report_echoes_the_namespace_of_its_event(namespace):
+    consumer, redis, *_ = build()
+    redis.pending = {"1-0": 4}
+    redis.claims = [["0-0", [entry("1-0", attempts=2, namespace=namespace)]], ["0-0", []]]
+    consumer.recover_once()
+    (status,) = published(redis)
+    assert (status["reason"], status["namespace"]) == ("POISON_MESSAGE", namespace)
