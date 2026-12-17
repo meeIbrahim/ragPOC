@@ -42,7 +42,8 @@ def ensure_collections(rag: RagConfig, client, count_rows: Callable[[Namespace],
             raise RuntimeError(
                 f"collection {name!r} is missing, but the registry has {row_count} {namespace.value} "
                 "document row(s) that say they are indexed. Either restore the Qdrant data, or clear "
-                "the rows with `make reset_index ARGS=--yes`, run `make run_migrations` again and "
+                f"the rows with `make reset_index ARGS=\"--namespace {namespace.value} --yes\"`, run "
+                "`make run_migrations` again and "
                 "re-ingest the documents."
             )
         else:
