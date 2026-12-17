@@ -5,12 +5,27 @@ and format. Extraction goes through analytics.extractor, called via the module s
 one place.
 """
 
+import argparse
 import hashlib
+import sys
 from collections.abc import Callable
 from pathlib import Path
 
 from analytics import extractor
-from analytics.manifest import CORPUS_README, Document, Manifest, make_manifest
+from analytics.errors import SetupError
+from analytics.errors import EXIT_OK, EXIT_PROBLEMS
+from analytics.manifest import (
+    CORPUS_README,
+    Document,
+    Manifest,
+    ManifestError,
+    corpus_hash,
+    diff,
+    load_manifest,
+    make_manifest,
+    write_atomic,
+)
+from analytics.paths import CorpusPaths, resolve_corpus_paths
 from analytics.readme_table import NOT_FOUND, read_readme
 
 Progress = Callable[[int, int, str], None]
@@ -86,3 +101,67 @@ def build_manifest(corpus_dir: Path, parser_version: str, progress: Progress) ->
     if problems:
         return None, problems
     return make_manifest(parser_version, documents), []
+
+
+# --- commands ------------------------------------------------------------------------------------
+
+DIFFERS = "manifest differs, rerun with --update (changes corpus_hash and invalidates golden versions tied to the old one)"
+
+
+def _err(*lines: str) -> None:
+    for line in lines:
+        print(line, file=sys.stderr)
+
+
+def _progress(index: int, total: int, name: str) -> None:
+    _err(f"[{index}/{total}] {name}")
+
+
+def _setup(args: argparse.Namespace) -> tuple[str, CorpusPaths]:
+    """The exit-2 checks every command runs first, in this order (spec requirement 10)."""
+    extractor.require_reference_extractor()
+    parser_version = extractor.reference_parser_version()
+    paths = resolve_corpus_paths(args.corpus, args.manifest, Path.cwd())
+    if paths.manifest.is_dir():
+        raise SetupError(f"manifest path is a directory: {paths.manifest}")
+    return parser_version, paths
+
+
+def cmd_manifest(args: argparse.Namespace) -> int:
+    parser_version, paths = _setup(args)
+    if not corpus_files(paths.corpus):
+        raise SetupError(f"no documents in {paths.corpus} (only {CORPUS_README})")
+    existing: Manifest | None = None
+    malformed = False
+    if paths.manifest.exists():
+        try:
+            existing = load_manifest(paths.manifest)
+        except ManifestError:
+            if not args.update:
+                raise
+            malformed = True
+
+    manifest, problems = build_manifest(paths.corpus, parser_version, _progress)
+    if manifest is None:
+        _err(*problems)
+        return EXIT_PROBLEMS
+
+    hash_line = f"corpus_hash: {corpus_hash(manifest)}"
+    if existing is None:
+        write_atomic(paths.manifest, manifest)
+        print("replaced malformed manifest" if malformed else f"wrote {paths.manifest} ({len(manifest.documents)} documents)")
+        print(hash_line)
+        return EXIT_OK
+    if existing == manifest:
+        print("manifest unchanged")
+        print(hash_line)
+        return EXIT_OK
+    changes = diff(existing, manifest)
+    if not args.update:
+        _err(*changes, DIFFERS)
+        return EXIT_PROBLEMS
+    write_atomic(paths.manifest, manifest)
+    print(*changes, sep="\n")
+    print(f"updated {paths.manifest} ({len(manifest.documents)} documents)")
+    print(hash_line)
+    return EXIT_OK
