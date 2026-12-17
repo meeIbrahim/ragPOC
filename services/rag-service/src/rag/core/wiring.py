@@ -31,7 +31,7 @@ def embedder(config: Config) -> OllamaEmbedder:
 
 
 def index(config: Config, namespace: Namespace, client: QdrantClient | None = None) -> QdrantIndex:
-    return QdrantIndex(client or qdrant_manager.build_client(config), collection=collection_name(config.rag, namespace))
+    return QdrantIndex(client if client is not None else qdrant_manager.build_client(config), collection=collection_name(config.rag, namespace))
 
 
 def registry(config: Config) -> SqliteIndexRegistry:

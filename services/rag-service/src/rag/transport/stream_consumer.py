@@ -396,6 +396,7 @@ class StreamConsumer:
                     entry_id,
                     status.hash,
                     type(exc).__name__,
+                    exc_info=True,  # the traceback holds no document text
                 )
                 self._hold(entry_id, status, record_pending=True)
                 return False
@@ -410,7 +411,8 @@ class StreamConsumer:
         self._held_failures = 0
 
     def _record(self, status: StatusEvent) -> None:
-        assert status.reason is not None and status.retryable is not None
+        if status.reason is None or status.retryable is None:
+            raise ValueError("a FAILED status needs a reason and retryable")  # StatusEvent guarantees both
         self._failures.record_failure(
             IngestFailure(
                 hash=status.hash,
@@ -436,6 +438,7 @@ class StreamConsumer:
                 return False
             # Written once per hold: a publish that fails next must not write it again.
             self._held = (entry_id, status, False)
+            self._held_failures = 0
         try:
             self._publisher.publish(status)
         except RedisError as exc:

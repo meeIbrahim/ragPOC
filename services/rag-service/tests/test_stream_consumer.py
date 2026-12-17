@@ -1012,3 +1012,19 @@ def test_an_unexpected_error_from_the_recorder_does_not_end_the_process():
     consumer.failures.errors = [RuntimeError("not a sqlite error")]
     drive(consumer, redis, [[[STREAM, [entry("1-0")]]]])
     assert "ack:1-0" in redis.log
+
+
+def test_the_publish_warning_is_logged_after_the_record_needed_retries(caplog):
+    consumer, redis, *_ = failing_job()
+    consumer.failures.errors = [DISK_FULL, DISK_FULL]  # the first try and one retry fail
+    redis.xadd_errors = [RedisConnectionError("down")]  # then the first publish retry fails
+    with caplog.at_level("WARNING"):
+        drive(consumer, redis, [[[STREAM, [entry("1-0")]]]])
+    assert [r for r in caplog.records if "still cannot be published" in r.getMessage()]
+
+
+def test_an_unexpected_recorder_error_while_held_does_not_end_the_process():
+    consumer, redis, *_ = failing_job()
+    consumer.failures.errors = [DISK_FULL, RuntimeError("bug")]
+    drive(consumer, redis, [[[STREAM, [entry("1-0")]]]])
+    assert "ack:1-0" in redis.log

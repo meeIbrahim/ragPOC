@@ -128,7 +128,7 @@ docker compose --profile app run --rm rag-migrate python -m rag.tools.reset_inde
 docker compose --profile app run --rm rag-migrate
 ```
 
-`reset_index` only clears the `user` collection and `user` rows. `eval` rows cannot be cleared until the eval tooling lands, and nothing writes them yet.
+`reset_index` only clears the `user` collection and `user` rows. `eval` rows cannot be cleared until the eval tooling lands, and nothing in the service clears them yet.
 
 ## Namespaces in the consumer
 
