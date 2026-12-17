@@ -6,7 +6,8 @@ import pytest
 
 from analytics.config import default_config_path, load_config
 from analytics.errors import SetupError
-from analytics.roundtrip import ChunkConfig, load_chunk_configs
+from analytics.matcher import normalize
+from analytics.roundtrip import ChunkConfig, PlacementError, load_chunk_configs, place_chunks, split_document
 
 
 def recipe(tmp_path, body: str, name: str = "recipe.toml"):
@@ -62,3 +63,75 @@ def test_u1_matcher_and_roundtrip_do_not_load_rag():
     code = "import sys, analytics.matcher, analytics.roundtrip; assert 'rag' not in sys.modules, 'rag loaded'"
     result = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
+
+
+def real_split(text: str, name: str, size: int, overlap: int) -> list[str]:
+    return split_document(text, name, ChunkConfig("test.toml", size, overlap))
+
+
+def words(prefix: str, count: int) -> str:
+    return " ".join(f"{prefix}{i}" for i in range(count))
+
+
+def test_x1_real_split_output_is_placed_in_order_and_covers_every_token():
+    markdown = "# Title\n\n" + "\n\n".join(f"## Part {n}\n\n{words(f'm{n}w', 40)}." for n in range(6))
+    plain = "\n\n".join(words(f"p{n}w", 35) + "." for n in range(6))
+    for name, text in (("doc.md", markdown), ("doc.txt", plain)):
+        tokens = normalize(text)
+        chunks = real_split(text, name, 200, 30)
+        assert len(chunks) > 3
+        placed = place_chunks(text, tokens, chunks)
+        assert [c.index for c in placed] == list(range(len(chunks)))
+        starts = [c.start for c in placed]
+        assert starts == sorted(starts) and len(set(starts)) == len(starts)
+        covered = set()
+        for c in placed:
+            assert tokens[c.start : c.end] == normalize(chunks[c.index])
+            covered.update(range(c.start, c.end))
+        assert covered == set(range(len(tokens)))
+
+
+def test_x2_repeated_text_places_the_second_chunk_on_the_second_occurrence():
+    paragraph = "the same paragraph repeats here with enough words to matter"
+    text = paragraph + "\n\n" + paragraph
+    placed = place_chunks(text, normalize(text), [paragraph, paragraph])
+    n = len(normalize(paragraph))
+    assert [(c.start, c.end) for c in placed] == [(0, n), (n, 2 * n)]
+
+
+def test_x2_tokenless_chunk_is_skipped_and_keeps_its_index_gap():
+    text = "alpha beta gamma delta\n\n!!!\n\nepsilon zeta eta theta"
+    placed = place_chunks(text, normalize(text), ["alpha beta gamma delta", "!!!", "epsilon zeta eta theta"])
+    assert [c.index for c in placed] == [0, 2]
+
+
+CUT_TEXT = "the quick brown fox jumped over the lazy dog because the infor-\nmation about the fence was wrong today"
+
+
+def test_x3_a_cut_edge_token_is_placed():
+    chunks = ["the quick brown fox jumped over the lazy dog because the infor-", "mation about the fence was wrong today"]
+    tokens = normalize(CUT_TEXT)
+    assert "information" in tokens
+    placed = place_chunks(CUT_TEXT, tokens, chunks)
+    assert [(c.start, c.end) for c in placed] == [(0, 12), (11, 18)]
+
+
+def test_x3_a_foreign_token_inside_a_chunk_raises_with_the_chunk_index():
+    chunks = ["the quick brown fox jumped over the lazy dog because the infor-", "mation about the fence was wrong today"]
+    tokens = normalize(CUT_TEXT)
+    tokens[tokens.index("fence")] = "gate"
+    with pytest.raises(PlacementError) as error:
+        place_chunks(CUT_TEXT, tokens, chunks)
+    assert error.value.index == 1
+    assert "chunk 1" in str(error.value) and "do not match" in str(error.value)
+
+
+def test_x3_a_cut_edge_must_be_a_prefix_or_suffix_of_the_document_token():
+    chunks = ["the quick brown fox jumped over the lazy dog because the XYZ-", "mation about the fence was wrong today"]
+    with pytest.raises(PlacementError):
+        place_chunks(CUT_TEXT, normalize(CUT_TEXT), chunks)
+
+
+def test_x3_a_chunk_that_is_not_in_the_text_raises():
+    with pytest.raises(PlacementError, match="chunk 0.*not found in the text"):
+        place_chunks("alpha beta gamma", normalize("alpha beta gamma"), ["delta epsilon zeta"])
