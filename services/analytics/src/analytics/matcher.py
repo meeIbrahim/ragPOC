@@ -105,3 +105,41 @@ def first_hit_rank(passages: Sequence[Passage], chunks: Sequence[Chunk], tau: fl
         if hit_at_k(passages, chunks, k, tau):
             return k
     return None
+
+
+@dataclass(frozen=True)
+class Containment:
+    occurrences: tuple[int, ...]
+    matched_prefix: int
+    prefix_at: int | None
+    expected: str | None
+    found: str | None
+
+    @property
+    def contained(self) -> bool:
+        return len(self.occurrences) > 0
+
+
+def containment(passage: Passage, doc_tokens: Sequence[str]) -> Containment:
+    """Contiguous occurrences of the passage in the document, plus the longest passage prefix found
+    anywhere, which lint turns into a mismatch hint. Token indices only."""
+    tokens = passage.tokens
+    occurrences: list[int] = []
+    best_len = 0
+    best_at: int | None = None
+    for start, token in enumerate(doc_tokens):
+        if token != tokens[0]:
+            continue
+        length = 1
+        while length < len(tokens) and start + length < len(doc_tokens) and doc_tokens[start + length] == tokens[length]:
+            length += 1
+        if length == len(tokens):
+            occurrences.append(start)
+        if length > best_len:
+            best_len, best_at = length, start
+    if occurrences:
+        return Containment(tuple(occurrences), len(tokens), occurrences[0], None, None)
+    found = None
+    if best_at is not None and best_at + best_len < len(doc_tokens):
+        found = doc_tokens[best_at + best_len]
+    return Containment((), best_len, best_at, tokens[best_len], found)
