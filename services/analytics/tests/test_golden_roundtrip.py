@@ -52,7 +52,7 @@ def test_g1_committed_golden_loads_and_every_chunk_config_round_trips_on_the_rea
                     assert problems == [], f"{item.id}: {problems}"
 
 
-def test_g2_golden_lint_on_the_real_repo_exits_0_with_the_empty_set_warning():
+def test_g2_golden_lint_on_the_real_repo_exits_0_with_a_non_empty_set():
     env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
     for folder in (ANALYTICS, REPO):
         result = subprocess.run(
@@ -60,5 +60,5 @@ def test_g2_golden_lint_on_the_real_repo_exits_0_with_the_empty_set_warning():
             cwd=folder, capture_output=True, text=True, env=env,
         )
         assert result.returncode == 0, (folder, result.stderr)
-        assert "warning: golden.jsonl has 0 items" in result.stderr
+        assert "has 0 items" not in result.stderr
         assert "golden_version" in result.stdout

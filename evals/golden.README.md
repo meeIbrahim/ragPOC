@@ -58,8 +58,17 @@ used, so edits never rewrite old results.
 
 ## NIST floor
 
-_To be filled by spike #10a (NIST CSF 2.0, a PDF): whether passages from PDF text are reliable
-enough to author, and the minimum item count the NIST document must reach._
+Spike #10a (2026-12-18) ran `golden lint --drafts` on 5 throwaway passages from
+`nist-csf-2.0.pdf`. All 5 passed lint, and the extracted text showed no split words. Lint passes
+two kinds of passage that are still bad evidence, so the reviewer must reject them by hand:
+
+- **Passages that cross a page break.** Each page header (`NIST CSWP 29 ... February 26, 2024 <n>`)
+  sits inline in the extracted text, so a passage across a page boundary contains it.
+- **Passages from a table.** Cells come out line by line. A single cell can look contiguous, but
+  rows of the Tier table interleave their two columns.
+
+**NIST floor: 4 items.** Write NIST items from prose passages that stay on one page and are not in a
+table. Feature 11 must reach at least this floor. Lint is not loosened to make NIST passages pass.
 
 ## Frozen golden version
 
