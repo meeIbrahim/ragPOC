@@ -72,7 +72,7 @@ table. Feature 11 must reach at least this floor. Lint is not loosened to make N
 
 ## Frozen golden version
 
-Golden set v1 was frozen on 2026-12-22 with 25 items.
+Golden set v1 was frozen by feature 11 (golden-freeze-v1) on 2026-12-22 with 25 items.
 
 - `golden_version`: `8aee0f4038f0dc61b8393ac261d3becd73a688f3ec3a16c21eaf2c6699b155ad`
 - `corpus_hash`: `fe11986cf5aebff845e5dd584130b3f59938c7a05bf9bc82179b7b36efa90dd2`
