@@ -1,7 +1,7 @@
 # Epic: rag-eval-recipe-contracts
 
 **Created**: 2026-12-16
-**Status**: planning
+**Status**: done (features 1-9 merged into rag_eval, last 368700f)
 **Owner**: Muhammad Ibrahim
 **Source**: `docs/rag-eval-prd.md` rev 3.1, slice 1a ("Recipe contracts")
 
@@ -33,15 +33,15 @@ From the slice 1a acceptance line (PRD section 11):
 
 | # | Feature | Status | Spec | Plan | Depends On | Effort |
 |---|---------|--------|------|------|------------|--------|
-| 1 | Recipe contract proto: spec and codegen | todo | — | — | — | S (1 d) |
-| 2 | Event `namespace`: schemas, fixtures, Go and Python codecs | todo | — | — | — | S (1 d) |
-| 3 | Center: skip eval status events, `/ask` sends `namespace=user` | todo | — | — | #1, #2 | S (1 d) |
-| 4 | Config fingerprint and `CHUNKER_VERSION` | todo | — | — | — | S (1 d) |
-| 5 | Python registry on `(hash, namespace)`, failure record, `pdf-fixed.db` migration | todo | — | — | #2, #4 | M (2 d) |
-| 6 | Collections per namespace, `pdf-fixed` alias, startup check | todo | — | — | #4, #5 | M (2 d) |
-| 7 | Consumer namespace routing and failure-record writes | todo | — | — | #2, #5, #6 | M (2 d) |
-| 8 | `Retrieve` and `IndexStatus` handlers, `max_k`, `namespace` on `Ask*` | todo | — | — | #1, #5, #6 | M (2–3 d) |
-| 9 | Tools (`ingest_file --namespace`, `reset_index`, old eval) and slice 1a e2e acceptance | todo | — | — | #3, #7, #8 | S (1–2 d) |
+| 1 | Recipe contract proto: spec and codegen | done (49af546) | `.planning/specs/recipe-contract-proto.md` | `.planning/plans/recipe-contract-proto.md` | — | S (1 d) |
+| 2 | Event `namespace`: schemas, fixtures, Go and Python codecs | done (f75c52b) | `.planning/specs/event-namespace.md` | `.planning/plans/event-namespace.md` | — | S (1 d) |
+| 3 | Center: skip eval status events, `/ask` sends `namespace=user` | done (cf7229b) | `.planning/specs/center-eval-skip.md` | `.planning/plans/center-eval-skip.md` | #1, #2 | S (1 d) |
+| 4 | Config fingerprint and `CHUNKER_VERSION` | done (74167aa) | `.planning/specs/config-fingerprint.md` | `.planning/plans/config-fingerprint.md` | — | S (1 d) |
+| 5 | Python registry on `(hash, namespace)`, failure record, `pdf-fixed.db` migration | done (d4afef3) | `.planning/specs/registry-namespace.md` | `.planning/plans/registry-namespace.md` | #2, #4 | M (2 d) |
+| 6 | Collections per namespace, `pdf-fixed` alias, startup check | done (c55290d) | `.planning/specs/collection-namespace.md` | `.planning/plans/collection-namespace.md` | #4, #5 | M (2 d) |
+| 7 | Consumer namespace routing and failure-record writes | done (b99e9d4) | `.planning/specs/consumer-namespace.md` | `.planning/plans/consumer-namespace.md` | #2, #5, #6 | M (2 d) |
+| 8 | `Retrieve` and `IndexStatus` handlers, `max_k`, `namespace` on `Ask*` | done (071528c) | `.planning/specs/retrieve-index-status.md` | `.planning/plans/retrieve-index-status.md` | #1, #5, #6 | M (2–3 d) |
+| 9 | Tools (`ingest_file --namespace`, `reset_index`, old eval) and slice 1a e2e acceptance | done (368700f) | `.planning/specs/eval-tools-acceptance.md` | `.planning/plans/eval-tools-acceptance.md` | #3, #7, #8 | S (1–2 d) |
 
 Effort: S = about 1 day, M = 2–3 days. Total about 13–15 days.
 
@@ -135,10 +135,10 @@ Ibrahim decided all of these on 2026-12-16, as recommended. Questions marked (Ga
 5. **Unknown `namespace` value in a status event at center.** **Decided (Ibrahim, 2026-12-16):** the schema enum makes it invalid; `DecodeStatus` rejects it and the handler logs and acks it like any other invalid event. It is never applied as `user`.
 6. **Does center write `namespace` into the ingest events it publishes?** **Decided (Ibrahim, 2026-12-16):** yes, always `"namespace":"user"` explicitly. It makes intent visible in the stream and in the Go-generated fixtures, and an old Python consumer ignores it.
 7. **"Default recipe" in center config (S18) for slice 1a.** **Decided (Ibrahim, 2026-12-16):** the existing `[rag_grpc]` target is the default recipe; no new config key until slice 2 brings the registry.
-8. **Registry DB file layout (PRD 6.5).** **Decided (Ibrahim, 2026-12-16):** one file per recipe, `<db_dir>/<prefix>-<fingerprint>.db`, holding both namespaces and the failure table. A fingerprint change then starts with an empty registry, which matches its new, empty collections. The migration copies rows from `<db_dir>/pdf-fixed.db` (if present) into the default recipe's file as `namespace=user`, with `INSERT OR IGNORE`, and leaves the old file in place for rollback.
+8. **Registry DB file layout (PRD 6.5).** **Decided (Ibrahim, 2026-12-16):** one file per recipe, `<db_dir>/<prefix>-<fingerprint>.db`, holding both namespaces and the failure table. A fingerprint change then starts with an empty registry, which matches its new, empty collections. The migration copies rows from `<db_dir>/pdf-fixed.db` (if present) into the default recipe's file as `namespace=user`, with `INSERT OR IGNORE`, and leaves the old file in place for rollback. **Amended (Ibrahim, 2026-12-16, feature 5 spec D1):** the copy runs only when the live fingerprint is `c988179ffe06`, and only once per registry file. Otherwise a rerun would fill a new or just-reset index's registry with old rows, and every document would be skipped.
 9. **Collection prefix config key.** **Decided (Ibrahim, 2026-12-16):** rename `[rag].collection` to `[rag].collection_prefix` and fail config validation with a clear message if the old key is still set (the config reader already warns on unknown keys). For the default recipe the prefix stays `pdf-fixed`, so names read `pdf-fixed-<fp>-user`. Now in PRD 6.5.
-10. **When are collections created?** PRD rev 3 said "on first use". **Decided (Ibrahim, 2026-12-16):** both processes ensure both namespace collections (and the `hash` payload index) at startup, tolerating "already exists"; `make run_migrations` does the same. This removes the create race from the request path and keeps `check_collection`'s fail-fast behaviour. Now in PRD 6.5.
-11. **Alias on a fresh install.** **Decided (Ibrahim, 2026-12-16):** the alias step runs only when a legacy `pdf-fixed` collection exists and the `user` name does not; otherwise the `user` collection is created directly. The startup check (user rows but no resolvable `user` name) covers the dangerous case.
+10. **When are collections created?** PRD rev 3 said "on first use". **Decided (Ibrahim, 2026-12-16):** both processes ensure both namespace collections (and the `hash` payload index) at startup, tolerating "already exists"; `make run_migrations` does the same. This removes the create race from the request path and keeps `check_collection`'s fail-fast behaviour. Now in PRD 6.5. **Amended (Ibrahim, 2026-12-16, feature 6 spec D1):** only `make run_migrations` creates collections and the alias; the consumer and the server check that both names exist and refuse to start otherwise. The server cannot read the registry, so it could replace a lost `user` collection with an empty one.
+11. **Alias on a fresh install.** **Decided (Ibrahim, 2026-12-16):** the alias step runs only when a legacy `pdf-fixed` collection exists and the `user` name does not; otherwise the `user` collection is created directly. The startup check (user rows but no resolvable `user` name) covers the dangerous case. **Proposed amendment (feature 6 spec A1, open for veto):** the alias is also pinned to fingerprint `c988179ffe06`; otherwise a `chunk_size` change would alias the new index to the old chunks.
 12. **Parser version in the fingerprint.** **Decided (Ibrahim, 2026-12-16):** include the installed versions of `pypdf` and `langchain-text-splitters` (via `importlib.metadata`), not the `rag-service` package version, which would create a new index on every release. Pin both to exact versions in `pyproject.toml` so a lockfile refresh cannot change the fingerprint by accident. Feature 4 defines one canonical serialization of this string (for example `pypdf==<v>;langchain-text-splitters==<v>`); the golden-set epic stores exactly that string in its corpus manifest (its decision 5).
 13. **Rolling out a parser bump for the default recipe (PRD 6.5).** A bump changes the fingerprint, so the `user` collection becomes a new, empty one, and before slice 3 center has no way to re-publish every user document. **Decided (Ibrahim, 2026-12-16):** in slices 1a–2, a parser bump for the default recipe is a manual, documented step: create the new collection, re-ingest user documents with `ingest_file --namespace user` from the ingestion bucket, then switch. Until that tool exists, do not bump. Slice 3's backfill replaces this.
 14. **Old retrieval harness `evals/run_eval.py`.** It calls `wiring.registry` and `wiring.query_service`, whose signatures change. **Decided (Ibrahim, 2026-12-16):** adapt it to ingest and query in `namespace=eval`, so it stops writing the eval corpus into the user index; retire it when slice 1b's analytics reaches parity.
@@ -158,4 +158,4 @@ Ibrahim decided all of these on 2026-12-16, as recommended. Questions marked (Ga
 
 - Center work in this epic is limited to features 2 (Go codec), 3 and the codegen in 1. No center DB migration is needed; `document_store`, `upload_intent` and the outbox tables are unchanged (C1). The only change to what center publishes is the explicit `"namespace":"user"` field (feature 2, decision 6).
 - Every spec for this epic starts from PRD rev 3.1 and cites the S-, C- and section numbers it implements.
-- Next step: `/spartan:spec` for feature 1 (records the Gate P decisions and the full `.proto` diff), then features 2 and 4.
+- Next step: epic complete (features 1–9 merged into `rag_eval`). Start slice 1b: `rag-eval-golden-set` / `rag-eval-retrieval-e2e` epics.

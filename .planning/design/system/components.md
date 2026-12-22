@@ -1,0 +1,46 @@
+# Component Inventory: ragPOC web UI
+
+**Created**: 2026-11-17
+**Screen**: one page, two panels (documents, ask). Tokens: `tokens.md`.
+**Data sources**: `POST /upload` + presigned PUT + `POST /upload/{id}/confirm`, `GET /upload/{id}`, `GET /documents`, `POST /ask` (SSE: `sources`, `delta`, `done`, `error`). PRD 4.6.
+
+Kept small on purpose: few moving parts (epic constraint). No modal, sidebar nav, tabs, tables, charts or avatars.
+
+## Core
+
+| Component | Variants / states | Notes |
+|---|---|---|
+| Button | primary, secondary (outline `border-control`), ghost; default, hover, focus, disabled, busy (spinner + label kept) | One primary per panel: "Upload" and "Ask" |
+| TextArea (question input) | default, focus, disabled while streaming, error (too long / empty) | Enter to send, Shift+Enter for a new line; visible label; char counter near `[rag].max_query_chars` |
+| Checkbox | unchecked, checked (amber), focus, disabled | Document selection; never disabled for `FAILED` silently: failed rows are not selectable and say why |
+| StatusBadge | uploading, processing, indexed, failed | Icon + text + status color/tint; never color alone |
+| Spinner | inline (14px), button | `aria-hidden`, paired with text |
+| Skeleton | row, answer lines | Initial `GET /documents` load only |
+| Toast | error, success | Bottom-right, `--shadow-float`, auto-dismiss 5s except errors, `role="status"` / `role="alert"` |
+| InlineError | field, panel | Text in `--color-error` with icon, tied by `aria-describedby` |
+
+## Documents panel
+
+| Component | Variants / states | Notes |
+|---|---|---|
+| UploadDropzone | idle, drag-over, rejected (unsupported extension, client-side check), uploading | Button-first ("Upload file"), drop is a bonus; accepts `.pdf,.txt,.md` |
+| DocumentList | loading (skeleton), empty, populated, poll error (stale data kept + small "Reconnecting…" note), truncated note | Newest first from `GET /documents`; polls while any entry is `PROCESSING` |
+| DocumentRow | uploading (local, not yet in list), processing, indexed (selectable), failed (reason text, not selectable), selected (amber left marker + checked), duplicate-merged (brief "Already uploaded" note) | Filename truncates in the middle with full name in `title`; time as relative ("2 min ago") with absolute in `title` |
+| SelectionBar | none selected ("Searching all documents"), n selected ("Searching 2 documents" + "Clear") | Makes the ask scope explicit |
+
+## Ask panel
+
+| Component | Variants / states | Notes |
+|---|---|---|
+| QuestionForm | idle, typing, sending, streaming (input disabled, "Stop" ghost button), validation error | "Stop" aborts the fetch, which cancels the gRPC call (feature 4) |
+| SourceList | hidden (before `sources`), populated, empty (`sources: []`) | Appears first; cards with citation number, filename, snippet (2 lines, expandable), score (mono, muted) |
+| SourceCard | default, highlighted (when its `[n]` marker is hovered/focused in the answer) | Citation markers link to cards |
+| AnswerBlock | empty (first-run prompt), streaming (appending text + caret), done, nothing relevant (calm neutral message, not an error), error (`UNAVAILABLE`: message + "Try again"), stopped by user | Renders `[n]` as amber citation markers; plain text otherwise (no markdown in v1 unless the answers need it) |
+| EmptyAskState | no documents yet ("Upload a document to start"), documents but none indexed ("Waiting for indexing to finish") | Shown in place of the answer area |
+
+## Page
+
+| Component | Notes |
+|---|---|
+| AppHeader | Product name, one-line description, small "Demo: public documents only" note (PRD 5.4 data handling) |
+| TwoPanelLayout | Documents 360px + ask panel flex, `min-w-app` 1280px |
