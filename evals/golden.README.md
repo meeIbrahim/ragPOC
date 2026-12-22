@@ -72,5 +72,45 @@ table. Feature 11 must reach at least this floor. Lint is not loosened to make N
 
 ## Frozen golden version
 
-_To be filled by feature 11: the frozen `golden_version`, the `corpus_hash` it was written
-against, and the item counts by type and document._
+Golden set v1 was frozen by feature 11 (golden-freeze-v1) on 2026-12-22 with 25 items.
+
+- `golden_version`: `8aee0f4038f0dc61b8393ac261d3becd73a688f3ec3a16c21eaf2c6699b155ad`
+- `corpus_hash`: `fe11986cf5aebff845e5dd584130b3f59938c7a05bf9bc82179b7b36efa90dd2`
+
+Both values come from `analytics golden lint` and `analytics corpus verify`. If either tool prints
+a different value, the golden file or the corpus has changed since the freeze, and run results are
+not comparable with runs on v1.
+
+| By type | Count |
+|---|---|
+| `single_fact` | 15 |
+| `multi_sentence` | 6 |
+| `unanswerable` | 4 |
+
+| By document | Count |
+|---|---|
+| `jekyll-and-hyde.txt` | 5 |
+| `kubernetes-pods.md` | 5 |
+| `nist-csf-2.0.pdf` | 5 |
+| `rust-ownership.md` | 6 |
+| no evidence (`unanswerable`) | 4 |
+
+| By provenance | Count |
+|---|---|
+| `synthetic_reviewed` | 25 |
+
+The 4 `unanswerable` items cover one topic per document: `k8s-max-containers`,
+`rust-string-growth-factor`, `jekyll-salt-chemical-name` and `nist-csf-1-1-release-year`. Each is a
+near miss. The document discusses the topic but does not state the fact. Two-pass absence searches
+(raw and with whitespace removed) over all 4 documents back each one.
+
+`single_fact` is 15, one under the soft target of 16–20. This was accepted, and no reserve item was
+promoted to reach the target.
+
+Unused reserve questions, for a later version:
+
+- Kubernetes: k801, k802, k805, k809 (draft questions not taken in feature 7).
+- Rust: ru05, ru06, ru07 (Move section, whose cap of 1 item is used). Unanswerable: the starting
+  capacity of `String::new()`.
+- Jekyll and Hyde: jh01, jh02 (chapter 1), jh07 (chapter 8, Poole). Unanswerable: what the salt cost.
+- NIST: csf09 (section 5.2). Unanswerable: whether an organization can be certified against the CSF.
