@@ -38,6 +38,9 @@ def load_migrations(source: Traversable) -> list[Migration]:
         match = FILE_PATTERN.match(entry.name)
         if match and entry.is_file():
             found.append((int(match.group(1)), entry))
+        elif entry.name.endswith(".sql"):
+            # A misnamed file would otherwise be skipped and the numbering check would pass.
+            raise StoreError(f"{entry.name}: not a migration name (expected NNNN_lowercase_words.sql)")
     found.sort(key=lambda item: (item[0], item[1].name))
 
     numbers = [number for number, _ in found]

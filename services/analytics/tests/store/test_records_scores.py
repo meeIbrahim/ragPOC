@@ -129,3 +129,21 @@ def test_a_bad_row_mid_batch_writes_nothing_from_that_call(store):
     with pytest.raises(sqlite3.IntegrityError, match="NOT NULL"):
         store.upsert_scores(run_id, "scorer-1", rows)
     assert store.scores(run_id, "scorer-1") == [ScoreRow("q-0", '{"kept": true}')]
+
+
+def test_rollback_after_sqlite_already_ended_the_transaction_keeps_the_real_error(store, monkeypatch):
+    run_id = run_in(store, RunStatus.SCORING)
+
+    def disk_full(self, conn, run_id):
+        # SQLite rolls back on its own for some errors (SQLITE_FULL, IOERR, interrupt).
+        conn.execute("ROLLBACK")
+        raise sqlite3.OperationalError("database or disk is full")
+
+    import analytics.store.repository as repository
+
+    original = repository.Store._fence_scores
+    monkeypatch.setattr(repository.Store, "_fence_scores", disk_full)
+    with pytest.raises(sqlite3.OperationalError, match="disk is full"):
+        store.upsert_scores(run_id, "v1", [ScoreRow("q-1", "{}")])
+    monkeypatch.setattr(repository.Store, "_fence_scores", original)
+    assert store.upsert_scores(run_id, "v1", [ScoreRow("q-1", "{}")])

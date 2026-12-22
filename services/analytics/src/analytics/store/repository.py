@@ -2,6 +2,10 @@
 
 A lost race (another writer got there first, or the run is no longer in the expected status)
 returns a value: False, None or a CancelResult. Programming errors raise.
+
+The API is synchronous and opens one connection per call; a call can block for up to the 5 s
+busy timeout, after which sqlite3.OperationalError("database is locked") propagates as is.
+Callers on an event loop run it with asyncio.to_thread.
 """
 
 import os
@@ -83,7 +87,7 @@ class Store:
                     ).fetchall()
                     return EnqueueResult(run=_run(rows[0]), created=True)
                 except sqlite3.IntegrityError as error:
-                    if QUEUED_CONFLICT not in str(error):
+                    if not _is_unique_violation(error, QUEUED_CONFLICT):
                         raise
                 existing = self._select_queued(conn, identity.recipe_name)
                 if existing is not None:
@@ -105,7 +109,7 @@ class Store:
                     {"now": now},
                 ).fetchall()
             except sqlite3.IntegrityError as error:
-                if ACTIVE_CONFLICT not in str(error):
+                if not _is_unique_violation(error, ACTIVE_CONFLICT):
                     raise
                 return None
         return _run(rows[0]) if rows else None
@@ -156,15 +160,16 @@ class Store:
         return self._update_preparing(run_id, "fingerprint = :fingerprint", {"fingerprint": fingerprint})
 
     def set_progress(self, run_id: int, indexed: int, total: int) -> bool:
-        """Store indexed / total. progress_changed_at moves only when `indexed` grows, so the
-        progress window measures progress, not polls (Decision 18)."""
+        """Store indexed / total. progress_indexed is a high-water mark and progress_changed_at
+        moves only when it rises, so the progress window measures progress, not polls, and a
+        count that dips and recovers does not reset the window (Decision 18)."""
         if not 0 <= indexed <= total:
             raise ValueError(f"progress must satisfy 0 <= indexed <= total, got {indexed}/{total}")
         return self._update_preparing(
             run_id,
             "progress_changed_at = CASE WHEN :indexed > COALESCE(progress_indexed, 0)"
             " THEN :now ELSE progress_changed_at END,"
-            " progress_indexed = :indexed, progress_total = :total",
+            " progress_indexed = MAX(COALESCE(progress_indexed, 0), :indexed), progress_total = :total",
             {"indexed": indexed, "total": total, "now": self._ts()},
         )
 
@@ -210,10 +215,7 @@ class Store:
         SCORING, or COMPLETE for a re-score under a new scorer version (Decision 8)."""
         now = self._ts()
         with self._transaction() as conn:
-            fenced = conn.execute(
-                "SELECT 1 FROM run WHERE id = ? AND status IN ('SCORING', 'COMPLETE')", (run_id,)
-            ).fetchone()
-            if fenced is None:
+            if not self._fence_scores(conn, run_id):
                 return False
             conn.executemany(
                 "INSERT INTO score (run_id, scorer_version, question_id, metrics_json, created_at)"
@@ -314,9 +316,18 @@ class Store:
             try:
                 yield conn
             except BaseException:
-                conn.execute("ROLLBACK")
+                # SQLite has already rolled back on some errors (SQLITE_FULL, IOERR, interrupt);
+                # a bare ROLLBACK would then replace the real error with "no transaction is active".
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK")
                 raise
             conn.execute("COMMIT")
+
+    def _fence_scores(self, conn: sqlite3.Connection, run_id: int) -> bool:
+        return (
+            conn.execute("SELECT 1 FROM run WHERE id = ? AND status IN ('SCORING', 'COMPLETE')", (run_id,)).fetchone()
+            is not None
+        )
 
     def _update_preparing(self, run_id: int, assignments: str, params: dict) -> bool:
         with self._connection() as conn:
@@ -333,6 +344,12 @@ class Store:
 
     def _ts(self) -> str:
         return format_ts(self._now())
+
+
+def _is_unique_violation(error: sqlite3.IntegrityError, message: str) -> bool:
+    # The error name guards against a CHECK failure that happens to mention the same column;
+    # the message is still needed to tell the two partial indexes apart.
+    return getattr(error, "sqlite_errorname", None) == "SQLITE_CONSTRAINT_UNIQUE" and message in str(error)
 
 
 def _record(row: sqlite3.Row) -> Record:

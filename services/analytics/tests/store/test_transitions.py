@@ -221,3 +221,25 @@ def test_timers_progress_and_fingerprint_survive_a_restart(store, clock):
     assert after == before
     assert (after.fingerprint, after.progress_indexed, after.progress_total) == ("fp-abc", 1, 4)
     assert after.preparing_started_at is not None and after.first_xadd_at is not None
+
+
+def test_a_lower_indexed_count_neither_lowers_progress_nor_counts_as_progress_later(store, clock):
+    run_id = run_in(store, RunStatus.PREPARING)
+    at = clock.advance(10)
+    assert store.set_progress(run_id, 3, 4)
+    clock.advance(10)
+    assert store.set_progress(run_id, 2, 4)
+    clock.advance(10)
+    assert store.set_progress(run_id, 3, 4)
+    run = store.get_run(run_id)
+    assert (run.progress_indexed, run.progress_changed_at) == (3, at)
+
+
+def test_a_naive_clock_is_refused_on_write(tmp_path):
+    from datetime import datetime
+
+    naive = Store(tmp_path / "n.db", now=lambda: datetime(2026, 1, 1))
+    with pytest.raises(ValueError, match="UTC"):
+        naive.migrate()
+    with pytest.raises(ValueError, match="UTC"):
+        naive.enqueue(identity("A"))

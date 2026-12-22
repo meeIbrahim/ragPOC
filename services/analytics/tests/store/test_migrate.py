@@ -147,3 +147,12 @@ def test_load_splits_statements_and_skips_comment_only_text(tmp_path):
     assert [(m.version, m.name) for m in loaded] == [(1, "0001_a.sql"), (2, "0002_b.sql"), (3, "0003_c.sql")]
     assert len(loaded[0].statements) == 1
     assert len(loaded[1].statements) == 2
+
+
+@pytest.mark.parametrize("name", ["0004_Add_Index.sql", "0004-add.sql", "00004_add.sql", "4_add.sql"])
+def test_misnamed_sql_file_fails_at_load_instead_of_being_skipped(tmp_path, name):
+    files = dict(GOOD)
+    files[name] = "CREATE TABLE d (w INTEGER);"
+    source = write(tmp_path / "migs", files)
+    with pytest.raises(StoreError, match="not a migration name"):
+        load_migrations(source)
