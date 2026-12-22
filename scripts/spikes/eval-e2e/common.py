@@ -32,14 +32,19 @@ def fail(message: str) -> NoReturn:
 
 
 def _run(*cmd: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(cmd, capture_output=True, text=True, check=False)
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, check=False)
+    except FileNotFoundError:
+        return subprocess.CompletedProcess(cmd, 127, "", f"{cmd[0]}: command not found")
 
 
 def git_sha() -> str:
     sha = _run("git", "-C", str(REPO_ROOT), "rev-parse", "--short", "HEAD")
     if sha.returncode != 0:
         return "unknown"
-    dirty = _run("git", "-C", str(REPO_ROOT), "status", "--porcelain").stdout.strip()
+    # The spike's own results files are untracked during a run; they must not mark the tree dirty.
+    dirty = _run("git", "-C", str(REPO_ROOT), "status", "--porcelain", "--", ".",
+                 f":!{RESULTS_DIR.relative_to(REPO_ROOT)}").stdout.strip()
     return sha.stdout.strip() + ("-dirty" if dirty else "")
 
 

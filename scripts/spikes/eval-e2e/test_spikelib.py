@@ -70,8 +70,8 @@ def test_v7_short_lists_compare_as_returned() -> None:
     assert classify(seven, list(seven)) is Verdict.IDENTICAL
 
 
-def round_at(*offsets: float, start: float = 1000.0, failed: bool = False) -> Round:
-    return Round(start=start, indexed_at={f"h{i}": start + o for i, o in enumerate(offsets)}, failed=failed)
+def round_at(*offsets: float, start: float = 1000.0, invalid: bool = False) -> Round:
+    return Round(start=start, indexed_at={f"h{i}": start + o for i, o in enumerate(offsets)}, invalid=invalid)
 
 
 def test_g1_gap_and_total_from_first_publish() -> None:
@@ -88,14 +88,14 @@ def test_g2_window_and_timeout_across_rounds() -> None:
 
 
 def test_g3_failed_round_is_refused() -> None:
-    bad = round_at(30, 40, failed=True)
+    bad = round_at(30, 40, invalid=True)
     with pytest.raises(InvalidRound):
         largest_gap(bad)
     with pytest.raises(InvalidRound):
         progress_window([round_at(30), bad])
     with pytest.raises(InvalidRound):
         readiness_timeout([bad])
-    unfinished = Round(start=0.0, indexed_at={"h0": 10.0, "h1": None}, failed=False)
+    unfinished = Round(start=0.0, indexed_at={"h0": 10.0, "h1": None}, invalid=False)
     with pytest.raises(InvalidRound):
         total(unfinished)
     with pytest.raises(ValueError):
@@ -112,3 +112,25 @@ def test_h1_file_sha256(tmp_path: Path) -> None:
     f = tmp_path / "abc.bin"
     f.write_bytes(b"abc")
     assert file_sha256(f) == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+
+
+# Added at code review (beyond the approved V/G/H list): classify branches V1-V7 do not reach.
+
+
+def test_x1_length_change_is_drift() -> None:
+    assert classify(BASE, BASE[:2]) is Verdict.DRIFT
+
+
+def test_x2_tie_group_with_changed_score_is_drift() -> None:
+    base = hits(("a", "alpha", 0.9), ("b", "beta", 0.8), ("c", "gamma", 0.8))
+    other = hits(("a", "alpha", 0.9), ("c", "gamma", 0.8), ("b", "beta", 0.8 + 2e-6))
+    assert classify(base, other) is Verdict.DRIFT
+
+
+def test_x3_duplicate_texts_and_eps_boundary() -> None:
+    base = hits(("a", "same", 0.5), ("a", "same", 0.5), ("b", "beta", 0.25))
+    other = hits(("a", "same", 0.5), ("a", "same", 0.5 + 5e-7), ("b", "beta", 0.25))
+    assert classify(base, other) is Verdict.IDENTICAL  # duplicate texts pair up, delta under eps
+    # Boundary with binary-exact values: a delta of exactly eps is still equal, just above is not.
+    assert classify(base, hits(("a", "same", 0.5), ("a", "same", 0.75), ("b", "beta", 0.25)), eps=0.25) is Verdict.IDENTICAL
+    assert classify(base, hits(("a", "same", 0.5), ("a", "same", 0.875), ("b", "beta", 0.25)), eps=0.25) is Verdict.DRIFT

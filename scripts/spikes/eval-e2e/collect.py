@@ -13,7 +13,17 @@ import time
 import grpc
 
 import recipe
-from common import GOLDEN_PATH, EXIT_OK, environment, fail, golden_questions, results_path, utc_now, write_json_atomic
+from common import (
+    EXIT_OK,
+    GOLDEN_PATH,
+    environment,
+    fail,
+    golden_questions,
+    manifest_documents,
+    results_path,
+    utc_now,
+    write_json_atomic,
+)
 from spikelib import file_sha256
 
 K = 10
@@ -33,6 +43,11 @@ def main(argv: list[str] | None = None) -> int:
         fail(f"{out} exists; pass --force to overwrite it")
 
     ctx = recipe.preflight(args)
+    _, states = recipe.index_status(ctx.stub, [d["doc_hash"] for d in manifest_documents()])
+    not_ready = [f"{s['hash'][:12]}={s['status']}" for s in states if s["status"] != "INDEXED"]
+    if not_ready:
+        fail(f"corpus not fully indexed ({', '.join(not_ready)}); run a valid index round first")
+    env = environment(fingerprint=ctx.fingerprint, model=ctx.config.rag.embedding_model)
     golden_sha256 = file_sha256(GOLDEN_PATH)
     started_at = utc_now()
     questions = []
@@ -60,7 +75,7 @@ def main(argv: list[str] | None = None) -> int:
         "started_at": started_at,
         "finished_at": utc_now(),
         "golden_sha256": golden_sha256,
-        "environment": environment(fingerprint=ctx.fingerprint, model=ctx.config.rag.embedding_model),
+        "environment": env,
         "questions": questions,
     }, force=args.force)
     first = questions[0]["latency_ms"] if questions else 0.0

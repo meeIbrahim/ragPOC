@@ -18,7 +18,17 @@ from typing import Any
 import grpc
 
 import recipe
-from common import CORPUS_DIR, EXIT_ERROR, EXIT_OK, environment, fail, manifest_documents, ollama_stop, results_path, write_json_atomic
+from common import (
+    CORPUS_DIR,
+    EXIT_ERROR,
+    EXIT_OK,
+    environment,
+    fail,
+    manifest_documents,
+    ollama_stop,
+    results_path,
+    write_json_atomic,
+)
 from rag.tools import ingest_file
 from rag.transport.status_event import Namespace
 from spikelib import InvalidRound, Round, largest_gap, total
@@ -75,6 +85,8 @@ def _poll(ctx: recipe.Context, hashes: list[str], start: float) -> tuple[dict[st
             continue
         now = time.time()
         last = {s["hash"]: s for s in states}
+        if set(last) != set(hashes):
+            fail(f"IndexStatus answered for {sorted(last)}, asked for {sorted(hashes)}")
         for h in hashes:
             if indexed_at[h] is None and last[h]["status"] == "INDEXED":
                 indexed_at[h] = now
@@ -101,16 +113,17 @@ def main(argv: list[str] | None = None) -> int:
     ctx = recipe.preflight(args)
     docs = manifest_documents()
     hashes = [d["doc_hash"] for d in docs]
+    model = ctx.config.rag.embedding_model
+    env = environment(fingerprint=ctx.fingerprint, model=model)  # before the round, so it cannot lose one
     reset_output = _reset(ctx)
     _check_clean(ctx, hashes)
-    model = ctx.config.rag.embedding_model
     stop_note = ollama_stop(model) if args.round == COLD_ROUND else None
 
     published = _publish(ctx, docs)
     start = min(published.values())
     indexed_at, last, invalid_reason = _poll(ctx, hashes, start)
 
-    round_ = Round(start=start, indexed_at=indexed_at, failed=bool(invalid_reason))
+    round_ = Round(start=start, indexed_at=indexed_at, invalid=bool(invalid_reason))
     try:
         gap_s, total_s = largest_gap(round_), total(round_)
     except InvalidRound:
@@ -119,7 +132,7 @@ def main(argv: list[str] | None = None) -> int:
     write_json_atomic(out, {
         "round": args.round,
         "kind": "cold" if args.round == COLD_ROUND else "warm",
-        "environment": environment(fingerprint=ctx.fingerprint, model=model),
+        "environment": env,
         "compose_project": ctx.compose_project,
         "reset_output": reset_output,
         "ollama_stop": stop_note,

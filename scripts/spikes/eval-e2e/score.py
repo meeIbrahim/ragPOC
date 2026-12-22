@@ -97,6 +97,11 @@ def main(argv: list[str] | None = None) -> int:
     meta = {"created_at": utc_now(), "golden_version": golden.golden_version, "matcher_version": MATCHER_VERSION,
             "tau": TAU, "ks": list(KS), "unanswerable_excluded": len(golden.items) - len(answerable)}
 
+    outputs = [results_path(n) for n in ("ceiling.json", "per-question.json", "metrics-equal.json")]
+    existing = [p.name for p in outputs if p.exists()]
+    if existing and not args.force:
+        fail(f"{', '.join(existing)} exist; pass --force to overwrite")  # checked before any write
+
     base_rows, base_agg = scored[CEILING_PASS], aggregates[CEILING_PASS]
     write_json_atomic(results_path("ceiling.json"), {**meta, "pass": CEILING_PASS, **base_agg}, force=args.force)
     write_json_atomic(results_path("per-question.json"), {**meta, "pass": CEILING_PASS, "questions": base_rows},

@@ -11,7 +11,7 @@ import sys
 from typing import Any
 
 from common import EXIT_OK, fail, manifest_documents, read_json, results_path, utc_now, write_json_atomic
-from spikelib import Hit, classify, run_verdict
+from spikelib import Hit, classify, hit_key, run_verdict
 
 BASE_PASS = 1
 COMPARED = {0: "re-index (pass 0 after round 1 vs pass 1 after round 2)",
@@ -25,8 +25,14 @@ def _hits(question: dict[str, Any]) -> list[Hit]:
 
 
 def _max_score_delta(base: list[Hit], other: list[Hit]) -> float:
-    other_scores = {(h.doc_hash, h.text): h.score for h in other}
-    deltas = [abs(h.score - other_scores[(h.doc_hash, h.text)]) for h in base if (h.doc_hash, h.text) in other_scores]
+    """Largest score change over hits present in both, paired like classify() does (duplicates kept)."""
+    pending = sorted(other, key=lambda h: (hit_key(h), h.score))
+    deltas = []
+    for h in sorted(base, key=lambda h: (hit_key(h), h.score)):
+        match = next((o for o in pending if hit_key(o) == hit_key(h)), None)
+        if match is not None:
+            pending.remove(match)
+            deltas.append(abs(h.score - match.score))
     return max(deltas, default=0.0)
 
 
@@ -45,18 +51,22 @@ def _compare(base: dict[str, Any], other: dict[str, Any], known: set[str]) -> di
         verdict = classify(a, b)
         verdicts.append(verdict)
         delta = _max_score_delta(a, b)
-        order_changed = [(h.doc_hash, h.text) for h in a] != [(h.doc_hash, h.text) for h in b]
+        order_changed = list(map(hit_key, a)) != list(map(hit_key, b))
         changed += order_changed
         max_delta = max(max_delta, delta)
         per_question.append({"id": qid, "verdict": verdict.value, "max_abs_score_delta": delta,
                              "rank_or_set_changed": order_changed})
+    fingerprint_equal = other["environment"]["fingerprint"] == base["environment"]["fingerprint"]
+    golden_equal = other["golden_sha256"] == base["golden_sha256"]
     return {
         "pass": other["pass"],
+        "valid": fingerprint_equal and golden_equal,  # E5: a different recipe or golden set is not comparable
+        "golden_sha256_equal": golden_equal,
         "comparison": COMPARED[other["pass"]],
         "verdict": run_verdict(verdicts).value,
         "max_abs_score_delta": max_delta,
         "questions_rank_or_set_changed": changed,
-        "fingerprint_equal": other["environment"]["fingerprint"] == base["environment"]["fingerprint"],
+        "fingerprint_equal": fingerprint_equal,
         "foreign_doc_hash_hits": _foreign(other, known),
         "short_hit_lists": sum(1 for q in other["questions"] if q["hit_count"] < FULL_K),
         "questions": per_question,
@@ -84,6 +94,8 @@ def main(argv: list[str] | None = None) -> int:
         "comparisons": comparisons,
     }, force=args.force)
     for c in comparisons:
+        if not c["valid"]:
+            print(f"WARNING pass {c['pass']}: not comparable (fingerprint or golden set differs)", file=sys.stderr)
         print(f"pass {c['pass']} vs {BASE_PASS}: {c['verdict']}, max |dscore| {c['max_abs_score_delta']:.2e}, "
               f"{c['questions_rank_or_set_changed']} questions reordered, fingerprint_equal={c['fingerprint_equal']}")
     return EXIT_OK
