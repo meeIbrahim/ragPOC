@@ -1,0 +1,499 @@
+{
+  "created_at": "2026-12-22T13:44:25.284Z",
+  "golden_version": "8aee0f4038f0dc61b8393ac261d3becd73a688f3ec3a16c21eaf2c6699b155ad",
+  "matcher_version": "1",
+  "tau": 0.8,
+  "ks": [
+    1,
+    3,
+    5,
+    10
+  ],
+  "unanswerable_excluded": 4,
+  "pass": 1,
+  "questions": [
+    {
+      "id": "k8s-static-pod-restart",
+      "type": "single_fact",
+      "best_coverage_at_k": {
+        "1": 0.0,
+        "3": 1.0,
+        "5": 1.0,
+        "10": 1.0
+      },
+      "hit_at_k": {
+        "1": false,
+        "3": true,
+        "5": true,
+        "10": true
+      },
+      "hit_at_5_by_tau": {
+        "0.6": true,
+        "0.7": true,
+        "0.8": true,
+        "0.9": true
+      },
+      "first_hit_rank": 3
+    },
+    {
+      "id": "rust-drop-call",
+      "type": "single_fact",
+      "best_coverage_at_k": {
+        "1": 0.0,
+        "3": 0.0,
+        "5": 1.0,
+        "10": 1.0
+      },
+      "hit_at_k": {
+        "1": false,
+        "3": false,
+        "5": true,
+        "10": true
+      },
+      "hit_at_5_by_tau": {
+        "0.6": true,
+        "0.7": true,
+        "0.8": true,
+        "0.9": true
+      },
+      "first_hit_rank": 4
+    },
+    {
+      "id": "rust-ownership-rules",
+      "type": "multi_sentence",
+      "best_coverage_at_k": {
+        "1": 1.0,
+        "3": 1.0,
+        "5": 1.0,
+        "10": 1.0
+      },
+      "hit_at_k": {
+        "1": true,
+        "3": true,
+        "5": true,
+        "10": true
+      },
+      "hit_at_5_by_tau": {
+        "0.6": true,
+        "0.7": true,
+        "0.8": true,
+        "0.9": true
+      },
+      "first_hit_rank": 1
+    },
+    {
+      "id": "k8s-pod-network-address",
+      "type": "multi_sentence",
+      "best_coverage_at_k": {
+        "1": 1.0,
+        "3": 1.0,
+        "5": 1.0,
+        "10": 1.0
+      },
+      "hit_at_k": {
+        "1": true,
+        "3": true,
+        "5": true,
+        "10": true
+      },
+      "hit_at_5_by_tau": {
+        "0.6": true,
+        "0.7": true,
+        "0.8": true,
+        "0.9": true
+      },
+      "first_hit_rank": 1
+    },
+    {
+      "id": "k8s-pod-volume-restart",
+      "type": "single_fact",
+      "best_coverage_at_k": {
+        "1": 1.0,
+        "3": 1.0,
+        "5": 1.0,
+        "10": 1.0
+      },
+      "hit_at_k": {
+        "1": true,
+        "3": true,
+        "5": true,
+        "10": true
+      },
+      "hit_at_5_by_tau": {
+        "0.6": true,
+        "0.7": true,
+        "0.8": true,
+        "0.9": true
+      },
+      "first_hit_rank": 1
+    },
+    {
+      "id": "k8s-pod-os-field",
+      "type": "single_fact",
+      "best_coverage_at_k": {
+        "1": 1.0,
+        "3": 1.0,
+        "5": 1.0,
+        "10": 1.0
+      },
+      "hit_at_k": {
+        "1": true,
+        "3": true,
+        "5": true,
+        "10": true
+      },
+      "hit_at_5_by_tau": {
+        "0.6": true,
+        "0.7": true,
+        "0.8": true,
+        "0.9": true
+      },
+      "first_hit_rank": 1
+    },
+    {
+      "id": "k8s-pod-template-change",
+      "type": "single_fact",
+      "best_coverage_at_k": {
+        "1": 0.0,
+        "3": 0.25,
+        "5": 0.5,
+        "10": 1.0
+      },
+      "hit_at_k": {
+        "1": false,
+        "3": false,
+        "5": false,
+        "10": true
+      },
+      "hit_at_5_by_tau": {
+        "0.6": false,
+        "0.7": false,
+        "0.8": false,
+        "0.9": false
+      },
+      "first_hit_rank": 8
+    },
+    {
+      "id": "rust-stack-vs-heap-speed",
+      "type": "multi_sentence",
+      "best_coverage_at_k": {
+        "1": 1.0,
+        "3": 1.0,
+        "5": 1.0,
+        "10": 1.0
+      },
+      "hit_at_k": {
+        "1": true,
+        "3": true,
+        "5": true,
+        "10": true
+      },
+      "hit_at_5_by_tau": {
+        "0.6": true,
+        "0.7": true,
+        "0.8": true,
+        "0.9": true
+      },
+      "first_hit_rank": 1
+    },
+    {
+      "id": "rust-automatic-copy-cost",
+      "type": "single_fact",
+      "best_coverage_at_k": {
+        "1": 0.0,
+        "3": 1.0,
+        "5": 1.0,
+        "10": 1.0
+      },
+      "hit_at_k": {
+        "1": false,
+        "3": true,
+        "5": true,
+        "10": true
+      },
+      "hit_at_5_by_tau": {
+        "0.6": true,
+        "0.7": true,
+        "0.8": true,
+        "0.9": true
+      },
+      "first_hit_rank": 2
+    },
+    {
+      "id": "rust-deep-copy-method",
+      "type": "single_fact",
+      "best_coverage_at_k": {
+        "1": 1.0,
+        "3": 1.0,
+        "5": 1.0,
+        "10": 1.0
+      },
+      "hit_at_k": {
+        "1": true,
+        "3": true,
+        "5": true,
+        "10": true
+      },
+      "hit_at_5_by_tau": {
+        "0.6": true,
+        "0.7": true,
+        "0.8": true,
+        "0.9": true
+      },
+      "first_hit_rank": 1
+    },
+    {
+      "id": "rust-copy-eligible-types",
+      "type": "single_fact",
+      "best_coverage_at_k": {
+        "1": 0.0,
+        "3": 0.0,
+        "5": 0.0,
+        "10": 1.0
+      },
+      "hit_at_k": {
+        "1": false,
+        "3": false,
+        "5": false,
+        "10": true
+      },
+      "hit_at_5_by_tau": {
+        "0.6": false,
+        "0.7": false,
+        "0.8": false,
+        "0.9": false
+      },
+      "first_hit_rank": 8
+    },
+    {
+      "id": "jekyll-trampling-payment",
+      "type": "single_fact",
+      "best_coverage_at_k": {
+        "1": 0.07692307692307693,
+        "3": 1.0,
+        "5": 1.0,
+        "10": 1.0
+      },
+      "hit_at_k": {
+        "1": false,
+        "3": true,
+        "5": true,
+        "10": true
+      },
+      "hit_at_5_by_tau": {
+        "0.6": true,
+        "0.7": true,
+        "0.8": true,
+        "0.9": true
+      },
+      "first_hit_rank": 3
+    },
+    {
+      "id": "jekyll-will-absence-clause",
+      "type": "single_fact",
+      "best_coverage_at_k": {
+        "1": 1.0,
+        "3": 1.0,
+        "5": 1.0,
+        "10": 1.0
+      },
+      "hit_at_k": {
+        "1": true,
+        "3": true,
+        "5": true,
+        "10": true
+      },
+      "hit_at_5_by_tau": {
+        "0.6": true,
+        "0.7": true,
+        "0.8": true,
+        "0.9": true
+      },
+      "first_hit_rank": 1
+    },
+    {
+      "id": "jekyll-maid-recognises-hyde",
+      "type": "multi_sentence",
+      "best_coverage_at_k": {
+        "1": 0.0,
+        "3": 0.0,
+        "5": 1.0,
+        "10": 1.0
+      },
+      "hit_at_k": {
+        "1": false,
+        "3": false,
+        "5": true,
+        "10": true
+      },
+      "hit_at_5_by_tau": {
+        "0.6": true,
+        "0.7": true,
+        "0.8": true,
+        "0.9": true
+      },
+      "first_hit_rank": 5
+    },
+    {
+      "id": "jekyll-guest-handwriting",
+      "type": "single_fact",
+      "best_coverage_at_k": {
+        "1": 0.0,
+        "3": 1.0,
+        "5": 1.0,
+        "10": 1.0
+      },
+      "hit_at_k": {
+        "1": false,
+        "3": true,
+        "5": true,
+        "10": true
+      },
+      "hit_at_5_by_tau": {
+        "0.6": true,
+        "0.7": true,
+        "0.8": true,
+        "0.9": true
+      },
+      "first_hit_rank": 3
+    },
+    {
+      "id": "jekyll-impure-salt",
+      "type": "multi_sentence",
+      "best_coverage_at_k": {
+        "1": 0.0,
+        "3": 0.0,
+        "5": 0.0,
+        "10": 0.05714285714285714
+      },
+      "hit_at_k": {
+        "1": false,
+        "3": false,
+        "5": false,
+        "10": false
+      },
+      "hit_at_5_by_tau": {
+        "0.6": false,
+        "0.7": false,
+        "0.8": false,
+        "0.9": false
+      },
+      "first_hit_rank": null
+    },
+    {
+      "id": "nist-core-central-component",
+      "type": "single_fact",
+      "best_coverage_at_k": {
+        "1": 0.12,
+        "3": 1.0,
+        "5": 1.0,
+        "10": 1.0
+      },
+      "hit_at_k": {
+        "1": false,
+        "3": true,
+        "5": true,
+        "10": true
+      },
+      "hit_at_5_by_tau": {
+        "0.6": true,
+        "0.7": true,
+        "0.8": true,
+        "0.9": true
+      },
+      "first_hit_rank": 2
+    },
+    {
+      "id": "nist-detect-function",
+      "type": "single_fact",
+      "best_coverage_at_k": {
+        "1": 1.0,
+        "3": 1.0,
+        "5": 1.0,
+        "10": 1.0
+      },
+      "hit_at_k": {
+        "1": true,
+        "3": true,
+        "5": true,
+        "10": true
+      },
+      "hit_at_5_by_tau": {
+        "0.6": true,
+        "0.7": true,
+        "0.8": true,
+        "0.9": true
+      },
+      "first_hit_rank": 1
+    },
+    {
+      "id": "nist-target-profile-contents",
+      "type": "multi_sentence",
+      "best_coverage_at_k": {
+        "1": 0.29545454545454547,
+        "3": 0.29545454545454547,
+        "5": 1.0,
+        "10": 1.0
+      },
+      "hit_at_k": {
+        "1": false,
+        "3": false,
+        "5": true,
+        "10": true
+      },
+      "hit_at_5_by_tau": {
+        "0.6": true,
+        "0.7": true,
+        "0.8": true,
+        "0.9": true
+      },
+      "first_hit_rank": 4
+    },
+    {
+      "id": "nist-tier-names",
+      "type": "single_fact",
+      "best_coverage_at_k": {
+        "1": 1.0,
+        "3": 1.0,
+        "5": 1.0,
+        "10": 1.0
+      },
+      "hit_at_k": {
+        "1": true,
+        "3": true,
+        "5": true,
+        "10": true
+      },
+      "hit_at_5_by_tau": {
+        "0.6": true,
+        "0.7": true,
+        "0.8": true,
+        "0.9": true
+      },
+      "first_hit_rank": 1
+    },
+    {
+      "id": "nist-implementation-example-verbs",
+      "type": "single_fact",
+      "best_coverage_at_k": {
+        "1": 1.0,
+        "3": 1.0,
+        "5": 1.0,
+        "10": 1.0
+      },
+      "hit_at_k": {
+        "1": true,
+        "3": true,
+        "5": true,
+        "10": true
+      },
+      "hit_at_5_by_tau": {
+        "0.6": true,
+        "0.7": true,
+        "0.8": true,
+        "0.9": true
+      },
+      "first_hit_rank": 1
+    }
+  ]
+}

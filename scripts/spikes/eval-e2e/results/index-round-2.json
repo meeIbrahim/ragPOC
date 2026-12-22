@@ -1,0 +1,83 @@
+{
+  "round": 2,
+  "kind": "warm",
+  "environment": {
+    "captured_at": "2026-12-22T13:39:45.859Z",
+    "git_sha": "6b15a74",
+    "machine": "Darwin arm64",
+    "ollama_version": "ollama version is 0.40.24",
+    "embedding_model": "qwen3-embedding:4b",
+    "embedding_model_id": "df5bd2e3c74c",
+    "fingerprint": "c988179ffe06"
+  },
+  "compose_project": "ragpoc",
+  "reset_output": "deleted 357 points from 'pdf-fixed-c988179ffe06-eval' and 4 eval indexed_documents rows",
+  "ollama_stop": null,
+  "start": "2026-12-22T13:39:46.805Z",
+  "valid": true,
+  "invalid_reason": null,
+  "largest_gap_s": 150.53800916671753,
+  "total_s": 252.89274501800537,
+  "documents": [
+    {
+      "path": "jekyll-and-hyde.txt",
+      "doc_hash": "b43448a88391591f9cf82b25553df00faf47a2752a873185fcdd1156eebdb990",
+      "size": 163495,
+      "published_at": "2026-12-22T13:39:46.805Z",
+      "indexed_at": "2026-12-22T13:42:17.343Z",
+      "indexed_after_s": 150.53800916671753,
+      "final_state": {
+        "hash": "b43448a88391591f9cf82b25553df00faf47a2752a873185fcdd1156eebdb990",
+        "status": "INDEXED",
+        "attempts": 0,
+        "reason": "",
+        "retryable": false
+      }
+    },
+    {
+      "path": "kubernetes-pods.md",
+      "doc_hash": "dbc592a96241fb0be96b797e704a5f8ceabc7531db7ef831539f10d132457792",
+      "size": 26031,
+      "published_at": "2026-12-22T13:39:46.813Z",
+      "indexed_at": "2026-12-22T13:42:39.425Z",
+      "indexed_after_s": 172.61982703208923,
+      "final_state": {
+        "hash": "dbc592a96241fb0be96b797e704a5f8ceabc7531db7ef831539f10d132457792",
+        "status": "INDEXED",
+        "attempts": 0,
+        "reason": "",
+        "retryable": false
+      }
+    },
+    {
+      "path": "nist-csf-2.0.pdf",
+      "doc_hash": "3c31f46fee98cac0c4323453e5109291a213b4de7fef8c058af9bf67f717433c",
+      "size": 1518858,
+      "published_at": "2026-12-22T13:39:46.851Z",
+      "indexed_at": "2026-12-22T13:43:35.611Z",
+      "indexed_after_s": 228.8060290813446,
+      "final_state": {
+        "hash": "3c31f46fee98cac0c4323453e5109291a213b4de7fef8c058af9bf67f717433c",
+        "status": "INDEXED",
+        "attempts": 0,
+        "reason": "",
+        "retryable": false
+      }
+    },
+    {
+      "path": "rust-ownership.md",
+      "doc_hash": "873724c6862ad0cc447becf0e818eb39a324c5d4bfa26ef721286aae1941c0ba",
+      "size": 25352,
+      "published_at": "2026-12-22T13:39:46.857Z",
+      "indexed_at": "2026-12-22T13:43:59.698Z",
+      "indexed_after_s": 252.89274501800537,
+      "final_state": {
+        "hash": "873724c6862ad0cc447becf0e818eb39a324c5d4bfa26ef721286aae1941c0ba",
+        "status": "INDEXED",
+        "attempts": 0,
+        "reason": "",
+        "retryable": false
+      }
+    }
+  ]
+}
