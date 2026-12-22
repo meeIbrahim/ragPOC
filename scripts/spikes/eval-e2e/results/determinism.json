@@ -1,0 +1,500 @@
+{
+  "created_at": "2026-12-22T13:44:25.155Z",
+  "base_pass": 1,
+  "base_foreign_doc_hash_hits": 0,
+  "base_short_hit_lists": 0,
+  "comparisons": [
+    {
+      "pass": 0,
+      "valid": true,
+      "golden_sha256_equal": true,
+      "comparison": "re-index (pass 0 after round 1 vs pass 1 after round 2)",
+      "verdict": "identical",
+      "max_abs_score_delta": 0.0,
+      "questions_rank_or_set_changed": 0,
+      "fingerprint_equal": true,
+      "foreign_doc_hash_hits": 0,
+      "short_hit_lists": 0,
+      "questions": [
+        {
+          "id": "k8s-static-pod-restart",
+          "verdict": "identical",
+          "max_abs_score_delta": 0.0,
+          "rank_or_set_changed": false
+        },
+        {
+          "id": "rust-drop-call",
+          "verdict": "identical",
+          "max_abs_score_delta": 0.0,
+          "rank_or_set_changed": false
+        },
+        {
+          "id": "rust-ownership-rules",
+          "verdict": "identical",
+          "max_abs_score_delta": 0.0,
+          "rank_or_set_changed": false
+        },
+        {
+          "id": "k8s-max-containers",
+          "verdict": "identical",
+          "max_abs_score_delta": 0.0,
+          "rank_or_set_changed": false
+        },
+        {
+          "id": "k8s-pod-network-address",
+          "verdict": "identical",
+          "max_abs_score_delta": 0.0,
+          "rank_or_set_changed": false
+        },
+        {
+          "id": "k8s-pod-volume-restart",
+          "verdict": "identical",
+          "max_abs_score_delta": 0.0,
+          "rank_or_set_changed": false
+        },
+        {
+          "id": "k8s-pod-os-field",
+          "verdict": "identical",
+          "max_abs_score_delta": 0.0,
+          "rank_or_set_changed": false
+        },
+        {
+          "id": "k8s-pod-template-change",
+          "verdict": "identical",
+          "max_abs_score_delta": 0.0,
+          "rank_or_set_changed": false
+        },
+        {
+          "id": "rust-stack-vs-heap-speed",
+          "verdict": "identical",
+          "max_abs_score_delta": 0.0,
+          "rank_or_set_changed": false
+        },
+        {
+          "id": "rust-automatic-copy-cost",
+          "verdict": "identical",
+          "max_abs_score_delta": 0.0,
+          "rank_or_set_changed": false
+        },
+        {
+          "id": "rust-deep-copy-method",
+          "verdict": "identical",
+          "max_abs_score_delta": 0.0,
+          "rank_or_set_changed": false
+        },
+        {
+          "id": "rust-copy-eligible-types",
+          "verdict": "identical",
+          "max_abs_score_delta": 0.0,
+          "rank_or_set_changed": false
+        },
+        {
+          "id": "jekyll-trampling-payment",
+          "verdict": "identical",
+          "max_abs_score_delta": 0.0,
+          "rank_or_set_changed": false
+        },
+        {
+          "id": "jekyll-will-absence-clause",
+          "verdict": "identical",
+          "max_abs_score_delta": 0.0,
+          "rank_or_set_changed": false
+        },
+        {
+          "id": "jekyll-maid-recognises-hyde",
+          "verdict": "identical",
+          "max_abs_score_delta": 0.0,
+          "rank_or_set_changed": false
+        },
+        {
+          "id": "jekyll-guest-handwriting",
+          "verdict": "identical",
+          "max_abs_score_delta": 0.0,
+          "rank_or_set_changed": false
+        },
+        {
+          "id": "jekyll-impure-salt",
+          "verdict": "identical",
+          "max_abs_score_delta": 0.0,
+          "rank_or_set_changed": false
+        },
+        {
+          "id": "nist-core-central-component",
+          "verdict": "identical",
+          "max_abs_score_delta": 0.0,
+          "rank_or_set_changed": false
+        },
+        {
+          "id": "nist-detect-function",
+          "verdict": "identical",
+          "max_abs_score_delta": 0.0,
+          "rank_or_set_changed": false
+        },
+        {
+          "id": "nist-target-profile-contents",
+          "verdict": "identical",
+          "max_abs_score_delta": 0.0,
+          "rank_or_set_changed": false
+        },
+        {
+          "id": "nist-tier-names",
+          "verdict": "identical",
+          "max_abs_score_delta": 0.0,
+          "rank_or_set_changed": false
+        },
+        {
+          "id": "nist-implementation-example-verbs",
+          "verdict": "identical",
+          "max_abs_score_delta": 0.0,
+          "rank_or_set_changed": false
+        },
+        {
+          "id": "rust-string-growth-factor",
+          "verdict": "identical",
+          "max_abs_score_delta": 0.0,
+          "rank_or_set_changed": false
+        },
+        {
+          "id": "jekyll-salt-chemical-name",
+          "verdict": "identical",
+          "max_abs_score_delta": 0.0,
+          "rank_or_set_changed": false
+        },
+        {
+          "id": "nist-csf-1-1-release-year",
+          "verdict": "identical",
+          "max_abs_score_delta": 0.0,
+          "rank_or_set_changed": false
+        }
+      ]
+    },
+    {
+      "pass": 2,
+      "valid": true,
+      "golden_sha256_equal": true,
+      "comparison": "back to back",
+      "verdict": "identical",
+      "max_abs_score_delta": 0.0,
+      "questions_rank_or_set_changed": 0,
+      "fingerprint_equal": true,
+      "foreign_doc_hash_hits": 0,
+      "short_hit_lists": 0,
+      "questions": [
+        {
+          "id": "k8s-static-pod-restart",
+          "verdict": "identical",
+          "max_abs_score_delta": 0.0,
+          "rank_or_set_changed": false
+        },
+        {
+          "id": "rust-drop-call",
+          "verdict": "identical",
+          "max_abs_score_delta": 0.0,
+          "rank_or_set_changed": false
+        },
+        {
+          "id": "rust-ownership-rules",
+          "verdict": "identical",
+          "max_abs_score_delta": 0.0,
+          "rank_or_set_changed": false
+        },
+        {
+          "id": "k8s-max-containers",
+          "verdict": "identical",
+          "max_abs_score_delta": 0.0,
+          "rank_or_set_changed": false
+        },
+        {
+          "id": "k8s-pod-network-address",
+          "verdict": "identical",
+          "max_abs_score_delta": 0.0,
+          "rank_or_set_changed": false
+        },
+        {
+          "id": "k8s-pod-volume-restart",
+          "verdict": "identical",
+          "max_abs_score_delta": 0.0,
+          "rank_or_set_changed": false
+        },
+        {
+          "id": "k8s-pod-os-field",
+          "verdict": "identical",
+          "max_abs_score_delta": 0.0,
+          "rank_or_set_changed": false
+        },
+        {
+          "id": "k8s-pod-template-change",
+          "verdict": "identical",
+          "max_abs_score_delta": 0.0,
+          "rank_or_set_changed": false
+        },
+        {
+          "id": "rust-stack-vs-heap-speed",
+          "verdict": "identical",
+          "max_abs_score_delta": 0.0,
+          "rank_or_set_changed": false
+        },
+        {
+          "id": "rust-automatic-copy-cost",
+          "verdict": "identical",
+          "max_abs_score_delta": 0.0,
+          "rank_or_set_changed": false
+        },
+        {
+          "id": "rust-deep-copy-method",
+          "verdict": "identical",
+          "max_abs_score_delta": 0.0,
+          "rank_or_set_changed": false
+        },
+        {
+          "id": "rust-copy-eligible-types",
+          "verdict": "identical",
+          "max_abs_score_delta": 0.0,
+          "rank_or_set_changed": false
+        },
+        {
+          "id": "jekyll-trampling-payment",
+          "verdict": "identical",
+          "max_abs_score_delta": 0.0,
+          "rank_or_set_changed": false
+        },
+        {
+          "id": "jekyll-will-absence-clause",
+          "verdict": "identical",
+          "max_abs_score_delta": 0.0,
+          "rank_or_set_changed": false
+        },
+        {
+          "id": "jekyll-maid-recognises-hyde",
+          "verdict": "identical",
+          "max_abs_score_delta": 0.0,
+          "rank_or_set_changed": false
+        },
+        {
+          "id": "jekyll-guest-handwriting",
+          "verdict": "identical",
+          "max_abs_score_delta": 0.0,
+          "rank_or_set_changed": false
+        },
+        {
+          "id": "jekyll-impure-salt",
+          "verdict": "identical",
+          "max_abs_score_delta": 0.0,
+          "rank_or_set_changed": false
+        },
+        {
+          "id": "nist-core-central-component",
+          "verdict": "identical",
+          "max_abs_score_delta": 0.0,
+          "rank_or_set_changed": false
+        },
+        {
+          "id": "nist-detect-function",
+          "verdict": "identical",
+          "max_abs_score_delta": 0.0,
+          "rank_or_set_changed": false
+        },
+        {
+          "id": "nist-target-profile-contents",
+          "verdict": "identical",
+          "max_abs_score_delta": 0.0,
+          "rank_or_set_changed": false
+        },
+        {
+          "id": "nist-tier-names",
+          "verdict": "identical",
+          "max_abs_score_delta": 0.0,
+          "rank_or_set_changed": false
+        },
+        {
+          "id": "nist-implementation-example-verbs",
+          "verdict": "identical",
+          "max_abs_score_delta": 0.0,
+          "rank_or_set_changed": false
+        },
+        {
+          "id": "rust-string-growth-factor",
+          "verdict": "identical",
+          "max_abs_score_delta": 0.0,
+          "rank_or_set_changed": false
+        },
+        {
+          "id": "jekyll-salt-chemical-name",
+          "verdict": "identical",
+          "max_abs_score_delta": 0.0,
+          "rank_or_set_changed": false
+        },
+        {
+          "id": "nist-csf-1-1-release-year",
+          "verdict": "identical",
+          "max_abs_score_delta": 0.0,
+          "rank_or_set_changed": false
+        }
+      ]
+    },
+    {
+      "pass": 3,
+      "valid": true,
+      "golden_sha256_equal": true,
+      "comparison": "after ollama stop + rag-server restart",
+      "verdict": "identical",
+      "max_abs_score_delta": 0.0,
+      "questions_rank_or_set_changed": 0,
+      "fingerprint_equal": true,
+      "foreign_doc_hash_hits": 0,
+      "short_hit_lists": 0,
+      "questions": [
+        {
+          "id": "k8s-static-pod-restart",
+          "verdict": "identical",
+          "max_abs_score_delta": 0.0,
+          "rank_or_set_changed": false
+        },
+        {
+          "id": "rust-drop-call",
+          "verdict": "identical",
+          "max_abs_score_delta": 0.0,
+          "rank_or_set_changed": false
+        },
+        {
+          "id": "rust-ownership-rules",
+          "verdict": "identical",
+          "max_abs_score_delta": 0.0,
+          "rank_or_set_changed": false
+        },
+        {
+          "id": "k8s-max-containers",
+          "verdict": "identical",
+          "max_abs_score_delta": 0.0,
+          "rank_or_set_changed": false
+        },
+        {
+          "id": "k8s-pod-network-address",
+          "verdict": "identical",
+          "max_abs_score_delta": 0.0,
+          "rank_or_set_changed": false
+        },
+        {
+          "id": "k8s-pod-volume-restart",
+          "verdict": "identical",
+          "max_abs_score_delta": 0.0,
+          "rank_or_set_changed": false
+        },
+        {
+          "id": "k8s-pod-os-field",
+          "verdict": "identical",
+          "max_abs_score_delta": 0.0,
+          "rank_or_set_changed": false
+        },
+        {
+          "id": "k8s-pod-template-change",
+          "verdict": "identical",
+          "max_abs_score_delta": 0.0,
+          "rank_or_set_changed": false
+        },
+        {
+          "id": "rust-stack-vs-heap-speed",
+          "verdict": "identical",
+          "max_abs_score_delta": 0.0,
+          "rank_or_set_changed": false
+        },
+        {
+          "id": "rust-automatic-copy-cost",
+          "verdict": "identical",
+          "max_abs_score_delta": 0.0,
+          "rank_or_set_changed": false
+        },
+        {
+          "id": "rust-deep-copy-method",
+          "verdict": "identical",
+          "max_abs_score_delta": 0.0,
+          "rank_or_set_changed": false
+        },
+        {
+          "id": "rust-copy-eligible-types",
+          "verdict": "identical",
+          "max_abs_score_delta": 0.0,
+          "rank_or_set_changed": false
+        },
+        {
+          "id": "jekyll-trampling-payment",
+          "verdict": "identical",
+          "max_abs_score_delta": 0.0,
+          "rank_or_set_changed": false
+        },
+        {
+          "id": "jekyll-will-absence-clause",
+          "verdict": "identical",
+          "max_abs_score_delta": 0.0,
+          "rank_or_set_changed": false
+        },
+        {
+          "id": "jekyll-maid-recognises-hyde",
+          "verdict": "identical",
+          "max_abs_score_delta": 0.0,
+          "rank_or_set_changed": false
+        },
+        {
+          "id": "jekyll-guest-handwriting",
+          "verdict": "identical",
+          "max_abs_score_delta": 0.0,
+          "rank_or_set_changed": false
+        },
+        {
+          "id": "jekyll-impure-salt",
+          "verdict": "identical",
+          "max_abs_score_delta": 0.0,
+          "rank_or_set_changed": false
+        },
+        {
+          "id": "nist-core-central-component",
+          "verdict": "identical",
+          "max_abs_score_delta": 0.0,
+          "rank_or_set_changed": false
+        },
+        {
+          "id": "nist-detect-function",
+          "verdict": "identical",
+          "max_abs_score_delta": 0.0,
+          "rank_or_set_changed": false
+        },
+        {
+          "id": "nist-target-profile-contents",
+          "verdict": "identical",
+          "max_abs_score_delta": 0.0,
+          "rank_or_set_changed": false
+        },
+        {
+          "id": "nist-tier-names",
+          "verdict": "identical",
+          "max_abs_score_delta": 0.0,
+          "rank_or_set_changed": false
+        },
+        {
+          "id": "nist-implementation-example-verbs",
+          "verdict": "identical",
+          "max_abs_score_delta": 0.0,
+          "rank_or_set_changed": false
+        },
+        {
+          "id": "rust-string-growth-factor",
+          "verdict": "identical",
+          "max_abs_score_delta": 0.0,
+          "rank_or_set_changed": false
+        },
+        {
+          "id": "jekyll-salt-chemical-name",
+          "verdict": "identical",
+          "max_abs_score_delta": 0.0,
+          "rank_or_set_changed": false
+        },
+        {
+          "id": "nist-csf-1-1-release-year",
+          "verdict": "identical",
+          "max_abs_score_delta": 0.0,
+          "rank_or_set_changed": false
+        }
+      ]
+    }
+  ]
+}
