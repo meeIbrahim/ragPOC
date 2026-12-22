@@ -165,13 +165,17 @@ class Store:
         count that dips and recovers does not reset the window (Decision 18)."""
         if not 0 <= indexed <= total:
             raise ValueError(f"progress must satisfy 0 <= indexed <= total, got {indexed}/{total}")
-        return self._update_preparing(
-            run_id,
-            "progress_changed_at = CASE WHEN :indexed > COALESCE(progress_indexed, 0)"
+        try:
+            return self._update_preparing(
+                run_id,
+                "progress_changed_at = CASE WHEN :indexed > COALESCE(progress_indexed, 0)"
             " THEN :now ELSE progress_changed_at END,"
-            " progress_indexed = MAX(COALESCE(progress_indexed, 0), :indexed), progress_total = :total",
-            {"indexed": indexed, "total": total, "now": self._ts()},
-        )
+                " progress_indexed = MAX(COALESCE(progress_indexed, 0), :indexed), progress_total = :total",
+                {"indexed": indexed, "total": total, "now": self._ts()},
+            )
+        except sqlite3.IntegrityError as error:
+            # The manifest size is fixed per run, so a total below the high-water mark is a caller bug.
+            raise ValueError(f"progress total {total} is below the indexed count already stored") from error
 
     def mark_first_xadd(self, run_id: int) -> bool:
         """The first XADD of the run wins; re-XADDs do not move it (time to index, PRD 7.2)."""

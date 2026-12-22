@@ -243,3 +243,12 @@ def test_a_naive_clock_is_refused_on_write(tmp_path):
         naive.migrate()
     with pytest.raises(ValueError, match="UTC"):
         naive.enqueue(identity("A"))
+
+
+def test_a_total_below_the_stored_high_water_is_a_value_error(store):
+    run_id = run_in(store, RunStatus.PREPARING)
+    assert store.set_progress(run_id, 3, 4)
+    with pytest.raises(ValueError, match="progress"):
+        store.set_progress(run_id, 2, 2)
+    run = store.get_run(run_id)
+    assert (run.progress_indexed, run.progress_total) == (3, 4)
