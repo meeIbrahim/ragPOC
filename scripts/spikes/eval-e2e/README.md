@@ -25,23 +25,25 @@ Round 1 and round 2 **reset recipe A's `eval` namespace** (`reset_index --namesp
 
 ## Run order
 
-From the repository root (or the worktree root). `RS` and `AN` are the two borrowed uv environments:
+From the repository root (or the worktree root). `rs` and `an` run Python in the two borrowed uv
+environments. They are functions, not variables: zsh does not word-split a variable, so storing the
+`uv run` command in one and expanding it fails there.
 
 ```sh
-RS="uv run --project services/rag-service python"
-AN="uv run --project services/analytics python"
+rs() { uv run --project services/rag-service python "$@"; }
+an() { uv run --project services/analytics python "$@"; }
 S=scripts/spikes/eval-e2e
 
-$RS $S/index_rounds.py --round 1        # cold: ollama stop, reset, publish 4 files, poll
-$RS $S/collect.py --pass 0              # retrieval on the first index build
-$RS $S/index_rounds.py --round 2        # warm: reset, publish, poll; leaves the corpus indexed
-$RS $S/collect.py --pass 1
-$RS $S/collect.py --pass 2              # right after pass 1
+rs $S/index_rounds.py --round 1        # cold: ollama stop, reset, publish 4 files, poll
+rs $S/collect.py --pass 0              # retrieval on the first index build
+rs $S/index_rounds.py --round 2        # warm: reset, publish, poll; leaves the corpus indexed
+rs $S/collect.py --pass 1
+rs $S/collect.py --pass 2              # right after pass 1
 ollama stop qwen3-embedding:4b
 docker compose -p ragpoc restart rag-server
-$RS $S/collect.py --pass 3              # model reloaded, server restarted
+rs $S/collect.py --pass 3              # model reloaded, server restarted
 python3 $S/diff_passes.py               # passes 0, 2, 3 vs 1
-$AN $S/score.py                         # every pass; ceiling from pass 1
+an $S/score.py                         # every pass; ceiling from pass 1
 ```
 
 **Pass 3 retry:** if a call hits the deadline (`--deadline`, default 120 s) the pass writes nothing. Run
