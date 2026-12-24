@@ -80,7 +80,7 @@ class StopSignal(Protocol):
 # --- failure reasons (spec A7) ---
 
 
-def _clip(text: str) -> str:
+def clip_reason(text: str) -> str:
     return text[:REASON_LIMIT]
 
 
@@ -88,25 +88,26 @@ def non_retryable_reason(failed: Sequence[tuple[str, str]]) -> str:
     """failed holds (path, recipe reason) in manifest order."""
     reasons = ", ".join(sorted({reason for _, reason in failed}))
     paths = ", ".join(path for path, _ in failed)
-    return _clip(f"corpus not indexed: {len(failed)} FAILED ({reasons}): {paths}")
+    return clip_reason(f"corpus not indexed: {len(failed)} FAILED ({reasons}): {paths}")
 
 
 def cap_reason(path: str, attempts: int, last: str) -> str:
-    return _clip(f"corpus not indexed: retry cap reached for {path} (attempts {attempts}, last {last})")
+    return clip_reason(f"corpus not indexed: retry cap reached for {path} (attempts {attempts}, last {last})")
 
 
 def timeout_reason(timeout_s: int, indexed: int, total: int) -> str:
     # the configured timeout, not the elapsed time: a late poll must not report "after 8 min"
-    return _clip(f"readiness timeout after {math.ceil(timeout_s / 60)} min ({indexed}/{total} indexed)")
+    return clip_reason(f"readiness timeout after {math.ceil(timeout_s / 60)} min ({indexed}/{total} indexed)")
 
 
-def unreachable_reason(error: RecipeUnreachable, *, during_preparing: bool) -> str:
-    where = " during PREPARING" if during_preparing else ""
-    return _clip(f"recipe unreachable{where}: {error}")
+def unreachable_reason(error: RecipeUnreachable, *, stage: str | None) -> str:
+    """stage None: the recipe never answered this call; else the stage it went down in."""
+    where = f" during {stage}" if stage else ""
+    return clip_reason(f"recipe unreachable{where}: {error}")
 
 
 def fingerprint_reason(old: str, new: str) -> str:
-    return _clip(f"recipe config changed: fingerprint {old} -> {new}")
+    return clip_reason(f"recipe config changed: fingerprint {old} -> {new}")
 
 
 # --- the loop ---
@@ -115,7 +116,7 @@ def fingerprint_reason(old: str, new: str) -> str:
 class _Fail(Exception):
     def __init__(self, reason: str) -> None:
         super().__init__(reason)
-        self.reason = _clip(reason)
+        self.reason = clip_reason(reason)
 
 
 class _Abandon(Exception):
@@ -298,11 +299,11 @@ class ReadinessLoop:
             ]
         except RecipeUnreachable as error:
             if not call.answered:
-                raise _Fail(unreachable_reason(error, during_preparing=False)) from error
+                raise _Fail(unreachable_reason(error, stage=None)) from error
             call.streak += 1
             logger.warning("recipe %s unreachable (%d in a row): %s", self._client.name, call.streak, error)
             if call.streak >= self._config.unreachable_streak:
-                raise _Fail(unreachable_reason(error, during_preparing=True)) from error
+                raise _Fail(unreachable_reason(error, stage="PREPARING")) from error
             return None
         except RecipeCallError as error:
             raise _Fail(str(error)) from error

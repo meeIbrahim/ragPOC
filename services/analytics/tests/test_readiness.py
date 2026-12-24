@@ -26,6 +26,7 @@ from analytics.readiness import (
     Ready,
     Stopped,
     cap_reason,
+    clip_reason,
     fingerprint_reason,
     non_retryable_reason,
     timeout_reason,
@@ -102,11 +103,16 @@ def test_reason_formats_for_cap_timeout_unreachable_and_fingerprint():
     assert cap_reason("d0.md", 3, "TIMEOUT") == "corpus not indexed: retry cap reached for d0.md (attempts 3, last TIMEOUT)"
     assert timeout_reason(420, 3, 4) == "readiness timeout after 7 min (3/4 indexed)"
     assert timeout_reason(421, 0, 4) == "readiness timeout after 8 min (0/4 indexed)"  # whole minutes, rounded up
-    assert unreachable_reason(down(), during_preparing=False) == (
+    assert unreachable_reason(down(), stage=None) == (
         "recipe unreachable: recipe A unreachable: UNAVAILABLE: connection refused"
     )
-    assert unreachable_reason(down(), during_preparing=True).startswith("recipe unreachable during PREPARING: ")
+    assert unreachable_reason(down(), stage="PREPARING").startswith("recipe unreachable during PREPARING: ")
     assert fingerprint_reason("old", "new") == "recipe config changed: fingerprint old -> new"
+
+
+def test_g5_unreachable_reason_names_any_stage_and_clip_reason_clips():
+    assert unreachable_reason(down(), stage="COLLECTING").startswith("recipe unreachable during COLLECTING: ")
+    assert clip_reason("x" * 2000) == "x" * REASON_LIMIT
 
 
 def test_f8_every_reason_is_clipped_to_the_limit():
@@ -114,7 +120,7 @@ def test_f8_every_reason_is_clipped_to_the_limit():
     reasons = [
         non_retryable_reason([(long, "CORRUPT_FILE")]),
         cap_reason(long, 3, long),
-        unreachable_reason(RecipeUnreachable("A", "UNAVAILABLE", long), during_preparing=True),
+        unreachable_reason(RecipeUnreachable("A", "UNAVAILABLE", long), stage="PREPARING"),
         fingerprint_reason(long, long),
     ]
     assert REASON_LIMIT == 500

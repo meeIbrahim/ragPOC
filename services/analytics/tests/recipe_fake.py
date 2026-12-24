@@ -2,12 +2,14 @@
 
 A plain module, not a conftest: a sub-conftest would shadow the top-level `conftest` that other
 tests import by name. Each test sets `servicer.behaviour` per method to a response, a gRPC status
-to abort with, an exception to raise, or a sleep before answering.
+to abort with, an exception to raise, or a sleep before answering. The collect tests (#5, plan PD2)
+also need an answer per call: a Script plays its steps in order, and a callable answers per request.
 """
 
 from __future__ import annotations
 
 import socket
+import threading
 import time
 from concurrent import futures
 from dataclasses import dataclass, field
@@ -30,6 +32,20 @@ class Sleep:
     then: Any = None  # the response sent after sleeping, if the client is still waiting
 
 
+class Script:
+    """Each call takes the next step; the last step repeats. A step is any other behaviour."""
+
+    def __init__(self, steps: list[Any]) -> None:
+        if not steps:
+            raise ValueError("a script needs at least one step")
+        self._steps = list(steps)
+        self._lock = threading.Lock()  # the server answers on a thread pool
+
+    def next(self) -> Any:
+        with self._lock:
+            return self._steps.pop(0) if len(self._steps) > 1 else self._steps[0]
+
+
 class FakeServicer(rag_pb2_grpc.RagEngineServiceServicer):
     def __init__(self) -> None:
         self.requests: dict[str, list[Any]] = {"IndexStatus": [], "Retrieve": []}
@@ -41,6 +57,10 @@ class FakeServicer(rag_pb2_grpc.RagEngineServiceServicer):
     def _answer(self, method: str, request: Any, context: grpc.ServicerContext) -> Any:
         self.requests[method].append(request)
         behaviour = self.behaviour[method]
+        if isinstance(behaviour, Script):
+            behaviour = behaviour.next()
+        if callable(behaviour):  # exception instances are not callable, so they fall through
+            behaviour = behaviour(request)
         if isinstance(behaviour, Sleep):
             time.sleep(behaviour.seconds)
             return behaviour.then
