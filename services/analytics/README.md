@@ -82,7 +82,7 @@ values; the compose image gets its own copy.
 
 | Table | Keys |
 |-------|------|
-| `[run]` | `k` (Retrieve k), `max_attempts` (ingest retry cap), `progress_window_s`, `readiness_timeout_s` (must exceed the window), `unreachable_streak`, `index_status_deadline_s`, `retrieve_deadline_s`, `io_deadline_s` (MinIO and Redis connect/read bound for the ingest driver); integers >= 1 |
+| `[run]` | `k` (Retrieve k), `max_attempts` (ingest retries after the first send: attempts 0..3; center's key of the same name counts total sends), `progress_window_s`, `readiness_timeout_s` (must exceed the window), `unreachable_streak`, `index_status_deadline_s`, `retrieve_deadline_s`, `io_deadline_s` (MinIO and Redis connect/read bound for the ingest driver), `readiness_poll_s` (IndexStatus poll interval, must be below the window); integers >= 1 |
 | `[minio]` | `endpoint` (`host:port`, never the browser-facing `public_url`), `secure`, `ingestion_bucket` |
 | `[redis]` | `host`, `port` |
 | `[[recipes]]` | one per recipe: `name` (`[A-Za-z0-9][A-Za-z0-9_-]{0,63}`, unique), `endpoint` (gRPC `host:port`), `stream`, `stream_max_len` |
@@ -104,6 +104,18 @@ state; the caller picks `attempts`. Every MinIO, Redis or corpus-file failure ra
 (stage `corpus file`, `MinIO put` or `Redis XADD`), and `str(error)` is the run's `failure_reason`.
 Neither client retries; each connect and read is bounded by `[run].io_deadline_s`. The driver never
 creates buckets: center owns them.
+
+`analytics.readiness.ReadinessLoop.prepare(run, documents, stop)` is a run's PREPARING stage. It
+polls `IndexStatus` every `readiness_poll_s`, records the fingerprint, progress and `first_xadd_at`,
+sends every document that is not `INDEXED` (attempts 0), resends a retryable `FAILED` at once with the
+recipe's recorded attempts + 1, and resends every `NOT_INDEXED` document when nothing became indexed
+within `progress_window_s`. It returns `Ready`, `Failed(reason)`, `Stopped` (the stop event was set)
+or `Abandoned` (another writer moved the run), and never changes the run's status itself: the
+executor does. It fails on a non-retryable failure, a send above `max_attempts`, the readiness
+timeout, `unreachable_streak` unreachable polls in a row (an unreachable first call fails at once),
+a changed fingerprint or an `IngestError`. The timeout and the window are measured from the run's
+stored `preparing_started_at` and `progress_changed_at`, so a restart resets neither; the attempts
+it last sent are kept only in memory.
 
 Integration tests (`-m integration`, off by default) need `REDIS_URL` plus `MINIO_URL`,
 `MINIO_ACCESS_KEY` and `MINIO_SECRET_KEY`; `make test-integration` provides a throwaway MinIO:
