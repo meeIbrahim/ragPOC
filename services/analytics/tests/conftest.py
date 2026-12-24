@@ -4,6 +4,54 @@ import pytest
 
 TINY_PDF_TEXT = "Hello tiny corpus"
 
+# The service tables every analytics.toml must carry (epic 3 #2, A1). Golden-tool tests do not use
+# them, but the strict loader requires them, so every fixture config includes this block.
+SERVICE_TOML = """
+[run]
+k = 10
+max_attempts = 3
+progress_window_s = 300
+readiness_timeout_s = 420
+unreachable_streak = 3
+index_status_deadline_s = 5
+retrieve_deadline_s = 75
+
+[minio]
+endpoint = "localhost:9000"
+secure = false
+ingestion_bucket = "ingestion-bucket"
+
+[redis]
+host = "localhost"
+port = 6379
+
+[[recipes]]
+name = "A"
+endpoint = "localhost:50051"
+stream = "ingest.docs"
+stream_max_len = 324000
+"""
+
+
+def service_config() -> dict:
+    """The dataclasses SERVICE_TOML loads into, as Config keyword arguments."""
+    from analytics.config import MinioConfig, RecipeConfig, RedisConfig, RunConfig
+
+    return {
+        "run": RunConfig(
+            k=10,
+            max_attempts=3,
+            progress_window_s=300,
+            readiness_timeout_s=420,
+            unreachable_streak=3,
+            index_status_deadline_s=5,
+            retrieve_deadline_s=75,
+        ),
+        "minio": MinioConfig(endpoint="localhost:9000", secure=False, ingestion_bucket="ingestion-bucket"),
+        "redis": RedisConfig(host="localhost", port=6379),
+        "recipes": (RecipeConfig(name="A", endpoint="localhost:50051", stream="ingest.docs", stream_max_len=324000),),
+    }
+
 
 def make_text_pdf(text: str) -> bytes:
     """A one-page PDF with real extractable text, built in memory so tests never read evals/corpus.
@@ -127,7 +175,7 @@ class LintEnv:
         }
         values.update(lint_overrides)
         self.lint_config = LintConfig(recipe_configs=(self.recipe,), **values)
-        self.config = Config(matcher=MatcherConfig(tau=tau), lint=self.lint_config)
+        self.config = Config(matcher=MatcherConfig(tau=tau), lint=self.lint_config, **service_config())
         self.golden = self.root / "golden.jsonl"
         self.drafts = self.root / "golden.drafts.jsonl"
         self.golden.write_text("")
@@ -158,7 +206,7 @@ class LintEnv:
         values = self.lint_config
         self.toml = self.tmp_path / "analytics.toml"
         self.toml.write_text(
-            f"[matcher]\ntau = {self.config.matcher.tau}\n\n[lint]\n"
+            f"[matcher]\ntau = {self.config.matcher.tau}\n{SERVICE_TOML}\n[lint]\n"
             f"min_passage_tokens = {values.min_passage_tokens}\nmax_passage_tokens = {values.max_passage_tokens}\n"
             f"leakage_ngram = {values.leakage_ngram}\nfull_coverage_min_overlap = {values.full_coverage_min_overlap}\n"
             f'recipe_configs = ["{self.recipe}"]\n{extra}'

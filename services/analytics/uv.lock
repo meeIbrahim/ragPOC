@@ -11,6 +11,10 @@ resolution-markers = [
 name = "analytics"
 version = "0.1.0"
 source = { editable = "." }
+dependencies = [
+    { name = "grpcio" },
+    { name = "protobuf" },
+]
 
 [package.dev-dependencies]
 dev = [
@@ -21,6 +25,10 @@ golden = [
 ]
 
 [package.metadata]
+requires-dist = [
+    { name = "grpcio", specifier = ">=1.83.1" },
+    { name = "protobuf", specifier = ">=7.35.1" },
+]
 
 [package.metadata.requires-dev]
 dev = [{ name = "pytest", specifier = ">=8.4.2" }]

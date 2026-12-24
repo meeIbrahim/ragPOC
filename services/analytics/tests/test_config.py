@@ -1,6 +1,16 @@
 import pytest
+from conftest import SERVICE_TOML, service_config
 
-from analytics.config import Config, LintConfig, MatcherConfig, default_config_path, load_config
+from analytics.config import (
+    Config,
+    LintConfig,
+    MatcherConfig,
+    MinioCredentials,
+    RecipeConfig,
+    default_config_path,
+    load_config,
+    load_minio_credentials,
+)
 from analytics.errors import SetupError
 
 
@@ -14,9 +24,10 @@ recipe_configs = ["recipes/a.toml"]
 """
 
 
-def write(tmp_path, body: str):
+def write(tmp_path, body: str, service: str | None = SERVICE_TOML):
+    """Writes body plus the service tables (pass service=None to leave them out)."""
     path = tmp_path / "analytics.toml"
-    path.write_text(body)
+    path.write_text(body + (service or ""))
     return path
 
 
@@ -57,6 +68,7 @@ def test_c1_lint_table_loads_with_recipe_configs_resolved_against_the_toml_folde
             full_coverage_min_overlap=50,
             recipe_configs=(tmp_path / "recipes" / "a.toml",),
         ),
+        **service_config(),
     )
 
 
@@ -154,3 +166,238 @@ def test_c2_every_lint_problem_is_listed_at_once(tmp_path):
     assert "min_passage_tokens" in message
     assert "leakage_ngram" in message
     assert "recipe_configs" in message
+
+
+# --- Service tables (epic 3 #2: [run], [minio], [redis], [[recipes]]) and credentials ---
+
+MATCHER_LINT = "[matcher]\ntau = 0.8\n" + LINT
+
+SERVICE_VALUES = {
+    "run": {
+        "k": "10",
+        "max_attempts": "3",
+        "progress_window_s": "300",
+        "readiness_timeout_s": "420",
+        "unreachable_streak": "3",
+        "index_status_deadline_s": "5",
+        "retrieve_deadline_s": "75",
+    },
+    "minio": {"endpoint": '"localhost:9000"', "secure": "false", "ingestion_bucket": '"ingestion-bucket"'},
+    "redis": {"host": '"localhost"', "port": "6379"},
+}
+RECIPE_A = {"name": '"A"', "endpoint": '"localhost:50051"', "stream": '"ingest.docs"', "stream_max_len": "324000"}
+
+
+def service(recipes: list[dict] | None = None, drop: tuple[str, ...] = (), **changes: str | None) -> str:
+    """The service tables with values replaced: service(run__k="0"); a value of None drops the key;
+    drop=("redis",) leaves a whole table out; recipes=[] writes no [[recipes]]."""
+    tables = {name: dict(values) for name, values in SERVICE_VALUES.items()}
+    for dotted, value in changes.items():
+        table, key = dotted.split("__")
+        if value is None:
+            tables[table].pop(key, None)
+        else:
+            tables[table][key] = value
+    text = ""
+    for name, values in tables.items():
+        if name not in drop:
+            text += f"\n[{name}]\n" + "".join(f"{k} = {v}\n" for k, v in values.items())
+    for recipe in [RECIPE_A] if recipes is None else recipes:
+        text += "\n[[recipes]]\n" + "".join(f"{k} = {v}\n" for k, v in recipe.items())
+    return text
+
+
+def recipe_with(**changes: str | None) -> dict:
+    values = dict(RECIPE_A)
+    values.update({k: v for k, v in changes.items() if v is not None})
+    for key, value in changes.items():
+        if value is None:
+            del values[key]
+    return values
+
+
+def load_service(tmp_path, text: str) -> Config:
+    return load_config(write(tmp_path, MATCHER_LINT, service=text))
+
+
+def problems(tmp_path, text: str) -> str:
+    with pytest.raises(SetupError, match="analytics.toml") as error:
+        load_service(tmp_path, text)
+    return str(error.value)
+
+
+def test_svc_c1_all_tables_load_in_file_order(tmp_path):
+    second = recipe_with(name='"recipe-b"', endpoint='"localhost:50052"', stream='"ingest.docs.recipe-b"')
+    config = load_service(tmp_path, service(recipes=[RECIPE_A, second]))
+    expected = service_config()
+    assert config.run == expected["run"]
+    assert config.minio == expected["minio"]
+    assert config.redis == expected["redis"]
+    assert [r.name for r in config.recipes] == ["A", "recipe-b"]
+    assert config.recipes[1] == RecipeConfig(
+        name="recipe-b", endpoint="localhost:50052", stream="ingest.docs.recipe-b", stream_max_len=324000
+    )
+    assert config.recipe("A") == expected["recipes"][0]
+    assert config.recipe("Z") is None
+
+
+def test_svc_c2_committed_config_carries_the_host_service_values():
+    config = load_config(default_config_path())
+    run = config.run
+    assert (run.k, run.max_attempts, run.unreachable_streak) == (10, 3, 3)
+    assert (run.progress_window_s, run.readiness_timeout_s) == (300, 420)  # Decision 1
+    assert (run.index_status_deadline_s, run.retrieve_deadline_s) == (5, 75)  # A4
+    assert config.recipe("A") == RecipeConfig(
+        name="A", endpoint="localhost:50051", stream="ingest.docs", stream_max_len=324000
+    )
+    assert config.minio.endpoint == "localhost:9000"
+
+
+def test_svc_c3_every_missing_table_is_listed_at_once(tmp_path):
+    message = problems(tmp_path, service(recipes=[], drop=("run", "minio", "redis")))
+    for fragment in ("missing [run] table", "missing [minio] table", "missing [redis] table", "missing [[recipes]]"):
+        assert fragment in message
+
+
+@pytest.mark.parametrize(
+    "text, fragment",
+    [
+        (service(run__extra="1"), "unknown key run.extra"),
+        (service(minio__region='"x"'), "unknown key minio.region"),
+        (service(redis__db="0"), "unknown key redis.db"),
+        (service(recipes=[recipe_with(extra="1")]), "unknown key recipes[0].extra"),
+        (service(run__k=None), "missing run.k"),
+        (service(minio__ingestion_bucket=None), "missing minio.ingestion_bucket"),
+        (service(recipes=[recipe_with(stream=None)]), "missing recipes[0].stream"),
+    ],
+)
+def test_svc_c4_unknown_and_missing_keys_are_reported(tmp_path, text, fragment):
+    assert fragment in problems(tmp_path, text)
+
+
+@pytest.mark.parametrize(
+    "text, fragment",
+    [
+        (service(run__k="true"), "run.k must be an integer"),
+        (service(run__k='"10"'), "run.k must be an integer"),
+        (service(run__retrieve_deadline_s="7.5"), "run.retrieve_deadline_s must be an integer"),
+        (service(run__k="0"), "run.k must be at least 1"),
+        (service(run__unreachable_streak="-1"), "run.unreachable_streak must be at least 1"),
+        (service(redis__port="0"), "redis.port must be in 1-65535"),
+        (service(redis__port="65536"), "redis.port must be in 1-65535"),
+        (service(redis__port='"6379"'), "redis.port must be an integer"),
+        (service(redis__host='""'), "redis.host must be a non-empty string"),
+        (service(minio__secure='"no"'), "minio.secure must be true or false"),
+        (service(minio__ingestion_bucket='""'), "minio.ingestion_bucket must be a non-empty string"),
+        (service(recipes=[recipe_with(stream_max_len="0")]), "recipes[0].stream_max_len must be at least 1"),
+        (service(recipes=[recipe_with(stream='""')]), "recipes[0].stream must be a non-empty string"),
+    ],
+)
+def test_svc_c5_wrong_types_and_ranges_are_reported(tmp_path, text, fragment):
+    assert fragment in problems(tmp_path, text)
+
+
+@pytest.mark.parametrize(
+    "text, fragment",
+    [
+        (service(recipes=[RECIPE_A, recipe_with(endpoint='"localhost:50052"')]), "duplicate recipe name 'A'"),
+        (service(recipes=[]), "missing [[recipes]]"),
+        (service(recipes=[recipe_with(name='"-a"')]), "recipes[0].name"),
+        (service(recipes=[recipe_with(name='"a b"')]), "recipes[0].name"),
+        (service(recipes=[recipe_with(name='"' + "a" * 65 + '"')]), "recipes[0].name"),
+    ],
+)
+def test_svc_c6_recipe_names_are_unique_and_well_formed(tmp_path, text, fragment):
+    assert fragment in problems(tmp_path, text)
+
+
+def test_svc_c6_recipes_must_be_an_array_of_tables(tmp_path):
+    # a top-level key must come before any table header
+    with pytest.raises(SetupError) as error:
+        load_config(write(tmp_path, 'recipes = "A"\n' + MATCHER_LINT, service=service(recipes=[])))
+    assert "recipes must be an array of tables" in str(error.value)
+
+
+@pytest.mark.parametrize("endpoint", ["localhost", "localhost:", "localhost:port", "http://rag-server:50051",
+                                      "rag-server:50051/v1", ":50051", "rag-server:0", "rag-server:70000"])
+def test_svc_c7_endpoints_must_be_host_port(tmp_path, endpoint):
+    recipe_message = problems(tmp_path, service(recipes=[recipe_with(endpoint=f'"{endpoint}"')]))
+    assert "recipes[0].endpoint must be host:port" in recipe_message
+    minio_message = problems(tmp_path, service(minio__endpoint=f'"{endpoint}"'))
+    assert "minio.endpoint must be host:port" in minio_message
+
+
+@pytest.mark.parametrize("endpoint", ["rag_server_b:50052", "10.0.0.5:9000", "rag-server.local:50051"])
+def test_svc_c7_compose_names_and_ips_are_valid_endpoints(tmp_path, endpoint):
+    config = load_service(tmp_path, service(recipes=[recipe_with(endpoint=f'"{endpoint}"')]))
+    assert config.recipes[0].endpoint == endpoint
+
+
+@pytest.mark.parametrize("timeout", ["300", "120"])
+def test_svc_c8_readiness_timeout_must_exceed_the_progress_window(tmp_path, timeout):
+    message = problems(tmp_path, service(run__readiness_timeout_s=timeout))
+    assert "run.readiness_timeout_s must be greater than run.progress_window_s" in message
+
+
+@pytest.mark.parametrize(
+    "text, key",
+    [
+        (service(minio__access_key='"s3cret-access"'), "minio.access_key"),
+        (service(minio__secret_key='"s3cret-value"'), "minio.secret_key"),
+        (service(redis__password='"s3cret-redis"'), "redis.password"),
+    ],
+)
+def test_svc_c9_credentials_in_the_file_are_rejected_without_echoing_them(tmp_path, text, key):
+    message = problems(tmp_path, text)
+    assert f"{key}: credentials come from the environment" in message
+    assert "ANALYTICS_MINIO_ACCESS_KEY" in message
+    assert "s3cret" not in message
+
+
+def test_svc_c3_service_problems_are_listed_with_matcher_problems(tmp_path):
+    with pytest.raises(SetupError) as error:
+        load_config(write(tmp_path, '[matcher]\ntau = "x"\n' + LINT, service=service(run__k="0", redis__port="0")))
+    message = str(error.value)
+    assert "matcher.tau" in message
+    assert "run.k" in message
+    assert "redis.port" in message
+
+
+ACCESS = "ANALYTICS_MINIO_ACCESS_KEY"
+SECRET = "ANALYTICS_MINIO_SECRET_KEY"
+
+
+def test_svc_s1_credentials_come_from_the_environment():
+    credentials = load_minio_credentials({ACCESS: "access-value", SECRET: "secret-value", "OTHER": "x"})
+    assert credentials == MinioCredentials(access_key="access-value", secret_key="secret-value")
+
+
+@pytest.mark.parametrize(
+    "environ, missing",
+    [
+        ({}, [ACCESS, SECRET]),
+        ({ACCESS: "access-value"}, [SECRET]),
+        ({SECRET: "secret-value"}, [ACCESS]),
+        ({ACCESS: "", SECRET: "secret-value"}, [ACCESS]),
+    ],
+)
+def test_svc_s2_missing_variables_are_named_and_values_never_shown(environ, missing):
+    with pytest.raises(SetupError) as error:
+        load_minio_credentials(environ)
+    message = str(error.value)
+    for name in (ACCESS, SECRET):
+        assert (name in message) == (name in missing)
+    assert "access-value" not in message
+    assert "secret-value" not in message
+
+
+def test_svc_s3_repr_masks_the_secret():
+    text = repr(MinioCredentials(access_key="access-value", secret_key="secret-value"))
+    assert "secret-value" not in text
+    assert "access-value" in text
+
+
+def test_svc_s2_load_config_never_reads_the_environment(tmp_path, monkeypatch):
+    monkeypatch.delenv(ACCESS, raising=False)
+    monkeypatch.delenv(SECRET, raising=False)
+    assert load_service(tmp_path, service()).recipe("A") is not None

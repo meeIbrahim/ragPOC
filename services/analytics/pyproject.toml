@@ -4,7 +4,12 @@ version = "0.1.0"
 description = "Golden-set tools (manifest, matcher, schema, lint) and, from slice 1b, the eval analytics service"
 readme = "README.md"
 requires-python = ">=3.13"
-dependencies = []
+# Floors are the versions that generated src/analytics/generated (rag_pb2.py header,
+# GRPC_GENERATED_VERSION): the generated code refuses an older runtime.
+dependencies = [
+    "grpcio>=1.83.1",
+    "protobuf>=7.35.1",
+]
 
 [dependency-groups]
 dev = [
