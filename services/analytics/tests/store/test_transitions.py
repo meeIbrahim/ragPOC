@@ -82,7 +82,11 @@ def test_queued_to_preparing_goes_through_promote_only(store):
 
 @pytest.mark.parametrize(
     ("old", "new"),
-    [(RunStatus.PREPARING, RunStatus.FAILED), (RunStatus.SCORING, RunStatus.INCOMPLETE)],
+    [
+        (RunStatus.PREPARING, RunStatus.FAILED),
+        (RunStatus.SCORING, RunStatus.INCOMPLETE),
+        (RunStatus.SCORING, RunStatus.FAILED),
+    ],
 )
 def test_failure_targets_require_a_reason(store, old, new):
     with pytest.raises(ValueError, match="failure_reason"):
@@ -126,6 +130,21 @@ def test_collecting_to_failed(store):
         run_id, RunStatus.COLLECTING, RunStatus.FAILED, failure_reason="recipe unreachable during COLLECTING"
     )
     assert store.get_run(run_id).status is RunStatus.FAILED
+
+
+# epic 3 #7 S1 (D2)
+
+
+def test_scoring_to_failed_sets_reason_and_finished(store, clock):
+    run_id = run_in(store, RunStatus.SCORING)
+    at = clock.advance(5)
+    assert store.transition(
+        run_id, RunStatus.SCORING, RunStatus.FAILED, failure_reason="golden set changed since enqueue: v1 -> v2"
+    )
+    run = store.get_run(run_id)
+    assert run.status is RunStatus.FAILED
+    assert run.failure_reason == "golden set changed since enqueue: v1 -> v2"
+    assert run.finished_at == at
 
 
 # R1

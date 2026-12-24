@@ -183,6 +183,7 @@ SERVICE_VALUES = {
         "retrieve_deadline_s": "75",
         "io_deadline_s": "30",
         "readiness_poll_s": "5",
+        "dispatch_poll_s": "5",
     },
     "minio": {"endpoint": '"localhost:9000"', "secure": "false", "ingestion_bucket": '"ingestion-bucket"'},
     "redis": {"host": '"localhost"', "port": "6379"},
@@ -440,3 +441,22 @@ def test_readiness_c1_poll_problems_are_reported_with_the_others(tmp_path):
 
 def test_readiness_c1_committed_config_polls_every_5_s():
     assert load_config(default_config_path()).run.readiness_poll_s == 5
+
+
+# --- epic 3 #7: [run].dispatch_poll_s (A6) ---
+
+
+def test_executor_a6_dispatch_poll_problems_are_reported_with_the_others(tmp_path):
+    for value, fragment in (
+        (None, "missing run.dispatch_poll_s"),
+        ("0", "run.dispatch_poll_s must be at least 1"),
+        ("true", "run.dispatch_poll_s must be an integer"),
+        ('"5"', "run.dispatch_poll_s must be an integer"),
+    ):
+        message = problems(tmp_path, service(run__dispatch_poll_s=value, redis__port="0"))
+        assert fragment in message
+        assert "redis.port must be in 1-65535" in message  # all problems at once
+
+
+def test_executor_a6_committed_config_polls_the_queue_every_5_s():
+    assert load_config(default_config_path()).run.dispatch_poll_s == 5

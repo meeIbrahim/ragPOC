@@ -22,6 +22,7 @@ index_status_deadline_s = 5
 retrieve_deadline_s = 75     # above the recipe's own 60 s Ollama call_timeout, so its error wins
 io_deadline_s = 30           # ingest driver: MinIO and Redis connect/read bound, no client retries (#3)
 readiness_poll_s = 5         # IndexStatus poll interval during PREPARING (#4); must be below progress_window_s
+dispatch_poll_s = 5          # executor checks the run queue this often; a trigger wakes it at once (#7)
 
 [minio]
 endpoint = "localhost:9000"  # host:port, never the browser-facing public_url

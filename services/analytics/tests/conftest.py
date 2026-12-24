@@ -17,6 +17,7 @@ index_status_deadline_s = 5
 retrieve_deadline_s = 75
 io_deadline_s = 30
 readiness_poll_s = 5
+dispatch_poll_s = 5
 
 [minio]
 endpoint = "localhost:9000"
@@ -50,6 +51,7 @@ def service_config() -> dict:
             retrieve_deadline_s=75,
             io_deadline_s=30,
             readiness_poll_s=5,
+            dispatch_poll_s=5,
         ),
         "minio": MinioConfig(endpoint="localhost:9000", secure=False, ingestion_bucket="ingestion-bucket"),
         "redis": RedisConfig(host="localhost", port=6379),
