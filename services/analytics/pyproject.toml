@@ -9,10 +9,14 @@ requires-python = ">=3.13"
 dependencies = [
     "grpcio>=1.83.1",
     "protobuf>=7.35.1",
+    # The eval ingestion driver (epic 3 #3): MinIO put + XADD. Floors match rag-service.
+    "minio>=7.2.20",
+    "redis>=8,<9",
 ]
 
 [dependency-groups]
 dev = [
+    "jsonschema>=4.23.0",
     "pytest>=8.4.2",
 ]
 # The reference extractor, so lint reads documents exactly as the recipes do. On by default;
@@ -39,3 +43,7 @@ analytics = "analytics.cli:main"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = [
+    "integration: needs Redis (REDIS_URL) and MinIO (MINIO_URL, MINIO_ACCESS_KEY, MINIO_SECRET_KEY); run with -m integration",
+]
+addopts = "-m 'not integration'"

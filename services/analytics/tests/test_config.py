@@ -181,6 +181,7 @@ SERVICE_VALUES = {
         "unreachable_streak": "3",
         "index_status_deadline_s": "5",
         "retrieve_deadline_s": "75",
+        "io_deadline_s": "30",
     },
     "minio": {"endpoint": '"localhost:9000"', "secure": "false", "ingestion_bucket": '"ingestion-bucket"'},
     "redis": {"host": '"localhost"', "port": "6379"},
@@ -247,6 +248,7 @@ def test_svc_c2_committed_config_carries_the_host_service_values():
     assert (run.k, run.max_attempts, run.unreachable_streak) == (10, 3, 3)
     assert (run.progress_window_s, run.readiness_timeout_s) == (300, 420)  # Decision 1
     assert (run.index_status_deadline_s, run.retrieve_deadline_s) == (5, 75)  # A4
+    assert run.io_deadline_s == 30  # epic 3 #3, D2
     assert config.recipe("A") == RecipeConfig(
         name="A", endpoint="localhost:50051", stream="ingest.docs", stream_max_len=324000
     )
@@ -401,3 +403,18 @@ def test_svc_s2_load_config_never_reads_the_environment(tmp_path, monkeypatch):
     monkeypatch.delenv(ACCESS, raising=False)
     monkeypatch.delenv(SECRET, raising=False)
     assert load_service(tmp_path, service()).recipe("A") is not None
+
+
+# --- epic 3 #3: [run].io_deadline_s (D2) ---
+
+
+def test_ingest_c1_io_deadline_problems_are_reported_with_the_others(tmp_path):
+    for value, fragment in (
+        (None, "missing run.io_deadline_s"),
+        ("0", "run.io_deadline_s must be at least 1"),
+        ("true", "run.io_deadline_s must be an integer"),
+        ('"30"', "run.io_deadline_s must be an integer"),
+    ):
+        message = problems(tmp_path, service(run__io_deadline_s=value, redis__port="0"))
+        assert fragment in message
+        assert "redis.port must be in 1-65535" in message  # all problems at once

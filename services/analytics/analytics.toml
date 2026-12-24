@@ -19,6 +19,7 @@ readiness_timeout_s = 420    # Decision 1: about 1.5x the whole corpus, rounded 
 unreachable_streak = 3       # Decision 19
 index_status_deadline_s = 5
 retrieve_deadline_s = 75     # above the recipe's own 60 s Ollama call_timeout, so its error wins
+io_deadline_s = 30           # ingest driver: MinIO and Redis connect/read bound, no client retries (#3)
 
 [minio]
 endpoint = "localhost:9000"  # host:port, never the browser-facing public_url
