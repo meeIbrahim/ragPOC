@@ -142,13 +142,17 @@ class IngestDriver:
 
     def _read(self, document: Document) -> bytes:
         root = self._corpus_dir.resolve()
-        target = (root / document.path).resolve()
+        try:
+            target = (root / document.path).resolve()
+        except ValueError as exc:  # an embedded NUL in a corrupt manifest path
+            raise self._error(document, STAGE_FILE, f"invalid path: {exc}") from exc
         if not target.is_relative_to(root):
             raise self._error(document, STAGE_FILE, "path escapes the corpus directory")
         try:
             data = target.read_bytes()
         except OSError as exc:
-            raise self._error(document, STAGE_FILE, _describe(exc)) from exc
+            # strerror, not str(exc): the latter carries the absolute host path into failure_reason
+            raise self._error(document, STAGE_FILE, f"{type(exc).__name__}: {exc.strerror}") from exc
         actual = hashlib.sha256(data).hexdigest()
         if actual != document.doc_hash:
             # a content-addressed key must never hold other bytes (spec D3)

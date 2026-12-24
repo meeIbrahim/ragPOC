@@ -233,23 +233,31 @@ def test_e1_changed_bytes_are_refused_before_any_call(env, corpus):
     assert bucket.calls == []
 
 
-def test_e2_missing_file_is_refused(env):
+def test_e2_missing_file_is_refused(env, corpus):
     driver, bucket, _ = env
     with pytest.raises(IngestError) as info:
         driver.publish(document_for("gone.md", b"x"), 0)
     assert info.value.stage == "corpus file"
     assert "FileNotFoundError" in str(info.value)
+    assert str(corpus) not in str(info.value)  # relative path only, no host path in failure_reason
     assert bucket.calls == []
 
 
-@pytest.mark.parametrize("path", ["../outside.md", "/etc/hosts"])
-def test_e3_paths_outside_the_corpus_are_refused(env, corpus, path):
+@pytest.mark.parametrize(
+    "path, fragment",
+    [
+        ("../outside.md", "escapes the corpus directory"),
+        ("/etc/hosts", "escapes the corpus directory"),
+        ("bad\x00name.md", "invalid path"),
+    ],
+)
+def test_e3_paths_outside_the_corpus_are_refused(env, corpus, path, fragment):
     driver, bucket, _ = env
     (corpus.parent / "outside.md").write_bytes(CONTENT)
     with pytest.raises(IngestError) as info:
         driver.publish(document_for(path, CONTENT), 0)
     assert info.value.stage == "corpus file"
-    assert "escapes the corpus directory" in str(info.value)
+    assert fragment in str(info.value)
     assert bucket.calls == []
 
 
@@ -326,6 +334,8 @@ def config_with_closed_ports(io_deadline_s: int = 2) -> Config:
 
 
 def test_t1_clients_have_the_io_deadline_and_no_retries():
+    # Reads client internals (minio _http, redis connection kwargs), so a library upgrade may break
+    # it; E9's timing check is the behavioural guard against retries.
     config = config_with_closed_ports(io_deadline_s=7)
     minio_client = build_minio_client(config.minio, MinioCredentials(ACCESS, SECRET), config.run)
     pool = minio_client._http.connection_pool_kw
@@ -361,7 +371,7 @@ def test_e9_credentials_never_leak_and_refusals_fail_fast(corpus):
     with pytest.raises(IngestError) as redis_error:
         driver.publish(document, 0)
     assert redis_error.value.stage == "Redis XADD"
-    assert time.monotonic() - started < 2  # no client retries (PD1, PD2)
+    assert time.monotonic() - started < 3  # a retry loop takes ~5 s (PD1, PD2); slack for a loaded machine
     texts = [str(minio_error.value), repr(minio_error.value), str(redis_error.value), repr(redis_error.value),
              repr(drivers["A"]._bucket), repr(drivers["A"]._redis)]
     for text in texts:

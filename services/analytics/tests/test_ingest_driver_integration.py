@@ -21,6 +21,7 @@ from urllib.parse import urlparse
 
 import jsonschema
 import pytest
+import redis
 
 from analytics.config import MinioConfig, MinioCredentials, RecipeConfig, RedisConfig
 from analytics.manifest import Document, load_manifest
@@ -52,7 +53,7 @@ def live():
     redis_client = build_redis_client(RedisConfig(host=redis_url.hostname, port=redis_url.port or 6379), run)
     try:
         redis_client.ping()
-    except Exception as exc:  # noqa: BLE001 - any failure means the infra is not there
+    except redis.ConnectionError as exc:  # only "not there" skips; auth or protocol errors must fail
         pytest.skip(f"redis not reachable at {os.environ['REDIS_URL']}: {type(exc).__name__}")
     stream = f"eval-test.{uuid.uuid4()}"
     bucket_client.make_bucket(minio.ingestion_bucket)  # the test's own bucket
