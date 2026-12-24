@@ -21,31 +21,25 @@ import threading
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any, NoReturn, Protocol
 
-from analytics.collect import Collected, CollectOutcome
+from analytics.collect import Collected, CollectOutcome, Collector
 from analytics.config import Config, MinioCredentials, RecipeConfig
 from analytics.errors import SetupError
 from analytics.golden import GoldenItem, GoldenSet, load_golden
 from analytics.ingest_driver import IngestDriver, build_minio_client, build_redis_client
 from analytics.manifest import Document, Manifest, corpus_hash, load_manifest
-from analytics.paths import (
-    CORPUS_RELATIVE,
-    GOLDEN_NAME,
-    find_eval_root,
-    resolve_corpus_paths,
-)
+from analytics.paths import GOLDEN_NAME, resolve_corpus_paths
 from analytics.readiness import (
     Abandoned,
     Failed,
     PrepareOutcome,
     Ready,
+    ReadinessLoop,
     StopSignal,
     Stopped,
-    ReadinessLoop,
     clip_reason,
 )
-from analytics.collect import Collector
 from analytics.recipe_client import RecipeClient
 from analytics.score import Scored, Scorer, ScoreOutcome
 from analytics.store import Run, RunStatus, Store
@@ -102,13 +96,9 @@ class EvalPaths:
     @classmethod
     def discover(cls, cwd: Path) -> EvalPaths:
         corpus = resolve_corpus_paths(None, None, cwd)
-        root = find_eval_root(cwd.resolve())
-        if (
-            root is None
-        ):  # resolve_corpus_paths found it, so this is unreachable in practice
-            raise SetupError("corpus not found, pass --corpus")
+        # corpus.corpus is <root>/evals/corpus, and the golden file sits next to it
         return cls(
-            golden=root / CORPUS_RELATIVE.parent / GOLDEN_NAME,
+            golden=corpus.corpus.parent / GOLDEN_NAME,
             manifest=corpus.manifest,
             corpus=corpus.corpus,
         )
@@ -192,14 +182,35 @@ class ProductionStages:
 
     def __call__(self, recipe: RecipeConfig) -> RecipeStages:
         client = RecipeClient(recipe, self._config.run)
-        driver = IngestDriver(
-            recipe, self._config.minio, self._bucket, self._redis, self._corpus_dir
-        )
-        return _RecipeRun(
-            client,
-            ReadinessLoop(self._store, client, driver, self._config.run),
-            Collector(self._store, client, self._config.run),
-        )
+        try:
+            driver = IngestDriver(
+                recipe, self._config.minio, self._bucket, self._redis, self._corpus_dir
+            )
+            return _RecipeRun(
+                client,
+                ReadinessLoop(self._store, client, driver, self._config.run),
+                Collector(self._store, client, self._config.run),
+            )
+        except BaseException:
+            client.close()  # its channel would otherwise outlive the failed run
+            raise
+
+
+class _OpenedStages:
+    """The recipe stages of the run being driven: opened on first use, closed once at the end."""
+
+    def __init__(self) -> None:
+        self.stages: RecipeStages | None = None
+
+    def close(self, run_id: int) -> None:
+        if self.stages is None:
+            return
+        try:
+            self.stages.close()
+        except Exception:
+            logger.warning(
+                "run %d: closing the recipe stages failed", run_id, exc_info=True
+            )
 
 
 class _Done(Exception):
@@ -303,7 +314,7 @@ class RunExecutor:
     # --- driving a run (spec A2, plan PD4) ---
 
     def _drive(self, run: Run) -> None:
-        opened: list[RecipeStages] = []
+        opened = _OpenedStages()
         try:
             while not self._stop.is_set():
                 current = self._store.get_run(run.id)
@@ -320,45 +331,38 @@ class RunExecutor:
                     self._fail_current(current.id, analytics_error_reason(error))
                     return
         finally:
-            for stages in opened:
-                try:
-                    stages.close()
-                except Exception:
-                    logger.warning(
-                        "run %d: closing the recipe stages failed",
-                        run.id,
-                        exc_info=True,
-                    )
+            opened.close(run.id)
 
-    def _step(self, run: Run, opened: list[RecipeStages]) -> None:
-        """One stage of `run`. Returns to go on to the next stage; raises _Done when the run left."""
+    def _step(self, run: Run, opened: _OpenedStages) -> None:
+        """One stage of an active `run`. Returns when the run advanced to its next stage; raises
+        _Done when it left this executor (terminal, stopped or moved by another writer)."""
         golden = self._checked_golden(run)
-        if run.status is RunStatus.PREPARING:
-            manifest = self._checked_manifest(run)
-            outcome = self._recipe_stages(run, opened).prepare(
-                run, manifest.documents, self._stop
-            )
-            if isinstance(outcome, Ready):
+        match run.status:
+            case RunStatus.PREPARING:
+                manifest = self._checked_manifest(run)
+                outcome = self._recipe_stages(run, opened).prepare(
+                    run, manifest.documents, self._stop
+                )
+                if not isinstance(outcome, Ready):
+                    self._end_on(run, outcome)
                 self._move(run, RunStatus.COLLECTING)
-                return
-            self._end_on(run, outcome)
-        elif run.status is RunStatus.COLLECTING:
-            outcome = self._recipe_stages(run, opened).collect(
-                run, golden.items, self._stop
-            )
-            if isinstance(outcome, Collected):
+            case RunStatus.COLLECTING:
+                outcome = self._recipe_stages(run, opened).collect(
+                    run, golden.items, self._stop
+                )
+                if not isinstance(outcome, Collected):
+                    self._end_on(run, outcome)
                 self._move(run, RunStatus.SCORING)
-                return
-            self._end_on(run, outcome)
-        elif run.status is RunStatus.SCORING:
-            outcome = self._scorer.score(run, golden.items)
-            if isinstance(outcome, Scored):
+            case RunStatus.SCORING:
+                outcome = self._scorer.score(run, golden.items)
+                if not isinstance(outcome, Scored):
+                    self._end_on(run, outcome)
                 self._publish(run, golden.items)
                 raise _Done
-            self._end_on(run, outcome)
-        raise AssertionError(f"run {run.id}: no stage for {run.status.value}")
+            case _:  # _drive passes only active runs
+                raise AssertionError(f"run {run.id}: no stage for {run.status.value}")
 
-    def _end_on(self, run: Run, outcome: object) -> None:
+    def _end_on(self, run: Run, outcome: object) -> NoReturn:
         """Apply a non-advancing outcome; always raises _Done."""
         if isinstance(outcome, Failed):
             self._fail(run, outcome.reason)
@@ -399,9 +403,9 @@ class RunExecutor:
             raise _Done
         return manifest
 
-    def _recipe_stages(self, run: Run, opened: list[RecipeStages]) -> RecipeStages:
-        if opened:
-            return opened[0]
+    def _recipe_stages(self, run: Run, opened: _OpenedStages) -> RecipeStages:
+        if opened.stages is not None:
+            return opened.stages
         recipe = self._config.recipe(run.recipe_name)
         if recipe is None:
             self._fail(run, recipe_missing_reason(run.recipe_name))
@@ -414,8 +418,8 @@ class RunExecutor:
                 recipe.endpoint,
                 run.endpoint,
             )
-        opened.append(self._stages(recipe))
-        return opened[0]
+        opened.stages = self._stages(recipe)
+        return opened.stages
 
     # --- writes ---
 

@@ -202,3 +202,31 @@ def test_w2_an_invalid_argument_record_publishes_incomplete(tmp_path, fake):
 def test_production_stages_need_credentials_or_a_bucket(tmp_path):
     with pytest.raises(ValueError, match="credentials or a bucket client"):
         ProductionStages(Store(tmp_path / "a.db"), make_config(), tmp_path)
+
+
+def test_production_stages_close_the_client_when_construction_fails(
+    tmp_path, fake, monkeypatch
+):
+    wired = Wired(tmp_path, fake)
+    closes = count_closes(monkeypatch)
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("cannot build driver")
+
+    monkeypatch.setattr("analytics.executor.IngestDriver", broken)
+    with pytest.raises(RuntimeError, match="cannot build driver"):
+        wired.stages(wired.config.recipes[0])
+    assert closes == [fake.target]
+
+
+def test_eval_paths_discover_finds_golden_next_to_the_corpus(tmp_path):
+    (tmp_path / "evals" / "corpus").mkdir(parents=True)
+    nested = tmp_path / "services" / "analytics"
+    nested.mkdir(parents=True)
+    paths = EvalPaths.discover(nested)
+    root = tmp_path.resolve()
+    assert paths == EvalPaths(
+        golden=root / "evals" / "golden.jsonl",
+        manifest=root / "evals" / "corpus-manifest.json",
+        corpus=root / "evals" / "corpus",
+    )
