@@ -32,6 +32,7 @@ class RunConfig:
     index_status_deadline_s: int
     retrieve_deadline_s: int
     io_deadline_s: int  # MinIO and Redis connect/read bound for the ingest driver (#3, D2)
+    readiness_poll_s: int  # IndexStatus poll interval during PREPARING (#4, A1)
 
 
 @dataclass(frozen=True)
@@ -226,6 +227,7 @@ _RUN_INTS = (
     "index_status_deadline_s",
     "retrieve_deadline_s",
     "io_deadline_s",
+    "readiness_poll_s",
 )
 _CREDENTIAL_KEYS = ("access_key", "secret_key", "password")
 _RECIPE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
@@ -310,6 +312,10 @@ def _load_run(data: dict, problems: list[str]) -> RunConfig | None:
         problems.append(
             f"run.readiness_timeout_s must be greater than run.progress_window_s ({timeout} <= {window})"
         )
+    poll = ints["readiness_poll_s"]
+    if window is not None and poll is not None and poll >= window:
+        # otherwise a stall could only be seen after the window had already passed by a whole poll
+        problems.append(f"run.readiness_poll_s must be less than run.progress_window_s ({poll} >= {window})")
     if len(problems) > before:
         return None
     return RunConfig(**ints)

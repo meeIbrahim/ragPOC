@@ -39,7 +39,7 @@ def _imported_modules(path: Path) -> set[str]:
     return names
 
 
-@pytest.mark.parametrize("module", ["config.py", "recipe_client.py", "ingest_driver.py"])
+@pytest.mark.parametrize("module", ["config.py", "recipe_client.py", "ingest_driver.py", "readiness.py"])
 def test_g3_runtime_modules_never_import_rag_service(module):
     # The analytics image builds without the golden group, so runtime code must not need rag-service.
     forbidden = [

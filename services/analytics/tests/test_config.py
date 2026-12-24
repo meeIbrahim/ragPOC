@@ -182,6 +182,7 @@ SERVICE_VALUES = {
         "index_status_deadline_s": "5",
         "retrieve_deadline_s": "75",
         "io_deadline_s": "30",
+        "readiness_poll_s": "5",
     },
     "minio": {"endpoint": '"localhost:9000"', "secure": "false", "ingestion_bucket": '"ingestion-bucket"'},
     "redis": {"host": '"localhost"', "port": "6379"},
@@ -418,3 +419,24 @@ def test_ingest_c1_io_deadline_problems_are_reported_with_the_others(tmp_path):
         message = problems(tmp_path, service(run__io_deadline_s=value, redis__port="0"))
         assert fragment in message
         assert "redis.port must be in 1-65535" in message  # all problems at once
+
+
+# --- epic 3 #4: [run].readiness_poll_s (A1) ---
+
+
+def test_readiness_c1_poll_problems_are_reported_with_the_others(tmp_path):
+    for value, fragment in (
+        (None, "missing run.readiness_poll_s"),
+        ("0", "run.readiness_poll_s must be at least 1"),
+        ("true", "run.readiness_poll_s must be an integer"),
+        ('"5"', "run.readiness_poll_s must be an integer"),
+        ("300", "run.readiness_poll_s must be less than run.progress_window_s (300 >= 300)"),
+        ("301", "run.readiness_poll_s must be less than run.progress_window_s (301 >= 300)"),
+    ):
+        message = problems(tmp_path, service(run__readiness_poll_s=value, redis__port="0"))
+        assert fragment in message
+        assert "redis.port must be in 1-65535" in message  # all problems at once
+
+
+def test_readiness_c1_committed_config_polls_every_5_s():
+    assert load_config(default_config_path()).run.readiness_poll_s == 5
