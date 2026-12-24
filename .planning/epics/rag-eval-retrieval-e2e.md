@@ -47,7 +47,7 @@ Across both:
 | 0 | Determinism and timing spike | done (merge `7b43429`; results in `docs/spikes/eval-e2e-spike.md`) | `specs/eval-spike.md` | `plans/eval-spike.md` | recipe-contracts epic, golden-set epic | S | 1b |
 | 1 | Analytics store and migrations | done | `specs/analytics-store.md` | `plans/analytics-store.md` | golden-set epic | M | 1b |
 | 2 | Recipe client and recipes config | done | `specs/recipe-client.md` | `plans/recipe-client.md` | recipe-contracts epic, golden-set epic | S | 1b |
-| 3 | Eval ingestion driver | todo | — | — | #2, recipe-contracts epic | S | 1b |
+| 3 | Eval ingestion driver | done | `specs/eval-ingest-driver.md` | `plans/eval-ingest-driver.md` | #2, recipe-contracts epic | S | 1b |
 | 4 | Readiness loop (PREPARING) | todo | — | — | #1, #2, #3 | M | 1b |
 | 5 | Collect stage (COLLECTING) | todo | — | — | #1, #2 | S | 1b |
 | 6 | Retrieval scoring, ranx parity, re-scoring | todo | — | — | #1, #5, golden-set epic (matcher) | M | 1b |
