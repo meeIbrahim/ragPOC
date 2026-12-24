@@ -128,6 +128,13 @@ def test_f1_one_client_per_recipe_keyed_by_name(fake):
             recipe_client.close()
 
 
+def test_f1_the_context_manager_closes_the_channel(fake):
+    with RecipeClient(recipe_at(fake.target), RUN) as recipe_client:
+        assert recipe_client.probe() == "fp-a"
+    with pytest.raises(ValueError):  # grpc refuses calls on a closed channel
+        recipe_client.probe()
+
+
 def test_f1_close_closes_the_channel(fake):
     recipe_client = RecipeClient(recipe_at(fake.target), RUN)
     assert recipe_client.probe() == "fp-a"
@@ -192,7 +199,16 @@ def test_e4_recipe_bugs_are_call_errors(fake, client, behaviour, code):
     assert error.value.code == code
 
 
-def test_e5_the_same_client_recovers_after_the_recipe_restarts(fake, client):
+def fast_reconnect_channel(target: str) -> grpc.Channel:
+    # Pins gRPC's reconnect backoff, which otherwise grows with each failed connect, so E5's
+    # 5 s budget is a guarantee rather than headroom.
+    return grpc.insecure_channel(
+        target, options=[("grpc.min_reconnect_backoff_ms", 100), ("grpc.max_reconnect_backoff_ms", 500)]
+    )
+
+
+def test_e5_the_same_client_recovers_after_the_recipe_restarts(fake):
+    client = RecipeClient(recipe_at(fake.target), RUN, channel_factory=fast_reconnect_channel)
     assert client.probe() == "fp-a"
     fake.stop()
     with pytest.raises(RecipeUnreachable):
@@ -206,6 +222,26 @@ def test_e5_the_same_client_recovers_after_the_recipe_restarts(fake, client):
         except RecipeUnreachable:
             assert time.monotonic() < budget, "client did not reconnect within 5 s"
             time.sleep(0.1)
+    client.close()
+
+
+def test_e1_the_grpc_error_is_kept_as_the_cause(fake, client):
+    fake.servicer.behaviour["Retrieve"] = Abort(grpc.StatusCode.UNAVAILABLE, "qdrant down")
+    with pytest.raises(RecipeUnreachable) as error:
+        client.retrieve("q", 10)
+    assert isinstance(error.value.__cause__, grpc.RpcError)
+
+
+def test_errors_survive_copy_with_their_fields():
+    import copy
+    import pickle
+
+    for error in (RecipeUnreachable("A", "UNAVAILABLE", "down"), RecipeProtocolError("A", "empty fingerprint")):
+        for clone in (copy.copy(error), pickle.loads(pickle.dumps(error))):
+            assert type(clone) is type(error)
+            assert (clone.recipe, clone.code, clone.details, str(clone)) == (
+                error.recipe, error.code, error.details, str(error)
+            )
 
 
 # --- Malformed responses ---

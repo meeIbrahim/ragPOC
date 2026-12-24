@@ -327,6 +327,12 @@ def test_svc_c7_endpoints_must_be_host_port(tmp_path, endpoint):
     assert "minio.endpoint must be host:port" in minio_message
 
 
+@pytest.mark.parametrize("endpoint", ["rag_server_b:50052", "10.0.0.5:9000", "rag-server.local:50051"])
+def test_svc_c7_compose_names_and_ips_are_valid_endpoints(tmp_path, endpoint):
+    config = load_service(tmp_path, service(recipes=[recipe_with(endpoint=f'"{endpoint}"')]))
+    assert config.recipes[0].endpoint == endpoint
+
+
 @pytest.mark.parametrize("timeout", ["300", "120"])
 def test_svc_c8_readiness_timeout_must_exceed_the_progress_window(tmp_path, timeout):
     message = problems(tmp_path, service(run__readiness_timeout_s=timeout))

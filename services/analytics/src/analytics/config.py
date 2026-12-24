@@ -228,7 +228,8 @@ _RUN_INTS = (
 _CREDENTIAL_KEYS = ("access_key", "secret_key", "password")
 _RECIPE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
 # host:port with no scheme or path: a URL here is the public_url mistake the spike ran into
-_ENDPOINT = re.compile(r"[A-Za-z0-9][A-Za-z0-9.-]*:([0-9]{1,5})")
+# Underscores allowed: compose service names may contain them. IPv6 literals are not supported.
+_ENDPOINT = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*:([0-9]{1,5})")
 _MAX_PORT = 65535
 
 

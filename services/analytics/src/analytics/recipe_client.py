@@ -53,15 +53,18 @@ class Hit:
 
 
 class RecipeError(Exception):
-    """str() is a ready-made run failure_reason."""
+    """str() is a ready-made run failure_reason. code is the gRPC status name, None for a protocol error."""
 
     _verb = "error"
 
     def __init__(self, recipe: str, code: str | None, details: str) -> None:
+        super().__init__(recipe, code, details)
         self.recipe = recipe
         self.code = code
         self.details = details
-        super().__init__(f"recipe {recipe} {self._verb}: {code}: {details}")
+
+    def __str__(self) -> str:
+        return f"recipe {self.recipe} {self._verb}: {self.code}: {self.details}"
 
 
 class RecipeUnreachable(RecipeError):
@@ -74,10 +77,11 @@ class RecipeCallError(RecipeError):
 
 class RecipeProtocolError(RecipeCallError):
     def __init__(self, recipe: str, what: str) -> None:
-        self.recipe = recipe
-        self.code = None
-        self.details = what
-        Exception.__init__(self, f"recipe {recipe} sent a malformed response: {what}")
+        super().__init__(recipe, None, what)
+        self.args = (recipe, what)  # copy and pickle rebuild the exception as cls(*args)
+
+    def __str__(self) -> str:
+        return f"recipe {self.recipe} sent a malformed response: {self.details}"
 
 
 class RecipeClient:
@@ -159,7 +163,8 @@ class RecipeClient:
         except grpc.RpcError as error:
             code = error.code()
             exception = RecipeUnreachable if code in _UNREACHABLE else RecipeCallError
-            raise exception(self.name, code.name, error.details() or "") from None
+            # keep the RpcError as the cause: its debug_error_string() helps diagnose a down recipe
+            raise exception(self.name, code.name, error.details() or "") from error
 
 
 def clients_from_config(config: Config) -> dict[str, RecipeClient]:

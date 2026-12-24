@@ -62,22 +62,28 @@ class FakeRecipe:
     servicer: FakeServicer = field(default_factory=FakeServicer)
     port: int = 0
     _server: grpc.Server | None = None
+    _executor: futures.ThreadPoolExecutor | None = None
 
     def start(self) -> FakeRecipe:
-        server = grpc.server(futures.ThreadPoolExecutor(max_workers=4))
+        executor = futures.ThreadPoolExecutor(max_workers=4)
+        server = grpc.server(executor)
         rag_pb2_grpc.add_RagEngineServiceServicer_to_server(self.servicer, server)
         bound = server.add_insecure_port(f"127.0.0.1:{self.port}")
         if bound == 0:
+            executor.shutdown(wait=False)
             raise RuntimeError(f"cannot bind 127.0.0.1:{self.port}")
         self.port = bound
         server.start()
-        self._server = server
+        self._server, self._executor = server, executor
         return self
 
     def stop(self) -> None:
         if self._server is not None:
             self._server.stop(None)
             self._server = None
+        if self._executor is not None:
+            self._executor.shutdown(wait=False)
+            self._executor = None
 
     def restart(self, bind_budget_s: float = 2.0) -> None:
         """Stops, then serves again on the same port (plan PD5); retries the bind briefly."""

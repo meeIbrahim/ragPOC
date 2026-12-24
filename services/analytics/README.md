@@ -67,6 +67,35 @@ so a plain `uv run` keeps it installed.
 `rag-service` installs the top-level packages `rag`, `migration` and `generated`. Do not create
 modules with those names under `analytics`.
 
+For the same reason, analytics' own gRPC stubs live in the subpackage `analytics.generated`, not in
+a top-level `generated`. `make grpc-generate` writes both copies from the rag-service env, and
+`tests/test_generated.py` fails if the two `rag_pb2` descriptors differ: both register `rag.proto`
+in protobuf's default pool, which works only while they are identical. Runtime modules
+(`config`, `recipe_client`) must not import `rag` or the top-level `generated`, because the analytics
+image builds without the `golden` group.
+
+## Service config (epic 3)
+
+`analytics.toml` also carries the eval service's tables. All are required, even for the golden
+tools (one file, one schema); unknown keys are rejected. The shipped file holds host dev-loop
+values; the compose image gets its own copy.
+
+| Table | Keys |
+|-------|------|
+| `[run]` | `k` (Retrieve k), `max_attempts` (ingest retry cap), `progress_window_s`, `readiness_timeout_s` (must exceed the window), `unreachable_streak`, `index_status_deadline_s`, `retrieve_deadline_s`; integers >= 1 |
+| `[minio]` | `endpoint` (`host:port`, never the browser-facing `public_url`), `secure`, `ingestion_bucket` |
+| `[redis]` | `host`, `port` |
+| `[[recipes]]` | one per recipe: `name` (`[A-Za-z0-9][A-Za-z0-9_-]{0,63}`, unique), `endpoint` (gRPC `host:port`), `stream`, `stream_max_len` |
+
+MinIO credentials never go in the file (the loader rejects `access_key`, `secret_key` and
+`password`). The service reads `ANALYTICS_MINIO_ACCESS_KEY` and `ANALYTICS_MINIO_SECRET_KEY`
+through `config.load_minio_credentials`; `load_config` does not, so `lint` runs without them.
+
+`analytics.recipe_client.RecipeClient` talks to one recipe, always in the `eval` namespace.
+`UNAVAILABLE` and `DEADLINE_EXCEEDED` raise `RecipeUnreachable`; every other gRPC status raises
+`RecipeCallError` (`RecipeProtocolError` for a malformed response). `str(error)` is ready to store
+as a run's `failure_reason`.
+
 ## Matcher
 
 `analytics.matcher` is the one place that decides whether text contains a golden passage. Lint
