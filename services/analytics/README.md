@@ -130,6 +130,21 @@ and returns `Failed("recipe unreachable during COLLECTING: ...")`. Otherwise it 
 `Collected(total, errored)`, or `Stopped` / `Abandoned` as PREPARING does, and never changes the
 run's status itself. A restart loses nothing: resume skips the error-free records.
 
+`analytics.score.Scorer.score(run, items)` is a run's SCORING stage. From the stored records only,
+it scores every error-free answerable question with the matcher at `[matcher].tau`: hit and
+coverage at k in {1, 3, 5, 10} (up to the run's `k`), the first hit rank and the reciprocal rank.
+It writes all rows in one transaction under `scorer_version(tau)`, for example `s1-m1-tau0.8`
+(scorer code version, matcher version, τ). Errored records and `unanswerable` items get no row.
+It returns `Scored(scored, errored, excluded)`, or `Abandoned` if another writer moved the run, and
+never changes the run's status itself. Scoring twice rewrites the same rows.
+`analytics.score.summarize(run, rows, records)` turns one version's rows into run metrics on read:
+Recall@k (mean Hit@k), MRR, mean coverage@k (all `None` when nothing was scored), errors,
+timeouts, p50/p95 latency of the error-free queries and time to index. On start,
+`rescore_complete_runs(store, golden, tau)` scores every `COMPLETE` run that lacks rows for the
+current version. Editing τ or bumping the matcher therefore re-scores old runs. A run whose golden
+version is not the one on disk is skipped with a warning, because its evidence is gone. ranx is a
+test-only reference (`parity` group) that the runtime never imports.
+
 Integration tests (`-m integration`, off by default) need `REDIS_URL` plus `MINIO_URL`,
 `MINIO_ACCESS_KEY` and `MINIO_SECRET_KEY`; `make test-integration` provides a throwaway MinIO:
 
