@@ -118,6 +118,18 @@ a changed fingerprint or an `IngestError`. The timeout and the window are measur
 stored `preparing_started_at` and `progress_changed_at`, so a restart resets neither; the attempts
 it last sent are kept only in memory.
 
+`analytics.collect.Collector.collect(run, items, stop)` is a run's COLLECTING stage. It first
+probes the recipe and fails if the fingerprint differs from the one PREPARING recorded ("recipe
+config changed") or the recipe is unreachable. Then, in id order, it calls `Retrieve(question,
+run.k, eval, min_score = 0)` for every golden item without an error-free record, `unanswerable`
+included, and writes one record per call: the hits as compact JSON in rank order, or the error, with
+the latency measured around the call. Questions the recipe was unreachable for get one retry pass
+at the end; other call errors (for example `INVALID_ARGUMENT`) stay as record errors. After
+`unreachable_streak` unreachable calls in a row, counted across both passes, it records the error
+and returns `Failed("recipe unreachable during COLLECTING: ...")`. Otherwise it returns
+`Collected(total, errored)`, or `Stopped` / `Abandoned` as PREPARING does, and never changes the
+run's status itself. A restart loses nothing: resume skips the error-free records.
+
 Integration tests (`-m integration`, off by default) need `REDIS_URL` plus `MINIO_URL`,
 `MINIO_ACCESS_KEY` and `MINIO_SECRET_KEY`; `make test-integration` provides a throwaway MinIO:
 
