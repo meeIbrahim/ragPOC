@@ -1,7 +1,7 @@
 # Spec: Analytics store and migrations
 
 **Created**: 2026-12-22
-**Status**: planned
+**Status**: done
 **Author**: Muhammad Ibrahim
 **Epic**: `rag-eval-retrieval-e2e`, feature 1
 **Source**: epic brief #1, Decisions 2, 3, 6, 13, 15, 18; PRD rev 3.1 sections 6.6 (tables, indexes), 8 (run flow, resume), 10 (row "Two triggers race", "Analytics dies after scoring, before COMPLETE")

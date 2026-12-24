@@ -3,7 +3,7 @@
 **Spec**: .planning/specs/analytics-store.md
 **Epic**: `rag-eval-retrieval-e2e`, feature 1
 **Created**: 2026-12-22
-**Status**: draft
+**Status**: done
 **Branch**: `feature/eval-analytics-store` from `rag_eval`, worktree `.worktrees/eval-analytics-store`; local `--no-ff` merge into `rag_eval` on the owner's go
 
 ---
@@ -146,4 +146,24 @@ Testing: data-layer tests cover every spec ID; business-logic and API tests are 
 
 ## Build notes
 
-(Filled in during `/spartan:build`.)
+Built 2026-12-22 in `.worktrees/eval-analytics-store`, branch `feature/eval-analytics-store`. Commits: `3728745` (models, connect, runner, schema), `756a08a` (repository), `dee386c` (review round 1), `9a44271` (review round 2). Commits are batched per layer (the build workflow's rule), not one per task.
+
+- **Baseline:** 604 analytics tests green before the build. After the build: 188 store tests, 792 in total, clean under `-W error`.
+- **Order deviation:** the three SQL files were written before `test_schema.py`. To prove the tests can fail, three mutations were run (`one_active_run` made non-unique, `k >= 0`, `one_queued_per_recipe` without its `WHERE`); each failed at least one test.
+- **PD5 deviation (the reviewer accepted it):** there is no production hook. E4 and E5 monkeypatch the private `Store._select_queued`, and a rename fails those tests loudly.
+- **Test layout:** `tests/store/` is a package (`__init__.py`). Without it, `tests/store/conftest.py` shadowed the top-level `conftest` that existing tests import with `from conftest import ...`. Helpers are imported with `from store.store_helpers import ...`.
+- **Wheel:** `uv build --wheel` ships `analytics/store/migrations/0001-0003*.sql` (checked with `unzip -l`).
+- **Mutation spot-check at review time:** every mutation listed was caught. The mutations: `one_active_run` made non-unique, the COLLECTING fence removed, the progress timer always moving, cancel ignoring status, `first_xadd` overwriting, the scores fence removed, a bare ROLLBACK, and no high-water mark.
+- **Review round 1 (NEEDS CHANGES, 2 MEDIUM):**
+  - The loader rejects a misnamed `*.sql` file instead of skipping it.
+  - `_transaction` rolls back only when `conn.in_transaction`, so that SQLITE_FULL or IOERR is not masked.
+  - LOW fixes:
+    - Unique violations require `sqlite_errorname == SQLITE_CONSTRAINT_UNIQUE` as well as the message.
+    - `progress_indexed` is a high-water mark, so a dip and recovery does not reset the Decision 18 window. This is a small semantic change from the spec's "store counters".
+    - The docstring documents the synchronous API and the raw `database is locked` error after 5 s.
+    - A Store-level test for a naive clock.
+- **Review round 2: PASS.** The reviewer found one LOW regression from round 1: a `total` below the stored high-water mark tripped the CHECK as a raw `IntegrityError`. It is now a `ValueError`, with a test (`9a44271`).
+- **Notes for later features:**
+  - #6: `complete_runs_missing_scores` counts a run as scored when it has any score row, so a COMPLETE run scored with zero rows is listed again on every start. This is harmless.
+  - #7 and #8: the store is synchronous; use `asyncio.to_thread` on an event loop. A stuck active run blocks the queue by design.
+  - #8: there is no record count read. `records()` loads every context, which is fine at 25 questions.
