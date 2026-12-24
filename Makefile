@@ -22,6 +22,18 @@ grpc-generate:
 	sed -i.bak 's/^import rag_pb2 as rag__pb2$$/from generated import rag_pb2 as rag__pb2/' \
 		services/rag-service/src/generated/rag_pb2_grpc.py
 	rm services/rag-service/src/generated/rag_pb2_grpc.py.bak
+	# The same stubs for analytics (epic 3 #2, D3): a subpackage, because the analytics dev venv also
+	# installs rag-service and its top-level `generated` package. protoc runs from the rag-service
+	# env, which has grpcio-tools; analytics needs only grpcio and protobuf at runtime.
+	cd services/rag-service && uv run python -m grpc_tools.protoc \
+		-I../../protos/rag/v1 \
+		--python_out=../analytics/src/analytics/generated \
+		--pyi_out=../analytics/src/analytics/generated \
+		--grpc_python_out=../analytics/src/analytics/generated \
+		../../protos/rag/v1/rag.proto
+	sed -i.bak 's/^import rag_pb2 as rag__pb2$$/from analytics.generated import rag_pb2 as rag__pb2/' \
+		services/analytics/src/analytics/generated/rag_pb2_grpc.py
+	rm services/analytics/src/analytics/generated/rag_pb2_grpc.py.bak
 	cd services/center/tools && go tool buf generate ../../../protos --template ../../../protos/buf.gen.yaml
 
 # Lint plus a backward-compatibility check of protos/ against the local PROTO_BASE branch (a branch

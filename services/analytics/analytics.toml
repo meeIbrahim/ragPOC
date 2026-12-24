@@ -7,3 +7,30 @@ max_passage_tokens = 80
 leakage_ngram = 5
 full_coverage_min_overlap = 50
 recipe_configs = ["../../deploy/config.compose.toml"]
+
+# Eval service (epic 3, from #2). Host dev-loop values; the compose image gets its own copy (#9)
+# with rag-server:50051 and minio:9000. MinIO credentials never go here: they come from
+# ANALYTICS_MINIO_ACCESS_KEY / ANALYTICS_MINIO_SECRET_KEY, and the loader rejects them in the file.
+[run]
+k = 10
+max_attempts = 3
+progress_window_s = 300      # Decision 1, from the #0 spike: about 2x the slowest document
+readiness_timeout_s = 420    # Decision 1: about 1.5x the whole corpus, rounded up
+unreachable_streak = 3       # Decision 19
+index_status_deadline_s = 5
+retrieve_deadline_s = 75     # above the recipe's own 60 s Ollama call_timeout, so its error wins
+
+[minio]
+endpoint = "localhost:9000"  # host:port, never the browser-facing public_url
+secure = false
+ingestion_bucket = "ingestion-bucket"
+
+[redis]
+host = "localhost"
+port = 6379
+
+[[recipes]]
+name = "A"
+endpoint = "localhost:50051"
+stream = "ingest.docs"
+stream_max_len = 324000
