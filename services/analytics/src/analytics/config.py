@@ -31,6 +31,7 @@ class RunConfig:
     unreachable_streak: int  # Decision 19
     index_status_deadline_s: int
     retrieve_deadline_s: int
+    io_deadline_s: int  # MinIO and Redis connect/read bound for the ingest driver (#3, D2)
 
 
 @dataclass(frozen=True)
@@ -224,6 +225,7 @@ _RUN_INTS = (
     "unreachable_streak",
     "index_status_deadline_s",
     "retrieve_deadline_s",
+    "io_deadline_s",
 )
 _CREDENTIAL_KEYS = ("access_key", "secret_key", "password")
 _RECIPE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
