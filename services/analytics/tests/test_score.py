@@ -2,6 +2,7 @@
 
 import json
 import logging
+import sqlite3
 
 import pytest
 from score_fakes import (
@@ -170,16 +171,13 @@ def test_w3_run_moved_by_another_writer_is_abandoned(store):
 
 
 class FailingStore(Store):
-    """Raises while upsert_scores builds its rows, inside the store's transaction."""
+    """Turns the second row into a NOT NULL violation, so SQLite inserts the first row and then
+    fails inside executemany: only the store's transaction can remove the first row again."""
 
     def upsert_scores(self, run_id, scorer_version, rows):
-        def broken():
-            for i, row in enumerate(rows):
-                if i == 1:
-                    raise RuntimeError("disk on fire")
-                yield row
-
-        return super().upsert_scores(run_id, scorer_version, broken())
+        rows = list(rows)
+        broken = [rows[0], ScoreRow(rows[1].question_id, None), *rows[2:]]
+        return super().upsert_scores(run_id, scorer_version, broken)
 
 
 def test_w4_all_rows_or_none(tmp_path):
@@ -187,7 +185,7 @@ def test_w4_all_rows_or_none(tmp_path):
     store.migrate()
     items = [answerable("q1", EV_A), answerable("q2", EV_B)]
     run = run_with_records(store, items, {"q1": ctx(EV_A), "q2": ctx(EV_B)})
-    with pytest.raises(RuntimeError, match="disk on fire"):
+    with pytest.raises(sqlite3.IntegrityError, match="NOT NULL"):
         Scorer(store, TAU).score(run, items)
     assert store.scores(run.id, VERSION) == []
 

@@ -181,7 +181,8 @@ _TIMEOUT_MARK = ": DEADLINE_EXCEEDED:"
 
 @dataclass(frozen=True)
 class RunMetrics:
-    """A run's metrics under the scorer version its rows were read with (PRD 7.1, 7.2).
+    """A run's metrics, computed from one scorer version's rows (PRD 7.1, 7.2); the caller picks the
+    version with Store.scores(run_id, scorer_version(tau)).
     Retrieval metrics are None, never 0, when no question was scored."""
 
     ks: tuple[int, ...]
