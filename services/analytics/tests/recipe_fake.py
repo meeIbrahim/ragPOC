@@ -59,7 +59,7 @@ class FakeServicer(rag_pb2_grpc.RagEngineServiceServicer):
         behaviour = self.behaviour[method]
         if isinstance(behaviour, Script):
             behaviour = behaviour.next()
-        if callable(behaviour) and not isinstance(behaviour, BaseException):
+        if callable(behaviour):  # exception instances are not callable, so they fall through
             behaviour = behaviour(request)
         if isinstance(behaviour, Sleep):
             time.sleep(behaviour.seconds)

@@ -158,9 +158,30 @@ def test_h1_every_item_gets_its_hits_as_json_in_rank_order(env, caplog):
         assert request.k == env.run.k
     start = [r.getMessage() for r in caplog.records if "to ask" in r.getMessage()]
     assert start and "4 to ask" in start[0] and "0 skipped" in start[0]
+    assert (
+        env.store.get_run(env.run.id).status is RunStatus.COLLECTING
+    )  # never transitions (A1)
+
+
+def test_h1_no_question_text_in_any_log_line(env, caplog):
+    secret = "SECRET-QUESTION-TEXT"
+    golden = [
+        item("q1", question=f"{secret} one"),
+        item("q2", question=f"{secret} two"),
+    ]
+    # q1 answers, q2 is unreachable then recovers: covers the DEBUG, WARNING and retry lines
+    env.retrieve(Script([hits(("t", "h", 0.5)), unavailable(), hits(("t", "h", 0.5))]))
+    with caplog.at_level(logging.DEBUG, logger="analytics.collect"):
+        assert env.collect(golden) == Collected(total=2, errored=0)
+    logged = [r for r in caplog.records if r.name == "analytics.collect"]
+    messages = [r.getMessage() for r in logged]
+    assert any("retrying q2" in m for m in messages) and any(
+        "unreachable" in m for m in messages
+    )
+    assert any("hits in" in m for m in messages)  # DEBUG lines were captured
     assert not any(
-        "question q1" in r.getMessage() for r in caplog.records
-    )  # no question text (A9)
+        secret in r.getMessage() or secret in (r.exc_text or "") for r in logged
+    )
 
 
 def test_h2_latency_is_the_timer_difference_for_successes_and_errors(env):
@@ -227,6 +248,17 @@ def test_r2_all_records_present_sends_only_the_probe(env):
     assert len(env.fake.servicer.requests["IndexStatus"]) == 1
 
 
+def test_r4_records_of_questions_not_in_items_are_ignored_and_left_as_is(env):
+    assert env.store.upsert_record(env.run.id, "old-err", error="stale", latency_ms=1.0)
+    assert env.store.upsert_record(
+        env.run.id, "old-ok", contexts_json="[]", latency_ms=1.0
+    )
+    before = {qid: env.records()[qid] for qid in ("old-err", "old-ok")}
+    assert env.collect(items("q1")) == Collected(total=1, errored=0)
+    assert env.asked() == ["question q1"]
+    assert {qid: env.records()[qid] for qid in ("old-err", "old-ok")} == before
+
+
 def test_r3_an_errored_record_that_now_succeeds_is_replaced(env):
     assert env.store.upsert_record(env.run.id, "q1", error="earlier", latency_ms=1.0)
     before = env.records()["q1"]
@@ -252,6 +284,9 @@ def test_u1_three_unreachable_in_a_row_fail_the_run_after_recording_them(env):
     assert len(env.asked()) == 3
     assert sorted(env.records()) == ["q1", "q2", "q3"]
     assert all("UNAVAILABLE" in record.error for record in env.records().values())
+    assert (
+        env.store.get_run(env.run.id).status is RunStatus.COLLECTING
+    )  # #7 applies FAILED (A1)
 
 
 def test_u2_alternating_blips_never_reach_the_streak_and_are_retried(env):
@@ -396,6 +431,9 @@ def test_g1_caller_bugs_raise_value_error(env, case):
     with pytest.raises(ValueError):
         env.collector.collect(run, golden, CountingStop())
     assert env.asked() == []
+    assert (
+        env.fake.servicer.requests["IndexStatus"] == []
+    )  # the guard runs before the probe
 
 
 def test_g2_a_run_moved_on_by_another_writer_is_abandoned(env):

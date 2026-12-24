@@ -71,9 +71,9 @@ class _Stop(Exception):
 @dataclass
 class _CallState:
     streak: int = 0  # consecutive RecipeUnreachable Retrieves (Decision 19)
-    unreachable_ids: list[str] = field(
-        default_factory=list
-    )  # retry-pass candidates (D3)
+    # main-pass questions the recipe was unreachable for: the retry-pass candidates (D3)
+    unreachable_ids: list[str] = field(default_factory=list)
+    retry_pass: bool = False  # set for the retry pass, which adds no further candidates
 
 
 def contexts_json(hits: Sequence[Hit]) -> str:
@@ -136,9 +136,9 @@ class Collector:
             call = _CallState()
             for item in to_ask:
                 self._ask(run, item, call, stop)
-            retry, call.unreachable_ids = call.unreachable_ids, []
+            call.retry_pass = True
             by_id = {item.id: item for item in ordered}
-            for question_id in retry:
+            for question_id in call.unreachable_ids:
                 logger.info(
                     "run %d retrying %s after an unreachable recipe",
                     run.id,
@@ -215,7 +215,8 @@ class Collector:
         # questions failed and why (spec A3).
         if isinstance(error, RecipeUnreachable):
             call.streak += 1
-            call.unreachable_ids.append(item.id)
+            if not call.retry_pass:
+                call.unreachable_ids.append(item.id)
             logger.warning(
                 "recipe %s unreachable (%d in a row): %s",
                 self._client.name,
