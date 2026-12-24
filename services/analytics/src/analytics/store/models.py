@@ -30,6 +30,9 @@ LEGAL_EDGES = frozenset(
         (RunStatus.COLLECTING, RunStatus.FAILED),
         (RunStatus.SCORING, RunStatus.COMPLETE),
         (RunStatus.SCORING, RunStatus.INCOMPLETE),
+        # Not in PRD 8: epic 3 #7 D2. A golden set changed under a SCORING run, or a scoring bug,
+        # would otherwise leave the run active and block the queue through one_active_run.
+        (RunStatus.SCORING, RunStatus.FAILED),
     }
 )
 

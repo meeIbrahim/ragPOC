@@ -145,6 +145,24 @@ current version. Editing τ or bumping the matcher therefore re-scores old runs.
 version is not the one on disk is skipped with a warning, because its evidence is gone. ranx is a
 test-only reference (`parity` group) that the runtime never imports.
 
+`analytics.executor.RunExecutor` chains the stages and owns every status edge. One worker thread
+(`start()`) resumes the active run if there is one, otherwise promotes the oldest `QUEUED` run, and
+drives it from its stored status: `Ready` → COLLECTING, `Collected` → SCORING, `Scored` → COMPLETE,
+or INCOMPLETE with "M/N queries errored" when any golden item's record holds an error (N counts
+every golden item). `Failed(reason)` ends the run FAILED with that reason. `Stopped` leaves the
+status for the next start to resume; `Abandoned`, or an edge that returns `False`, means another
+writer moved the run and the executor writes nothing more to it. Before each stage it re-reads the
+golden set (and, entering PREPARING, the corpus manifest) and fails the run with "golden set changed
+since enqueue", "corpus changed since enqueue", "golden set invalid" or "corpus manifest invalid".
+PREPARING and COLLECTING look the recipe up by name in the current config ("recipe not configured"
+when it is gone; a different endpoint is used with a warning); SCORING needs no recipe. Any
+exception a stage raises fails the run with "analytics error: ..." (SCORING can fail too, an edge
+PRD 8 does not list) and the queue moves on; if even that write fails, the pass logs CRITICAL and the
+worker retries after `[run].dispatch_poll_s`. Callers that queue a run call `wake()`; the poll is
+only a safety net. `stop()` sets the stop signal the stages watch and joins the thread.
+`ProductionStages` builds the real per-run recipe client, ingest driver, readiness loop and
+collector; cancelling a queued run is `Store.cancel`.
+
 Integration tests (`-m integration`, off by default) need `REDIS_URL` plus `MINIO_URL`,
 `MINIO_ACCESS_KEY` and `MINIO_SECRET_KEY`; `make test-integration` provides a throwaway MinIO:
 

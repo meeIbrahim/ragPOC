@@ -33,6 +33,8 @@ def test_legal_edges_are_exactly_the_spec_list():
         (RunStatus.COLLECTING, RunStatus.FAILED),
         (RunStatus.SCORING, RunStatus.COMPLETE),
         (RunStatus.SCORING, RunStatus.INCOMPLETE),
+        # epic 3 #7 D2: a run that cannot be scored must not block the queue
+        (RunStatus.SCORING, RunStatus.FAILED),
     }
 
 

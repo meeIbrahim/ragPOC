@@ -33,6 +33,7 @@ class RunConfig:
     retrieve_deadline_s: int
     io_deadline_s: int  # MinIO and Redis connect/read bound for the ingest driver (#3, D2)
     readiness_poll_s: int  # IndexStatus poll interval during PREPARING (#4, A1)
+    dispatch_poll_s: int  # executor queue poll, a safety net behind wake() (#7, A6)
 
 
 @dataclass(frozen=True)
@@ -228,6 +229,7 @@ _RUN_INTS = (
     "retrieve_deadline_s",
     "io_deadline_s",
     "readiness_poll_s",
+    "dispatch_poll_s",
 )
 _CREDENTIAL_KEYS = ("access_key", "secret_key", "password")
 _RECIPE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
