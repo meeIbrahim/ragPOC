@@ -21,12 +21,13 @@ import threading
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Protocol
+from typing import Any, Protocol
 
 from analytics.collect import Collected, CollectOutcome
-from analytics.config import Config, RecipeConfig
+from analytics.config import Config, MinioCredentials, RecipeConfig
 from analytics.errors import SetupError
 from analytics.golden import GoldenItem, GoldenSet, load_golden
+from analytics.ingest_driver import IngestDriver, build_minio_client, build_redis_client
 from analytics.manifest import Document, Manifest, corpus_hash, load_manifest
 from analytics.paths import (
     CORPUS_RELATIVE,
@@ -41,8 +42,11 @@ from analytics.readiness import (
     Ready,
     StopSignal,
     Stopped,
+    ReadinessLoop,
     clip_reason,
 )
+from analytics.collect import Collector
+from analytics.recipe_client import RecipeClient
 from analytics.score import Scored, Scorer, ScoreOutcome
 from analytics.store import Run, RunStatus, Store
 from analytics.store.models import ACTIVE
@@ -131,6 +135,73 @@ class ScoreStage(Protocol):
     def score(self, run: Run, items: Sequence[GoldenItem]) -> ScoreOutcome: ...
 
 
+class _RecipeRun:
+    """The real RecipeStages for one run: one recipe client shared by readiness and collect."""
+
+    def __init__(
+        self, client: RecipeClient, readiness: ReadinessLoop, collector: Collector
+    ) -> None:
+        self._client = client
+        self._readiness = readiness
+        self._collector = collector
+
+    def prepare(
+        self, run: Run, documents: Sequence[Document], stop: StopSignal
+    ) -> PrepareOutcome:
+        return self._readiness.prepare(run, documents, stop)
+
+    def collect(
+        self, run: Run, items: Sequence[GoldenItem], stop: StopSignal
+    ) -> CollectOutcome:
+        return self._collector.collect(run, items, stop)
+
+    def close(self) -> None:
+        self._client.close()
+
+
+class ProductionStages:
+    """The StageFactory the service uses (plan PD2). MinIO and Redis clients are built once and
+    shared by every run (creating them makes no request); each run gets its own recipe client.
+    Tests pass bucket and Redis stand-ins instead of credentials."""
+
+    def __init__(
+        self,
+        store: Store,
+        config: Config,
+        corpus_dir: Path,
+        *,
+        credentials: MinioCredentials | None = None,
+        bucket_client: Any = None,
+        redis_client: Any = None,
+    ) -> None:
+        if bucket_client is None:
+            if credentials is None:
+                raise ValueError(
+                    "ProductionStages needs MinIO credentials or a bucket client"
+                )
+            bucket_client = build_minio_client(config.minio, credentials, config.run)
+        self._store = store
+        self._config = config
+        self._corpus_dir = corpus_dir
+        self._bucket = bucket_client
+        self._redis = (
+            redis_client
+            if redis_client is not None
+            else build_redis_client(config.redis, config.run)
+        )
+
+    def __call__(self, recipe: RecipeConfig) -> RecipeStages:
+        client = RecipeClient(recipe, self._config.run)
+        driver = IngestDriver(
+            recipe, self._config.minio, self._bucket, self._redis, self._corpus_dir
+        )
+        return _RecipeRun(
+            client,
+            ReadinessLoop(self._store, client, driver, self._config.run),
+            Collector(self._store, client, self._config.run),
+        )
+
+
 class _Done(Exception):
     """The run left this executor's hands; _drive stops without a further write."""
 
@@ -159,6 +230,43 @@ class RunExecutor:
         self._wake = threading.Event()
         self._lock = threading.Lock()
         self._thread: threading.Thread | None = None
+
+    # --- lifecycle (spec A5) ---
+
+    def start(self) -> None:
+        with self._lock:
+            if self._thread is not None:
+                raise RuntimeError("executor already started")
+            self._thread = threading.Thread(
+                target=self._work, name="run-executor", daemon=True
+            )
+            self._thread.start()
+
+    def wake(self) -> None:
+        """A run was queued: look now instead of at the next poll. Safe from any thread."""
+        self._wake.set()
+
+    def stop(self, timeout: float | None = None) -> bool:
+        """Ask the worker to stop and wait for it. The current run stays in its stage (stages return
+        Stopped) and the next start resumes it. True when no worker thread is left running."""
+        self._stop.set()
+        self._wake.set()
+        with self._lock:
+            thread = self._thread
+        if thread is None:
+            return True
+        thread.join(timeout)
+        return not thread.is_alive()
+
+    def _work(self) -> None:
+        logger.info("run executor started")
+        while not self._stop.is_set():
+            if not self.run_once():
+                # Cleared after the wait: a wake() during a pass makes this wait return at once,
+                # and a run queued during the wait is seen by the next pass's promote.
+                self._wake.wait(self._config.run.dispatch_poll_s)
+                self._wake.clear()
+        logger.info("run executor stopped")
 
     # --- one pass (plan PD3) ---
 

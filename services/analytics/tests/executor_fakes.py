@@ -55,6 +55,7 @@ class FakeStages:
 
     def prepare(self, run, documents, stop):
         self.calls.append(("prepare", run.id))
+        self.stop = stop
         self.documents = list(documents)
         return run_step(self.prepare_script, run, "prepare")
 
