@@ -7,7 +7,7 @@ Failed. Its only writes are the store's PREPARING-guarded ones, so a run another
 makes the next write return False and the loop stops (Abandoned).
 
 Everything that must survive a restart lives elsewhere: the timers on the run row (Decision 18),
-the index state and the failed call numbers in the recipe (PRD S24). What prepare() keeps in
+the index state and the failed attempt numbers in the recipe (PRD S24). What prepare() keeps in
 memory (the attempts it last sent, when it last sent a wave, the unreachable streak) is per call
 and rebuilt from those sources on resume (spec D1).
 """
@@ -243,7 +243,7 @@ class ReadinessLoop:
                 continue
             sent = call.last_sent.get(document.doc_hash)
             if sent is not None and state.attempts < sent:
-                continue  # a newer call is still in flight; this failure is stale (spec A5)
+                continue  # a newer attempt is still in flight; this failure is stale (spec A5)
             self._send(run_id, document, state.attempts + 1, state.reason, "retry", call)
 
     def _resend_stalled(
@@ -262,7 +262,7 @@ class ReadinessLoop:
             return
         for document, state in zip(documents, states, strict=True):
             if state.status == NOT_INDEXED:
-                # after a restart nothing is remembered: count the earlier send as call 0
+                # after a restart nothing is remembered: count the earlier send as attempt 0
                 next_attempts = call.last_sent.get(document.doc_hash, 0) + 1
                 self._send(run_id, document, next_attempts, NO_PROGRESS, "stall", call)
         call.last_wave_at = now
