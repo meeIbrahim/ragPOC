@@ -82,7 +82,7 @@ values; the compose image gets its own copy.
 
 | Table | Keys |
 |-------|------|
-| `[run]` | `k` (Retrieve k), `max_attempts` (ingest retries after the first send: attempts 0..3; center's key of the same name counts total sends), `progress_window_s`, `readiness_timeout_s` (must exceed the window), `unreachable_streak`, `index_status_deadline_s`, `retrieve_deadline_s`, `io_deadline_s` (MinIO and Redis connect/read bound for the ingest driver), `readiness_poll_s` (IndexStatus poll interval, must be below the window); integers >= 1 |
+| `[run]` | `k` (Retrieve k), `max_attempts` (ingest retries after the first send: attempts 0..`max_attempts`; center's key of the same name counts total sends), `progress_window_s`, `readiness_timeout_s` (must exceed the window), `unreachable_streak`, `index_status_deadline_s`, `retrieve_deadline_s`, `io_deadline_s` (MinIO and Redis connect/read bound for the ingest driver), `readiness_poll_s` (IndexStatus poll interval, must be below the window); integers >= 1 |
 | `[minio]` | `endpoint` (`host:port`, never the browser-facing `public_url`), `secure`, `ingestion_bucket` |
 | `[redis]` | `host`, `port` |
 | `[[recipes]]` | one per recipe: `name` (`[A-Za-z0-9][A-Za-z0-9_-]{0,63}`, unique), `endpoint` (gRPC `host:port`), `stream`, `stream_max_len` |
@@ -109,7 +109,8 @@ creates buckets: center owns them.
 polls `IndexStatus` every `readiness_poll_s`, records the fingerprint, progress and `first_xadd_at`,
 sends every document that is not `INDEXED` (attempts 0), resends a retryable `FAILED` at once with the
 recipe's recorded attempts + 1, and resends every `NOT_INDEXED` document when nothing became indexed
-within `progress_window_s`. It returns `Ready`, `Failed(reason)`, `Stopped` (the stop event was set)
+within `progress_window_s` (measured from the later of the last rise and the last initial or stall
+send, so a late first send is not followed at once by a resend). It returns `Ready`, `Failed(reason)`, `Stopped` (the stop event was set)
 or `Abandoned` (another writer moved the run), and never changes the run's status itself: the
 executor does. It fails on a non-retryable failure, a send above `max_attempts`, the readiness
 timeout, `unreachable_streak` unreachable polls in a row (an unreachable first call fails at once),

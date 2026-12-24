@@ -7,7 +7,7 @@ Failed. Its only writes are the store's PREPARING-guarded ones, so a run another
 makes the next write return False and the loop stops (Abandoned).
 
 Everything that must survive a restart lives elsewhere: the timers on the run row (Decision 18),
-the index state and the failed attempt numbers in the recipe (PRD S24). What prepare() keeps in
+the index state and the failed call numbers in the recipe (PRD S24). What prepare() keeps in
 memory (the attempts it last sent, when it last sent a wave, the unreachable streak) is per call
 and rebuilt from those sources on resume (spec D1).
 """
@@ -24,7 +24,15 @@ from typing import Protocol
 from analytics.config import RunConfig
 from analytics.ingest_driver import IngestDriver, IngestError
 from analytics.manifest import Document
-from analytics.recipe_client import DocumentState, RecipeCallError, RecipeClient, RecipeUnreachable
+from analytics.recipe_client import (
+    FAILED,
+    INDEXED,
+    NOT_INDEXED,
+    DocumentState,
+    RecipeCallError,
+    RecipeClient,
+    RecipeUnreachable,
+)
 from analytics.store import Run, RunStatus, Store
 from analytics.store.models import utc_now
 
@@ -33,10 +41,6 @@ logger = logging.getLogger(__name__)
 INDEX_STATUS_MAX = 100  # the proto caps IndexStatus hashes at 100
 REASON_LIMIT = 500
 NO_PROGRESS = "no progress"
-
-INDEXED = "INDEXED"
-FAILED = "FAILED"
-NOT_INDEXED = "NOT_INDEXED"
 
 
 @dataclass(frozen=True)
@@ -119,7 +123,7 @@ class _Abandon(Exception):
 
 
 @dataclass
-class _Attempt:
+class _CallState:
     """State of one prepare() call; nothing survives the call (spec D1)."""
 
     last_sent: dict[str, int] = field(default_factory=dict)
@@ -154,10 +158,10 @@ class ReadinessLoop:
         if len(set(hashes)) != len(hashes):
             raise ValueError("duplicate doc_hash in the manifest documents")
 
-        attempt = _Attempt()
+        call = _CallState()
         try:
             while not stop.is_set():
-                outcome = self._step(run.id, documents, attempt)
+                outcome = self._step(run.id, documents, call)
                 if outcome is not None:
                     logger.info("run %d PREPARING outcome: %r", run.id, outcome)
                     return outcome
@@ -171,10 +175,10 @@ class ReadinessLoop:
             return Failed(failure.reason)
         return Stopped()
 
-    def _step(self, run_id: int, documents: Sequence[Document], attempt: _Attempt) -> PrepareOutcome | None:
+    def _step(self, run_id: int, documents: Sequence[Document], call: _CallState) -> PrepareOutcome | None:
         """One poll and what it calls for (spec A6). None means: sleep and poll again."""
         current = self._current(run_id)
-        answer = self._poll(documents, attempt)
+        answer = self._poll(documents, call)
         if answer is None:
             return None
         fingerprint, states = answer
@@ -204,14 +208,14 @@ class ReadinessLoop:
         if now - started >= timedelta(seconds=self._config.readiness_timeout_s):
             raise _Fail(timeout_reason(self._config.readiness_timeout_s, indexed, total))
 
-        if not attempt.initial_checked:
-            attempt.initial_checked = True
+        if not call.initial_checked:
+            call.initial_checked = True
             if current.first_xadd_at is None:
-                self._initial_send(run_id, documents, states, attempt, now)
+                self._initial_send(run_id, documents, states, call, now)
                 return None
 
-        self._retry_failures(run_id, documents, states, attempt)
-        self._resend_stalled(run_id, documents, states, attempt, current, now)
+        self._retry_failures(run_id, documents, states, call)
+        self._resend_stalled(run_id, documents, states, call, current, now)
         return None
 
     def _initial_send(
@@ -219,52 +223,52 @@ class ReadinessLoop:
         run_id: int,
         documents: Sequence[Document],
         states: Sequence[DocumentState],
-        attempt: _Attempt,
+        call: _CallState,
         now: datetime,
     ) -> None:
         for document, state in zip(documents, states, strict=True):
             if state.status == INDEXED:
                 continue
             if state.status == FAILED:  # retryable: non-retryable ended the step earlier
-                self._send(run_id, document, state.attempts + 1, state.reason, "initial", attempt)
+                self._send(run_id, document, state.attempts + 1, state.reason, "initial", call)
             else:
-                self._send(run_id, document, 0, NO_PROGRESS, "initial", attempt)
-        attempt.last_wave_at = now
+                self._send(run_id, document, 0, NO_PROGRESS, "initial", call)
+        call.last_wave_at = now
 
     def _retry_failures(
-        self, run_id: int, documents: Sequence[Document], states: Sequence[DocumentState], attempt: _Attempt
+        self, run_id: int, documents: Sequence[Document], states: Sequence[DocumentState], call: _CallState
     ) -> None:
         for document, state in zip(documents, states, strict=True):
             if state.status != FAILED:
                 continue
-            sent = attempt.last_sent.get(document.doc_hash)
+            sent = call.last_sent.get(document.doc_hash)
             if sent is not None and state.attempts < sent:
-                continue  # a newer attempt is still in flight; this failure is stale (spec A5)
-            self._send(run_id, document, state.attempts + 1, state.reason, "retry", attempt)
+                continue  # a newer call is still in flight; this failure is stale (spec A5)
+            self._send(run_id, document, state.attempts + 1, state.reason, "retry", call)
 
     def _resend_stalled(
         self,
         run_id: int,
         documents: Sequence[Document],
         states: Sequence[DocumentState],
-        attempt: _Attempt,
+        call: _CallState,
         current: Run,
         now: datetime,
     ) -> None:
         window_start = _required(current.progress_changed_at, "progress_changed_at")
-        if attempt.last_wave_at is not None:
-            window_start = max(window_start, attempt.last_wave_at)
+        if call.last_wave_at is not None:
+            window_start = max(window_start, call.last_wave_at)
         if now - window_start < timedelta(seconds=self._config.progress_window_s):
             return
         for document, state in zip(documents, states, strict=True):
             if state.status == NOT_INDEXED:
-                # after a restart nothing is remembered: count the earlier send as attempt 0
-                next_attempts = attempt.last_sent.get(document.doc_hash, 0) + 1
-                self._send(run_id, document, next_attempts, NO_PROGRESS, "stall", attempt)
-        attempt.last_wave_at = now
+                # after a restart nothing is remembered: count the earlier send as call 0
+                next_attempts = call.last_sent.get(document.doc_hash, 0) + 1
+                self._send(run_id, document, next_attempts, NO_PROGRESS, "stall", call)
+        call.last_wave_at = now
 
     def _send(
-        self, run_id: int, document: Document, attempts: int, last: str, cause: str, attempt: _Attempt
+        self, run_id: int, document: Document, attempts: int, last: str, cause: str, call: _CallState
     ) -> None:
         if attempts > self._config.max_attempts:
             raise _Fail(cap_reason(document.path, attempts - 1, last))
@@ -272,17 +276,17 @@ class ReadinessLoop:
             result = self._driver.publish(document, attempts)
         except IngestError as error:
             raise _Fail(str(error)) from error
-        attempt.last_sent[document.doc_hash] = attempts
+        call.last_sent[document.doc_hash] = attempts
         logger.info(
             "run %d sent %s (%s) attempts %d, cause %s, entry %s",
             run_id, document.doc_hash, document.path, attempts, cause, result.entry_id,
         )
-        if not attempt.first_send_marked:
+        if not call.first_send_marked:
             self._write(self._store.mark_first_xadd(run_id))
-            attempt.first_send_marked = True
+            call.first_send_marked = True
 
     def _poll(
-        self, documents: Sequence[Document], attempt: _Attempt
+        self, documents: Sequence[Document], call: _CallState
     ) -> tuple[str, tuple[DocumentState, ...]] | None:
         """IndexStatus over all documents in batches of 100. None for an unreachable poll that the
         streak still tolerates (spec D3)."""
@@ -293,18 +297,18 @@ class ReadinessLoop:
                 for start in range(0, len(hashes), INDEX_STATUS_MAX)
             ]
         except RecipeUnreachable as error:
-            if not attempt.answered:
+            if not call.answered:
                 raise _Fail(unreachable_reason(error, during_preparing=False)) from error
-            attempt.streak += 1
-            logger.warning("recipe %s unreachable (%d in a row): %s", self._client.name, attempt.streak, error)
-            if attempt.streak >= self._config.unreachable_streak:
+            call.streak += 1
+            logger.warning("recipe %s unreachable (%d in a row): %s", self._client.name, call.streak, error)
+            if call.streak >= self._config.unreachable_streak:
                 raise _Fail(unreachable_reason(error, during_preparing=True)) from error
             return None
         except RecipeCallError as error:
             raise _Fail(str(error)) from error
 
-        attempt.answered = True
-        attempt.streak = 0
+        call.answered = True
+        call.streak = 0
         fingerprints = {result.fingerprint for result in results}
         if len(fingerprints) != 1:
             raise _Fail(f"recipe {self._client.name} sent a malformed response: fingerprint changed between batches")

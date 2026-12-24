@@ -13,7 +13,7 @@ recipe_configs = ["../../deploy/config.compose.toml"]
 # ANALYTICS_MINIO_ACCESS_KEY / ANALYTICS_MINIO_SECRET_KEY, and the loader rejects them in the file.
 [run]
 k = 10
-max_attempts = 3             # ingest retries after the first send: attempts 0..3, 4 sends (#4 D2);
+max_attempts = 3             # ingest retries after the first send: attempts 0..max_attempts (#4 D2);
                              # center's [ingestion].max_attempts of the same name counts total sends
 progress_window_s = 300      # Decision 1, from the #0 spike: about 2x the slowest document
 readiness_timeout_s = 420    # Decision 1: about 1.5x the whole corpus, rounded up

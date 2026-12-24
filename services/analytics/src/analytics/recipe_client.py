@@ -22,17 +22,21 @@ from analytics.generated import rag_pb2, rag_pb2_grpc
 _UNREACHABLE = (grpc.StatusCode.UNAVAILABLE, grpc.StatusCode.DEADLINE_EXCEEDED)
 
 # proto3 enums are open: an unknown number arrives as a plain int and is not in this map.
+INDEXED = "INDEXED"
+FAILED = "FAILED"
+NOT_INDEXED = "NOT_INDEXED"
+
 _STATUS = {
-    rag_pb2.DOCUMENT_STATUS_INDEXED: "INDEXED",
-    rag_pb2.DOCUMENT_STATUS_FAILED: "FAILED",
-    rag_pb2.DOCUMENT_STATUS_NOT_INDEXED: "NOT_INDEXED",
+    rag_pb2.DOCUMENT_STATUS_INDEXED: INDEXED,
+    rag_pb2.DOCUMENT_STATUS_FAILED: FAILED,
+    rag_pb2.DOCUMENT_STATUS_NOT_INDEXED: NOT_INDEXED,
 }
 
 
 @dataclass(frozen=True)
 class DocumentState:
     hash: str
-    status: str  # "INDEXED" | "FAILED" | "NOT_INDEXED"
+    status: str  # INDEXED | FAILED | NOT_INDEXED
     attempts: int  # set only when FAILED
     reason: str  # set only when FAILED
     retryable: bool  # set only when FAILED

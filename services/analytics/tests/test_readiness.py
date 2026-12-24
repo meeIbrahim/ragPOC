@@ -50,7 +50,7 @@ class Env:
         self.run = self.store.promote_oldest()
         assert self.run is not None
         self.docs = docs(documents)
-        self.driver = FakeDriver()
+        self.driver = FakeDriver(clock=self.clock)
         self.run_config = run_config
 
     def at(self, seconds: float):
@@ -121,6 +121,12 @@ def test_f8_every_reason_is_clipped_to_the_limit():
     assert all(len(reason) == REASON_LIMIT for reason in reasons)
 
 
+def test_f8_a_long_error_is_clipped_in_the_outcome(env):
+    outcome = env.prepare(env.status("NOT_INDEXED"), RecipeCallError("A", "INTERNAL", "x" * 2000))
+    assert isinstance(outcome, Failed)
+    assert len(outcome.reason) == REASON_LIMIT
+
+
 # --- happy path (task 3) ---
 
 
@@ -155,7 +161,7 @@ def test_h3_only_documents_not_indexed_are_sent(env):
 
 def test_h4_prepare_again_after_ready_is_ready_without_sending(env):
     assert env.prepare(*index_one_per_poll(env)) == Ready()
-    env.driver = FakeDriver()
+    env.driver = FakeDriver(clock=env.clock)
     assert env.prepare(env.status("INDEXED")) == Ready()
     assert env.driver.sent == []
 
@@ -253,13 +259,17 @@ def test_f4_unreachable_first_call_fails_without_sending(env):
     assert env.current().fingerprint is None
 
 
-def test_f5_unreachable_streak_resets_on_an_answer_and_fails_at_three(env):
+def test_f5_unreachable_streak_resets_on_an_answer(env):
     pending = env.status("NOT_INDEXED")
     assert env.prepare(pending, down(), down(), pending, down(), down(), env.status("INDEXED")) == Ready()
-    env2_outcome = env.prepare(env.status("NOT_INDEXED"), down(), down(), down())
-    assert env2_outcome == Failed(
+
+
+def test_f5_three_unreachable_polls_in_a_row_fail(env):
+    outcome = env.prepare(env.status("NOT_INDEXED"), down(), down(), down())
+    assert outcome == Failed(
         "recipe unreachable during PREPARING: recipe A unreachable: UNAVAILABLE: connection refused"
     )
+    assert len(env.client.calls) == 4
 
 
 @pytest.mark.parametrize(
@@ -292,9 +302,11 @@ def test_t2_stall_window_is_measured_from_the_stored_progress_change(env):
     env.clock.advance(100)
     assert env.store.set_progress(env.run.id, 1, 4)  # progress_changed_at = 100 s
     env.clock.advance(250)
-    env.prepare(env.status("INDEXED", "NOT_INDEXED", "NOT_INDEXED", "NOT_INDEXED"), stop=FakeStop(env.clock, set_after=11))
-    assert env.driver.sent == [(d.doc_hash, 1) for d in env.docs[1:]]  # the resend came at 400 s, not 350 s
-    assert env.clock() == env.at(400)
+    pending = env.status("INDEXED", "NOT_INDEXED", "NOT_INDEXED", "NOT_INDEXED")
+    env.prepare(pending, stop=FakeStop(env.clock, set_after=11))
+    assert env.driver.sent == [(d.doc_hash, 1) for d in env.docs[1:]]
+    # 100 s + 300 s, not 350 s (preparing_started_at + 300 s would already have fired at once)
+    assert env.driver.sent_at == [env.at(400)] * 3
 
 
 def test_t2_a_rise_on_this_poll_restarts_the_window_before_the_stall_check(env):
@@ -317,11 +329,12 @@ def test_t3_timeout_passed_on_resume(env):
 def test_t4_a_progress_dip_does_not_reset_the_window(env):
     two = env.status("INDEXED", "INDEXED", "NOT_INDEXED", "NOT_INDEXED")
     one = env.status("INDEXED", "NOT_INDEXED", "NOT_INDEXED", "NOT_INDEXED")
-    env.prepare(two, one, stop=FakeStop(env.clock, set_after=62))  # stop at 310 s
-    assert env.current().progress_changed_at == env.at(0)
+    env.prepare(two, one, stop=FakeStop(env.clock, set_after=61))  # polls at 0, 5, ..., 300 s
     assert env.current().progress_indexed == 2
-    stall = env.driver.sent[2:]
-    assert stall == [(d.doc_hash, 1) for d in env.docs[1:]]  # at 300 s, measured from 0 s
+    assert env.driver.sent_at[:2] == [env.at(0)] * 2  # initial send of d2, d3
+    stall = list(zip(env.driver.sent[2:], env.driver.sent_at[2:], strict=True))
+    # the dip at 5 s does not restart the window: the stall comes at 0 s + 300 s
+    assert stall == [((d.doc_hash, 1), env.at(300)) for d in env.docs[1:]]
 
 
 # --- guards and plumbing (task 3, task 6) ---
@@ -344,6 +357,26 @@ def test_g2_another_writer_moving_the_run_abandons_the_loop(env):
     assert outcome == Abandoned()
     assert env.sent_attempts() == [0, 0, 0, 0]  # nothing after the move
     assert env.current().failure_reason == "other"
+
+
+@pytest.mark.parametrize("write", ["record_fingerprint", "set_progress", "mark_first_xadd", "get_run"])
+def test_g2_any_refused_write_or_moved_run_abandons(env, monkeypatch, write):
+    if write == "get_run":
+        real = env.store.get_run
+        reads = []
+
+        def moved(run_id):
+            reads.append(run_id)
+            run = real(run_id)
+            return dataclasses.replace(run, status=RunStatus.FAILED) if len(reads) > 1 else run
+
+        monkeypatch.setattr(env.store, "get_run", moved)
+    else:
+        monkeypatch.setattr(env.store, write, lambda *args: False)
+    outcome = env.prepare(env.status("NOT_INDEXED"))
+    assert outcome == Abandoned()
+    # mark_first_xadd is refused after the first publish; every other case stops before any send
+    assert len(env.driver.sent) == (1 if write == "mark_first_xadd" else 0)
 
 
 def test_g3_stop_returns_stopped_and_leaves_the_run_preparing(env):

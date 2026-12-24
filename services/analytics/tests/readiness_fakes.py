@@ -77,12 +77,15 @@ class FakeDriver:
     sent: list[tuple[str, int]] = field(default_factory=list)
     raise_on: int | None = None  # 1-based publish call that raises IngestError
     calls: int = 0
+    clock: Callable[[], object] | None = None
+    sent_at: list[object] = field(default_factory=list)  # clock time of each successful publish
 
     def publish(self, document: Document, attempts: int) -> PublishResult:
         self.calls += 1
         if self.raise_on == self.calls:
             raise IngestError(self.recipe_name, document.path, "MinIO put", "MaxRetryError: refused")
         self.sent.append((document.doc_hash, attempts))
+        self.sent_at.append(self.clock() if self.clock is not None else None)
         return PublishResult(hash=document.doc_hash, attempts=attempts, entry_id=f"{len(self.sent)}-0")
 
 
