@@ -99,6 +99,7 @@ test-integration:
 	cd services/center && RAG_GRPC_ADDR=$(RAG_GRPC_ADDR) go test -race -count=1 -tags integration ./internal/ragclient/
 	cd services/rag-service && REDIS_URL=$(REDIS_URL) QDRANT_URL=$(QDRANT_URL) \
 		../../scripts/with-throwaway-minio.sh uv run pytest -m integration -rs
+	cd services/analytics && REDIS_URL=$(REDIS_URL) ../../scripts/with-throwaway-minio.sh uv run pytest -m integration -rs
 
 # Compose e2e of the whole system in an isolated project (needs Docker, takes a few minutes).
 # `make e2e SCENARIOS="crash hang"` runs only those scenarios.

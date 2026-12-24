@@ -71,7 +71,7 @@ For the same reason, analytics' own gRPC stubs live in the subpackage `analytics
 a top-level `generated`. `make grpc-generate` writes both copies from the rag-service env, and
 `tests/test_generated.py` fails if the two `rag_pb2` descriptors differ: both register `rag.proto`
 in protobuf's default pool, which works only while they are identical. Runtime modules
-(`config`, `recipe_client`) must not import `rag` or the top-level `generated`, because the analytics
+(`config`, `recipe_client`, `ingest_driver`) must not import `rag` or the top-level `generated`, because the analytics
 image builds without the `golden` group.
 
 ## Service config (epic 3)
@@ -82,7 +82,7 @@ values; the compose image gets its own copy.
 
 | Table | Keys |
 |-------|------|
-| `[run]` | `k` (Retrieve k), `max_attempts` (ingest retry cap), `progress_window_s`, `readiness_timeout_s` (must exceed the window), `unreachable_streak`, `index_status_deadline_s`, `retrieve_deadline_s`; integers >= 1 |
+| `[run]` | `k` (Retrieve k), `max_attempts` (ingest retry cap), `progress_window_s`, `readiness_timeout_s` (must exceed the window), `unreachable_streak`, `index_status_deadline_s`, `retrieve_deadline_s`, `io_deadline_s` (MinIO and Redis connect/read bound for the ingest driver); integers >= 1 |
 | `[minio]` | `endpoint` (`host:port`, never the browser-facing `public_url`), `secure`, `ingestion_bucket` |
 | `[redis]` | `host`, `port` |
 | `[[recipes]]` | one per recipe: `name` (`[A-Za-z0-9][A-Za-z0-9_-]{0,63}`, unique), `endpoint` (gRPC `host:port`), `stream`, `stream_max_len` |
@@ -95,6 +95,22 @@ through `config.load_minio_credentials`; `load_config` does not, so `lint` runs 
 `UNAVAILABLE` and `DEADLINE_EXCEEDED` raise `RecipeUnreachable`; every other gRPC status raises
 `RecipeCallError` (`RecipeProtocolError` for a malformed response). `str(error)` is ready to store
 as a run's `failure_reason`.
+
+`analytics.ingest_driver.IngestDriver.publish(document, attempts)` puts one corpus document into a
+recipe's eval index: it reads the file from the corpus directory, refuses it if its SHA-256 is not
+the manifest's `doc_hash`, puts the bytes at `aa/bb/<hash>` in the ingestion bucket, then XADDs one
+`IngestionRequest` with `namespace = "eval"` to the recipe's stream with its MAXLEN. It keeps no
+state; the caller picks `attempts`. Every MinIO, Redis or corpus-file failure raises `IngestError`
+(stage `corpus file`, `MinIO put` or `Redis XADD`), and `str(error)` is the run's `failure_reason`.
+Neither client retries; each connect and read is bounded by `[run].io_deadline_s`. The driver never
+creates buckets: center owns them.
+
+Integration tests (`-m integration`, off by default) need `REDIS_URL` plus `MINIO_URL`,
+`MINIO_ACCESS_KEY` and `MINIO_SECRET_KEY`; `make test-integration` provides a throwaway MinIO:
+
+```
+REDIS_URL=redis://localhost:6379/0 ../../scripts/with-throwaway-minio.sh uv run pytest -m integration -rs
+```
 
 ## Matcher
 
