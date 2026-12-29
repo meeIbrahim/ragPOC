@@ -17,6 +17,9 @@ REPO = Path(__file__).resolve().parents[3]
 COMPOSE_CONFIG = REPO / "deploy" / "analytics.compose.toml"
 HOST_CONFIG = REPO / "services" / "analytics" / "analytics.toml"
 RECIPE_CONFIG = REPO / "deploy" / "config.compose.toml"
+RECIPE_B_CONFIG = REPO / "deploy" / "config.recipe-b.toml"
+# Each recipe's own rag-service config (epic 3 #10, K3).
+RECIPE_CONFIGS = {"A": RECIPE_CONFIG, "B": RECIPE_B_CONFIG}
 
 # The only values allowed to differ between host and compose (spec A3, plan PD5).
 MASKED = (
@@ -57,7 +60,7 @@ def test_k1_compose_config_loads_with_service_names():
     assert config.api.port == 8090
     assert config.minio.endpoint == "minio:9000"
     assert config.redis.host == "redis"
-    assert [(r.name, r.endpoint) for r in config.recipes] == [("A", "rag-server:50051")]
+    assert [(r.name, r.endpoint) for r in config.recipes] == [("A", "rag-server:50051"), ("B", "rag-server-b:50051")]
 
 
 def test_k2_compose_config_equals_host_config_outside_the_masked_keys():
@@ -79,12 +82,22 @@ def test_k2_mask_does_not_hide_a_run_edit():
     assert _masked(edited) != _masked(compose)
 
 
-def test_k3_recipe_a_stream_matches_the_compose_consumer():
-    recipe_a = next(r for r in load_config(COMPOSE_CONFIG).recipes if r.name == "A")
-    consumer = _toml(RECIPE_CONFIG)["redis"]
+def test_k3_each_recipe_stream_matches_its_own_compose_consumer():
+    recipes = load_config(COMPOSE_CONFIG).recipes
 
-    assert recipe_a.stream == consumer["stream"]
-    assert recipe_a.stream_max_len == consumer["stream_max_len"]
+    assert [r.name for r in recipes] == list(RECIPE_CONFIGS)
+    for recipe in recipes:
+        consumer = _toml(RECIPE_CONFIGS[recipe.name])["redis"]
+        assert recipe.stream == consumer["stream"], recipe.name
+        assert recipe.stream_max_len == consumer["stream_max_len"], recipe.name
+
+
+def test_k5_host_config_lists_both_recipes_and_both_files_lint_both_chunkers():
+    host = load_config(HOST_CONFIG)
+
+    assert [(r.name, r.endpoint) for r in host.recipes] == [("A", "localhost:50051"), ("B", "localhost:50052")]
+    assert [p.resolve() for p in host.lint.recipe_configs] == [RECIPE_CONFIG, RECIPE_B_CONFIG]
+    assert _toml(COMPOSE_CONFIG)["lint"]["recipe_configs"] == ["config.compose.toml", "config.recipe-b.toml"]
 
 
 def test_k4_compose_config_holds_no_credentials():
