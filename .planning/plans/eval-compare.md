@@ -190,4 +190,25 @@ Gate 2 passed. Not gate-reviewed.
 
 ## Build notes
 
-_(filled during `/spartan:build eval-compare`)_
+Built 2026-12-29 in worktree `.worktrees/eval-compare`, branch `feature/eval-compare` (from `d337f82`, the planning-docs commit on `rag_eval`).
+
+**Commits:** `9b55ba7` McNemar + scipy reference + import guard (tasks 1-2); `f33efa1` builder (task 3); `f905cce` service + route (task 4); `158ca06` acceptance helpers, runner, CLI (tasks 5-6); `7fb1ff3` README (task 7); `f5acdf9` review round 1.
+
+**Tests:** 1323 analytics (+60) and 128 acceptance (+24), green under `-W error`.
+
+**Deviations from the plan:**
+- PD2: the builder builds `{a, b, delta}` from `RunMetrics`, not through `api.views.metrics_view`, so `compare.py` does not import the API package. V1 pins the key set to `metrics_view` (review round 1).
+- PD8: the script has 7 numbered checks (preflight, trigger, L1, both COMPLETE, L2, L3, L4) plus the L6 summary; it reuses `recipe_b.preflight_problems` and `completion_problems` (`indexed=None`, no reset).
+- Tests beyond the spec list, kept (owner OK 2026-12-29): identity/pair-field body test, `QuestionSetMismatch` counts, malformed-row `ScoreDataError`, a second B5 case (6 vs 0 gives 0.03125), N4 non-int/bool counts (with a matching guard in `mcnemar_exact`, beyond A2).
+
+**Review:** round 1 NEEDS CHANGES, 1 MEDIUM: a score row without `first_hit_rank` raised `KeyError` in the builder (bare 500, no ERROR log). Fixed in `score._parse_row`: `first_hit_rank` must be int (not bool) or null, else `ScoreDataError` (so `/runs/{id}` and `/questions` are hardened too); new parametrized V6 test. LOWs: V1 drift guard added; duplicated message builder and the extra tests left. Round 2 PASS.
+
+**Merge:** `2370d97` into `rag_eval` (local, --no-ff, not pushed); 1323 + 128 green on the merge.
+
+**Live (task 8), compose project `eval-compare`, image `ANALYTICS_SHA=f5acdf9`, empty indexes:** `slice_1c.py --out /tmp/slice-1c.json` exit 0, checks 1-7 PASS.
+- L1: `/compare?a=2&b=1` while B queued -> `409 run 2 is QUEUED; only COMPLETE runs are compared`.
+- Runs: A = run 1, time_to_index 255.6 s; B = run 2, time_to_index 302.4 s (#10 measured 280.8 s; 63% of the 480 s readiness timeout).
+- L5, n = 21 scored: Recall@1 0.476 vs 0.238; @3 0.714 vs 0.667; @5 0.857 vs 0.857 (18/21 each); @10 0.952 vs 0.905; MRR 0.617 vs 0.466; latency p50 200.4 vs 195.0 ms.
+- Flips (A only / B only): k=1 5/0, k=3 5/4, k=5 2/2, k=10 1/0. At k=5 the tie is not concordance: A only `jekyll-trampling-payment`, `nist-target-profile-contents`; B only `k8s-pod-template-change`, `rust-copy-eligible-types`.
+- **McNemar Hit@5: p = 1.0, n = 21 (2 vs 2 discordant).** No claim either way on Hit@5; A leads at k=1 and on MRR (shown without a test, PRD 7.4).
+- L3 self-compare empty, L4 mirror exact.
