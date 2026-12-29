@@ -4,6 +4,7 @@
 #                                            where the Go API and the worker run on the host
 #   docker compose --profile app up -d --build
 #                                            the whole system in containers (or `make stack`)
+#                                            (center, recipe A, analytics on 127.0.0.1:8090)
 #   make e2e                                 the compose e2e in an isolated project (see
 #                                            scripts/e2e.sh and docker-compose.e2e.yml)
 #
@@ -177,6 +178,54 @@ services:
         condition: service_completed_successfully
     restart: unless-stopped
 
+  # The eval analytics service (epic 3 #9): the #8 HTTP API on 127.0.0.1:8090, driving recipe A
+  # over gRPC and the ingest stream. It waits for infrastructure only, not for rag-server: a recipe
+  # that is down shows in GET /recipes as unreachable and fails its run with a reason (#9 D2).
+  # Do not run `make run_analytics` next to it: both bind 8090, and two analytics instances would
+  # drive recipe A from two stores.
+  analytics:
+    profiles: ["app"]
+    image: ragpoc-analytics:${IMAGE_TAG:-dev}
+    build:
+      context: ./services/analytics
+      args:
+        # `make stack` sets it (short sha, -dirty when the tree has changes); recorded on every run.
+        GIT_SHA: ${GIT_SHA:-unknown}
+    environment:
+      # The local development defaults MinIO gets above: POC only. Anything beyond a laptop must
+      # take them from the environment or a secrets manager.
+      ANALYTICS_MINIO_ACCESS_KEY: minio_user
+      ANALYTICS_MINIO_SECRET_KEY: minio_password
+    ports:
+      - "127.0.0.1:8090:8090"
+    volumes:
+      - ./deploy/analytics.compose.toml:/config/analytics.toml:ro
+      # Golden set, drafts, manifest and corpus; read live, so an edit applies to the next trigger.
+      - ./evals:/eval/evals:ro
+      - analytics_db:/data
+    # uvicorn handles SIGTERM itself; init reaps children and matches the other Python services.
+    init: true
+    healthcheck:
+      # /healthz answers once the lifespan startup (migrations, re-score) is done.
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/healthz', timeout=2)"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+      # Start-up re-scores COMPLETE runs before the port opens (Decision 20); milliseconds today.
+      start_period: 30s
+    # Above [api].shutdown_timeout_s (10 s): uvicorn drains first, then executor.stop() gets its
+    # full bound before Docker's SIGKILL. A run cut short anyway resumes on the next start.
+    stop_grace_period: 30s
+    depends_on:
+      # center-migrate creates the ingestion bucket analytics writes to.
+      center-migrate:
+        condition: service_completed_successfully
+      minio:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
   # The e2e test binary, run by scripts/e2e.sh. It shares the center's SQLite volume (opened
   # read-only by the test) and reaches everything else by service name.
   e2e:
@@ -202,3 +251,4 @@ services:
 volumes:
   center_db:
   rag_db:
+  analytics_db:

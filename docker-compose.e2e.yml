@@ -59,6 +59,11 @@ services:
     volumes:
       - ./deploy/config.e2e.toml:/config/config.toml:ro
 
+  # Never started by scripts/e2e.sh (it names its services); no published port, so a full `up` of
+  # the e2e project cannot clash with the dev stack's 8090.
+  analytics:
+    ports: !reset []
+
 volumes:
   minio_e2e:
   qdrant_e2e:

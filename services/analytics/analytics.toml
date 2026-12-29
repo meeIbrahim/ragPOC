@@ -8,9 +8,10 @@ leakage_ngram = 5
 full_coverage_min_overlap = 50
 recipe_configs = ["../../deploy/config.compose.toml"]
 
-# Eval service (epic 3, from #2). Host dev-loop values; the compose image gets its own copy (#9)
-# with rag-server:50051 and minio:9000. MinIO credentials never go here: they come from
-# ANALYTICS_MINIO_ACCESS_KEY / ANALYTICS_MINIO_SECRET_KEY, and the loader rejects them in the file.
+# Eval service (epic 3, from #2). Host dev-loop values; the compose copy is
+# deploy/analytics.compose.toml (#9), kept equal outside its service names by test_compose_config.py.
+# MinIO credentials never go here: they come from ANALYTICS_MINIO_ACCESS_KEY /
+# ANALYTICS_MINIO_SECRET_KEY, and the loader rejects them in the file.
 [run]
 k = 10
 max_attempts = 3             # ingest retries after the first send: attempts 0..max_attempts (#4 D2);
@@ -44,6 +45,7 @@ stream_max_len = 324000
 path = "data/analytics.db"   # resolved against this file's folder; git-ignored
 
 [api]
-host = "127.0.0.1"           # host dev loop; the compose image binds its own (#9)
-port = 8090                  # center has 8080
+host = "127.0.0.1"           # host dev loop; compose uses deploy/analytics.compose.toml (#9)
+port = 8090                  # center has 8080; the compose analytics publishes the same port,
+                             # so `make run_analytics` and `make stack` analytics never run together
 shutdown_timeout_s = 10      # executor.stop() bound; a run left active resumes on the next start

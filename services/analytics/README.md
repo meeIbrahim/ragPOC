@@ -202,20 +202,44 @@ stop; a run still in a stage resumes on the next start. The API is unauthenticat
 Errors are `{"detail": "..."}`. `failure_reason` is returned as stored and can name an internal
 `host:port`.
 
-Slice 1b acceptance by hand, against the compose stack (`GROQ_API_KEY="$GROQ" make stack` from the
-main checkout):
+On the host, `make run_analytics` (repo root) does the same with the compose dev MinIO
+credentials as defaults; values already in the shell win.
+
+## Running in compose (epic 3 #9)
+
+`GROQ_API_KEY="$GROQ" make stack` starts an `analytics` container with the rest of the system
+(`app` profile). It serves the API above on `127.0.0.1:8090` and reads
+`deploy/analytics.compose.toml`: the same values as `analytics.toml` except service names
+(`minio:9000`, `redis`, `rag-server:50051`), the store (`/data/analytics.db` on the `analytics_db`
+volume) and the bind address. `tests/test_compose_config.py` fails when the two files drift.
+
+- The repo's `evals/` is mounted read-only at `/eval/evals`, so a golden set edit applies to the
+  next trigger. Nothing in the container writes there.
+- It waits for Redis, MinIO and `center-migrate` only. Without a Groq key `rag-server` does not
+  start, analytics still does, and `GET /recipes` shows recipe A unreachable.
+- `make stack` passes `GIT_SHA` (short sha, `-dirty` when the tree has changes) into the image as
+  `ANALYTICS_SHA`; a plain `docker compose up --build` records `unknown`.
+- `make run_analytics` and the container both bind 8090: run one or the other, never both (two
+  stores would drive recipe A at once).
+- The image has no `golden` or `parity` groups (no rag-service, ranx or numba), so `lint`, `show`
+  and the corpus commands stay host tools.
+- `make demo-reset` removes the store volume with the rest of the stack data.
+
+**Slice 1b acceptance** against the running stack, from the repo root (stdlib only, any Python 3.13):
 
 ```
-post() { curl -s -XPOST -H content-type:application/json "$@"; echo; }   # a function: zsh does not word-split $VAR
-post localhost:8090/runs -d '{"recipe":"A"}'    # run 1: PREPARING, created: true
-post localhost:8090/runs -d '{"recipe":"A"}'    # run 2: QUEUED, queue_position 1 (run 1 is active)
-post localhost:8090/runs -d '{"recipe":"A"}'    # run 2 again, created: false
-post localhost:8090/runs/2/cancel               # removes run 2
-curl -s localhost:8090/runs/1 | jq '{status, progress, failure_reason, metrics_status, metrics}'
-curl -s localhost:8090/runs/1/questions | jq '.questions[] | {id, error, hit: .scores.hit}'
+uv run --project services/analytics python scripts/acceptance/slice_1b.py --out /tmp/1b.json
+uv run --project services/analytics python scripts/acceptance/slice_1b.py --skip-reset   # second pass: already indexed
 ```
 
-Two `COMPLETE` runs on an unchanged recipe must show identical `metrics` (the 1b criterion).
+It resets the `eval` namespace inside `rag-consumer` (`--compose-project` defaults to the
+Makefile's name for this checkout, so from a worktree it targets the worktree's own project). Then it
+starts a run, queues a second one, cancels it, queues a third, and checks that both runs end
+`COMPLETE` (the third after the first) with identical retrieval metrics, one record per golden
+item and a recorded `analytics_sha` (equal to `$GIT_SHA` when that is set in the shell). Exit 0 means all checks passed, 1 means a check failed (it stops there), and
+2 means a setup problem (analytics or the recipe is unreachable, or a run is already queued or
+active) with nothing triggered. Helper tests:
+`cd services/analytics && uv run pytest ../../scripts/acceptance`.
 
 ## Matcher
 
