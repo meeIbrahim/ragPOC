@@ -29,7 +29,7 @@ Slice 1b (PRD section 11):
 - [x] `POST /runs/{id}/cancel` removes a queued run; cancelling an active run returns `409`. (#9 acceptance steps 5, 6)
 
 Slice 1c (PRD section 11):
-- [ ] The compose `recipe-b` profile starts a second `rag-consumer` + `rag-server` with its own config, ingest stream and fingerprint-named collections; recipe B indexes the eval corpus through analytics only.
+- [x] The compose `recipe-b` profile starts a second `rag-consumer` + `rag-server` with its own config, ingest stream and fingerprint-named collections; recipe B indexes the eval corpus through analytics only. (#10 acceptance L1 checks 1-8, L2 checks 1-9)
 - [ ] `GET /compare?a=&b=` on a COMPLETE run of A and a COMPLETE run of B returns per-metric deltas, per-question flips per k and the exact McNemar p-value on Hit@5 with the question count. **JTBD met.**
 - [ ] `GET /compare` refuses with `409` and a reason when golden version, corpus hash or `k` differ.
 - [ ] The McNemar function matches `scipy.stats.binomtest` (test-only) on a table of `(b, c)` cases.
@@ -54,7 +54,7 @@ Across both:
 | 7 | Run executor, outbox dispatcher, cancel, resume | done | `specs/eval-executor.md` | `plans/eval-executor.md` | #1, #4, #5, #6 | M | 1b |
 | 8 | Analytics HTTP API | done (merge `06e0787`) | `specs/eval-api.md` | `plans/eval-api.md` | #7 | M | 1b |
 | 9 | Analytics service in compose (**closes slice 1b**) | done (merge `e51c389`; slice 1b acceptance PASS) | `specs/eval-compose.md` | `plans/eval-compose.md` | #8 | S | 1b |
-| 10 | Recipe B compose profile and multi-recipe config | todo | — | — | #2, #9, recipe-contracts epic | M | 1c |
+| 10 | Recipe B compose profile and multi-recipe config | done (merge `6e79b29`; recipe B acceptance L1+L2 PASS) | `specs/eval-recipe-b.md` | `plans/eval-recipe-b.md` | #2, #9, recipe-contracts epic | M | 1c |
 | 11 | Compare endpoint with flips and exact McNemar (**closes slice 1c**) | todo | — | — | #6, #8; acceptance needs #10 | M | 1c |
 
 Effort: S = up to 1 day, M = 1–2 days, L = 3 days.
