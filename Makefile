@@ -1,4 +1,4 @@
-.PHONY: grpc-generate proto-check run_migrations run_worker run_server run_analytics reset_index eval test test-analytics test-integration e2e e2e-faults up stack down demo demo-reset go_migrate go_migrate_down
+.PHONY: grpc-generate proto-check run_migrations run_worker run_server run_analytics reset_index eval test test-analytics test-integration e2e e2e-faults up stack stack-b down demo demo-reset go_migrate go_migrate_down
 
 # Compose project of this checkout: compose's own default (the folder name, normalized), set
 # explicitly so `make down` always matches what `make stack` started, and demo-reset only ever
@@ -143,9 +143,17 @@ stack:
 	@echo "compose project: $(COMPOSE_PROJECT_NAME), analytics sha: $(GIT_SHA)"
 	GIT_SHA="$(GIT_SHA)" docker compose --profile app up -d --build
 
+# The whole system plus recipe B (epic 3 #10): eval-only, 500/75 chunking, gRPC on 127.0.0.1:50052.
+# Opt-in; `make stack` alone starts recipe A only. Run `make down` first to go back to an A-only stack.
+stack-b: GIT_SHA ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo unknown)$(shell [ -n "$$(git status --porcelain 2>/dev/null)" ] && echo -dirty)
+stack-b:
+	@echo "compose project: $(COMPOSE_PROJECT_NAME), analytics sha: $(GIT_SHA), with recipe B"
+	GIT_SHA="$(GIT_SHA)" docker compose --profile app --profile recipe-b up -d --build
+
+# Always includes recipe B, so it never outlives the stack.
 down:
 	@echo "compose project: $(COMPOSE_PROJECT_NAME)"
-	docker compose --profile app down
+	docker compose --profile app --profile recipe-b down
 
 # Scripted demo against the running stack (start it with GROQ_API_KEY="$$GROQ" make stack).
 demo:
