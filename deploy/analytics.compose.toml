@@ -1,0 +1,51 @@
+# analytics.toml for the compose stack (epic 3 #9): what the `analytics` container reads at
+# /config/analytics.toml. Same keys and values as services/analytics/analytics.toml except the ones
+# below that name compose services, the store and the bind address; tests/test_compose_config.py
+# (K2) fails when the two files drift. MinIO credentials never go here: compose sets
+# ANALYTICS_MINIO_ACCESS_KEY / ANALYTICS_MINIO_SECRET_KEY (local development defaults, lab only).
+
+[matcher]
+tau = 0.8
+
+[lint]
+min_passage_tokens = 15
+max_passage_tokens = 80
+leakage_ngram = 5
+full_coverage_min_overlap = 50
+# Required by the loader; `analytics serve` never reads it (lint runs on the host).
+recipe_configs = ["config.compose.toml"]
+
+[run]
+k = 10
+max_attempts = 3
+progress_window_s = 300
+readiness_timeout_s = 420
+unreachable_streak = 3
+index_status_deadline_s = 5
+retrieve_deadline_s = 75
+io_deadline_s = 30
+readiness_poll_s = 5
+dispatch_poll_s = 5
+
+[minio]
+endpoint = "minio:9000"
+secure = false
+ingestion_bucket = "ingestion-bucket"
+
+[redis]
+host = "redis"
+port = 6379
+
+[[recipes]]
+name = "A"
+endpoint = "rag-server:50051"
+stream = "ingest.docs"
+stream_max_len = 324000
+
+[store]
+path = "/data/analytics.db"   # absolute: the analytics_db volume, not the read-only /config
+
+[api]
+host = "0.0.0.0"             # inside the container only; compose publishes 127.0.0.1:8090
+port = 8090
+shutdown_timeout_s = 10
