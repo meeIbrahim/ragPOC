@@ -64,6 +64,11 @@ services:
   analytics:
     ports: !reset []
 
+  # Same for recipe B (epic 3 #10): scripts/e2e.sh never enables the recipe-b profile, but a full
+  # `up` with it must not clash with the dev stack's 50052.
+  rag-server-b:
+    ports: !reset []
+
 volumes:
   minio_e2e:
   qdrant_e2e:
