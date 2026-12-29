@@ -295,6 +295,7 @@ def accept_b(world: World, golden: Path, *, skip_reset: bool = False, baseline: 
     result = run_acceptance_b(
         analytics=world.analytics, qdrant=world.qdrant, center=world.center, capture=world.capture,
         clock=fake.clock, sleep=fake.sleep, golden_path=golden, manifest_hashes=HASHES, prefixes=PREFIX,
+        registry_dir="/data/rag",
         project="eval-recipe-b", skip_reset=skip_reset, deadline_s=600, emit=lines.append, baseline=baseline,
     )
     return result, lines
@@ -374,9 +375,10 @@ def test_h5_preflight_and_setup_problems_exit_2_before_any_run(golden: Path, wha
     assert not any(line.startswith("FAIL") for line in lines)
 
 
-def test_h5_preflight_problem_changes_nothing(golden: Path) -> None:
+@pytest.mark.parametrize("what", ["unhealthy", "b unreachable", "same fingerprint", "b queued", "center truncated"])
+def test_h5_preflight_and_center_problems_change_nothing(golden: Path, what: str) -> None:
     world = World()
-    _break(world, "b unreachable")
+    _break(world, what)
 
     accept_b(world, golden)
 
@@ -479,7 +481,7 @@ def test_h5_skip_reset_runs_no_reset_and_wants_b_already_indexed(golden: Path) -
     result, lines = accept_b(world, golden, skip_reset=True)
 
     assert result.exit_code == EXIT_OK, lines
-    assert "SKIP 2" in status_lines(lines)
+    assert "SKIP 3" in status_lines(lines)
     assert not any("rag.tools.reset_index" in argv for argv in world.commands)
 
 

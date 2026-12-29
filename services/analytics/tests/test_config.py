@@ -326,21 +326,21 @@ def test_recipe_b_c1_a_shared_stream_names_both_recipes_and_the_stream(tmp_path)
     # B's ingest events would go to A's consumer and B's readiness would time out (epic 3 #10, A5)
     shared = recipe_with(name='"B"', endpoint='"localhost:50052"')
     message = problems(tmp_path, service(recipes=[RECIPE_A, shared]))
-    assert "recipes[1].stream 'ingest.docs' is already used by recipe 'A'" in message
+    assert "recipe 'B' (recipes[1]).stream 'ingest.docs' is already used by recipe 'A'" in message
 
 
 def test_recipe_b_c2_a_shared_endpoint_names_both_recipes_and_the_endpoint(tmp_path):
     # one recipe evaluated under two names (epic 3 #10, A5)
     shared = recipe_with(name='"B"', stream='"ingest.docs.recipe-b"')
     message = problems(tmp_path, service(recipes=[RECIPE_A, shared]))
-    assert "recipes[1].endpoint 'localhost:50051' is already used by recipe 'A'" in message
+    assert "recipe 'B' (recipes[1]).endpoint 'localhost:50051' is already used by recipe 'A'" in message
 
 
 def test_recipe_b_c1_c2_every_later_duplicate_names_the_first_owner(tmp_path):
     third = recipe_with(name='"C"')
     message = problems(tmp_path, service(recipes=[RECIPE_A, RECIPE_B, third]))
-    assert "recipes[2].stream 'ingest.docs' is already used by recipe 'A'" in message
-    assert "recipes[2].endpoint 'localhost:50051' is already used by recipe 'A'" in message
+    assert "recipe 'C' (recipes[2]).stream 'ingest.docs' is already used by recipe 'A'" in message
+    assert "recipe 'C' (recipes[2]).endpoint 'localhost:50051' is already used by recipe 'A'" in message
     assert "recipes[1]" not in message
 
 

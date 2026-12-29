@@ -406,11 +406,12 @@ def _load_recipes(data: dict, problems: list[str]) -> tuple[RecipeConfig, ...] |
         stream = _text(entry, where, "stream", problems)
         max_len = _int(entry, where, "stream_max_len", problems)
         label = f"recipe {name!r}" if name is not None else where
+        offender = f"{label} ({where})" if name is not None else where
         for key, value, owners in (("stream", stream, stream_owner), ("endpoint", endpoint, endpoint_owner)):
             if value is None:
                 continue
             if value in owners:
-                problems.append(f"{where}.{key} {value!r} is already used by {owners[value]}")
+                problems.append(f"{offender}.{key} {value!r} is already used by {owners[value]}")
             else:
                 owners[value] = label
         if name is not None:

@@ -270,14 +270,17 @@ uv run --project services/analytics python scripts/acceptance/recipe_b.py --out 
 uv run --project services/analytics python scripts/acceptance/recipe_b.py --skip-reset --baseline /tmp/recipe-b.json
 ```
 
-It resets B's `eval` namespace inside `rag-consumer-b` (A is not reset) and records center's
-document list. Then it runs A to `COMPLETE` and counts A's eval points in Qdrant, and runs B to
+It records center's document list, then resets B's `eval` namespace inside `rag-consumer-b` (A is
+not reset). Then it runs A to `COMPLETE` and counts A's eval points in Qdrant, and runs B to
 `COMPLETE` (indexed from scratch, through analytics only). It checks that A's point count did not
 change, that B's point count equals the sum of `chunk_count` in B's registry and covers every
 manifest document, that B's `user` collection is empty, that center's list is unchanged, and that
 both runs share golden version, corpus hash and `k` with different fingerprints (a pair for #11).
-`--baseline` adds a check that B's metrics equal those of an earlier `--out` file. Exit codes are
-those of the slice 1b script. It never deletes analytics runs.
+`--baseline` adds check 9: B's metrics equal those of an earlier `--out` file (without it, check 9
+is skipped). `--qdrant-url` (default `http://127.0.0.1:6333`) and `--center-url` (default
+`http://127.0.0.1:8080`) point at the stack's published ports. Exit codes are those of the slice 1b
+script; a lost connection mid-run also exits 2, possibly after runs were created. It never deletes
+analytics runs.
 
 ## Matcher
 

@@ -41,8 +41,8 @@ RECIPE_CONFIGS = {"A": REPO / "deploy" / "config.compose.toml", "B": REPO / "dep
 PAIR_FIELDS = ("golden_version", "corpus_hash", "k")
 STEPS = {
     1: "preflight",
-    2: "recipe B eval index reset",
-    3: "center snapshot",
+    2: "center snapshot",
+    3: "recipe B eval index reset",
     4: "recipe A run COMPLETE",
     5: "recipe B run COMPLETE, indexed through analytics",
     6: "no point overwrites between A and B",
@@ -175,6 +175,7 @@ def run_acceptance_b(
     golden_path: Path,
     manifest_hashes: Sequence[str],
     prefixes: dict[str, str],
+    registry_dir: str,
     project: str,
     skip_reset: bool,
     deadline_s: float,
@@ -184,7 +185,7 @@ def run_acceptance_b(
 ) -> Result:
     result = Result(exit_code=EXIT_OK)
     steps = _Steps(analytics, qdrant, center, capture, clock, sleep, golden_path, manifest_hashes, prefixes,
-                   project, skip_reset, deadline_s, poll_s, emit, baseline, result)
+                   registry_dir, project, skip_reset, deadline_s, poll_s, emit, baseline, result)
     try:
         steps.run()
     except SetupProblem as problem:
@@ -197,11 +198,12 @@ def run_acceptance_b(
 
 class _Steps:
     def __init__(self, analytics, qdrant, center, capture, clock, sleep, golden_path, manifest_hashes, prefixes,
-                 project, skip_reset, deadline_s, poll_s, emit, baseline, result):
+                 registry_dir, project, skip_reset, deadline_s, poll_s, emit, baseline, result):
         self.analytics, self.qdrant, self.center, self.capture = analytics, qdrant, center, capture
         self.clock, self.sleep = clock, sleep
         self.golden = golden_item_count(golden_path)
         self.hashes, self.prefixes, self.project = list(manifest_hashes), prefixes, project
+        self.registry_dir = registry_dir
         self.skip_reset, self.deadline_s, self.poll_s = skip_reset, deadline_s, poll_s
         self.emit, self.baseline, self.result = emit, baseline, result
         self.fingerprints: dict[str, str] = {}
@@ -209,8 +211,9 @@ class _Steps:
     def run(self) -> None:
         try:
             self.preflight()
-            self.reset()
+            # Snapshot first: a center problem then stops the run before B's index is touched.
             before = self.snapshot()
+            self.reset()
             view_a, a_before = self.run_a()
             view_b = self.run_b()
             self.points(a_before)
@@ -294,14 +297,14 @@ class _Steps:
 
     def reset(self) -> None:
         if self.skip_reset:
-            self.emit(f"SKIP 2 {STEPS[2]} (--skip-reset)")
+            self.emit(f"SKIP 3 {STEPS[3]} (--skip-reset)")
             return
         command = reset_command_b(self.project)
         self.emit(f"     resetting recipe B's eval namespace in compose project {self.project!r}")
         code, out = self.capture(command)
         if code != 0:
             raise SetupProblem(f"reset_index exited {code}: {' '.join(command)}")
-        self.check(2, True, out.strip().splitlines()[-1] if out.strip() else f"project {self.project}")
+        self.check(3, True, out.strip().splitlines()[-1] if out.strip() else f"project {self.project}")
 
     def snapshot(self) -> Snapshot:
         try:
@@ -314,7 +317,7 @@ class _Steps:
             snap = center_snapshot(body)
         except ValueError as error:
             raise SetupProblem(str(error)) from None
-        self.check(3, True, f"{len(snap)} documents")
+        self.check(2, True, f"{len(snap)} documents")
         return snap
 
     def run_a(self) -> tuple[dict[str, Any], int]:
@@ -338,7 +341,7 @@ class _Steps:
             self.check(6, False, f"A and B share the collection {a_eval}")
         a_after = self.count(6, a_eval)
         b_count = self.count(6, b_eval)
-        registry_path = f"/data/rag/{self.prefixes['B']}-{self.fingerprints['B']}.db"
+        registry_path = f"{self.registry_dir}/{self.prefixes['B']}-{self.fingerprints['B']}.db"
         code, out = self.capture(registry_command(self.project, registry_path))
         if code != 0:
             self.check(6, False, f"registry read exited {code} ({registry_path})")
@@ -405,8 +408,8 @@ def _capture(argv: list[str]) -> tuple[int, str]:
     return done.returncode, done.stdout
 
 
-def _prefix(path: Path) -> str:
-    return tomllib.loads(path.read_text(encoding="utf-8"))["rag"]["collection_prefix"]
+def _toml(path: Path) -> dict[str, Any]:
+    return tomllib.loads(path.read_text(encoding="utf-8"))
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -436,7 +439,9 @@ def main(argv: list[str] | None = None) -> int:
         sleep=time.sleep,
         golden_path=REPO / "evals" / "golden.jsonl",
         manifest_hashes=[document["doc_hash"] for document in manifest["documents"]],
-        prefixes={name: _prefix(path) for name, path in RECIPE_CONFIGS.items()},
+        prefixes={name: _toml(path)["rag"]["collection_prefix"] for name, path in RECIPE_CONFIGS.items()},
+        # In rag-consumer-b: the registry is <[sqlite].dir>/<prefix>-<fingerprint>.db (rag-service).
+        registry_dir=_toml(RECIPE_CONFIGS["B"])["sqlite"]["dir"],
         project=args.compose_project,
         skip_reset=args.skip_reset,
         deadline_s=args.deadline_s,
