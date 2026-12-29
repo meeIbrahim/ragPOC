@@ -22,11 +22,11 @@ We cannot say whether a change to a RAG recipe moved retrieval quality, and we c
 ## Success Criteria
 
 Slice 1b (PRD section 11):
-- [ ] A run triggered with `POST /runs {recipe: A}` goes `QUEUED → PREPARING → COLLECTING → SCORING → COMPLETE` against recipe A in compose.
-- [ ] Two runs on an unchanged recipe A give identical retrieval metrics (Recall@1/3/5/10, MRR, mean coverage@k).
-- [ ] Recall@k and MRR equal ranx's output on single-chunk fixtures (ranx test-only).
-- [ ] A trigger while a run is active returns `202` with `QUEUED` and its position, and runs after the active run ends.
-- [ ] `POST /runs/{id}/cancel` removes a queued run; cancelling an active run returns `409`.
+- [x] A run triggered with `POST /runs {recipe: A}` goes `QUEUED → PREPARING → COLLECTING → SCORING → COMPLETE` against recipe A in compose. (#9 acceptance L1/L2, 2026-12-29)
+- [x] Two runs on an unchanged recipe A give identical retrieval metrics (Recall@1/3/5/10, MRR, mean coverage@k). (#9 L1 runs 1/3, L2 runs 4/6: Recall@5 0.857, MRR 0.617)
+- [x] Recall@k and MRR equal ranx's output on single-chunk fixtures (ranx test-only). (#6 parity tests)
+- [x] A trigger while a run is active returns `202` with `QUEUED` and its position, and runs after the active run ends. (#9 acceptance steps 4, 6, 7)
+- [x] `POST /runs/{id}/cancel` removes a queued run; cancelling an active run returns `409`. (#9 acceptance steps 5, 6)
 
 Slice 1c (PRD section 11):
 - [ ] The compose `recipe-b` profile starts a second `rag-consumer` + `rag-server` with its own config, ingest stream and fingerprint-named collections; recipe B indexes the eval corpus through analytics only.
@@ -53,7 +53,7 @@ Across both:
 | 6 | Retrieval scoring, ranx parity, re-scoring | done | `specs/eval-score.md` | `plans/eval-score.md` | #1, #5, golden-set epic (matcher) | M | 1b |
 | 7 | Run executor, outbox dispatcher, cancel, resume | done | `specs/eval-executor.md` | `plans/eval-executor.md` | #1, #4, #5, #6 | M | 1b |
 | 8 | Analytics HTTP API | done (merge `06e0787`) | `specs/eval-api.md` | `plans/eval-api.md` | #7 | M | 1b |
-| 9 | Analytics service in compose (**closes slice 1b**) | todo | — | — | #8 | S | 1b |
+| 9 | Analytics service in compose (**closes slice 1b**) | done (merge `e51c389`; slice 1b acceptance PASS) | `specs/eval-compose.md` | `plans/eval-compose.md` | #8 | S | 1b |
 | 10 | Recipe B compose profile and multi-recipe config | todo | — | — | #2, #9, recipe-contracts epic | M | 1c |
 | 11 | Compare endpoint with flips and exact McNemar (**closes slice 1c**) | todo | — | — | #6, #8; acceptance needs #10 | M | 1c |
 
