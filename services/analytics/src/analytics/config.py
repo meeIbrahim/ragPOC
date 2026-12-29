@@ -388,6 +388,10 @@ def _load_recipes(data: dict, problems: list[str]) -> tuple[RecipeConfig, ...] |
     before = len(problems)
     recipes: list[RecipeConfig] = []
     seen: set[str] = set()
+    # A shared stream sends one recipe's ingest events to the other's consumer; a shared endpoint
+    # evaluates one recipe under two names (epic 3 #10, A5). Value -> label of the first recipe using it.
+    stream_owner: dict[str, str] = {}
+    endpoint_owner: dict[str, str] = {}
     for index, entry in enumerate(entries):
         where = f"recipes[{index}]"
         _keys(entry, where, ("name", "endpoint", "stream", "stream_max_len"), problems)
@@ -401,6 +405,14 @@ def _load_recipes(data: dict, problems: list[str]) -> tuple[RecipeConfig, ...] |
         endpoint = _endpoint(entry, where, problems)
         stream = _text(entry, where, "stream", problems)
         max_len = _int(entry, where, "stream_max_len", problems)
+        label = f"recipe {name!r}" if name is not None else where
+        for key, value, owners in (("stream", stream, stream_owner), ("endpoint", endpoint, endpoint_owner)):
+            if value is None:
+                continue
+            if value in owners:
+                problems.append(f"{where}.{key} {value!r} is already used by {owners[value]}")
+            else:
+                owners[value] = label
         if name is not None:
             seen.add(name)
         if None not in (name, endpoint, stream, max_len):
