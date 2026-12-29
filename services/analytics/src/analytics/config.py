@@ -58,6 +58,18 @@ class RecipeConfig:
 
 
 @dataclass(frozen=True)
+class StoreConfig:
+    path: Path  # SQLite file, resolved against the folder of analytics.toml (#8, A12)
+
+
+@dataclass(frozen=True)
+class ApiConfig:
+    host: str
+    port: int
+    shutdown_timeout_s: int  # bound on executor.stop(); a run left active resumes on the next start
+
+
+@dataclass(frozen=True)
 class Config:
     matcher: MatcherConfig
     lint: LintConfig
@@ -65,6 +77,8 @@ class Config:
     minio: MinioConfig
     redis: RedisConfig
     recipes: tuple[RecipeConfig, ...]  # file order
+    store: StoreConfig
+    api: ApiConfig
 
     def recipe(self, name: str) -> RecipeConfig | None:
         return next((recipe for recipe in self.recipes if recipe.name == name), None)
@@ -112,7 +126,7 @@ def load_config(path: Path) -> Config:
 
     problems: list[str] = []
     for key in data:
-        if key not in ("matcher", "lint", "run", "minio", "redis", "recipes"):
+        if key not in ("matcher", "lint", "run", "minio", "redis", "recipes", "store", "api"):
             problems.append(f"unknown table [{key}]")
     tau = _load_matcher(data, problems)
     lint = _load_lint(data, path.parent, problems)
@@ -120,9 +134,20 @@ def load_config(path: Path) -> Config:
     minio = _load_minio(data, problems)
     redis = _load_redis(data, problems)
     recipes = _load_recipes(data, problems)
-    if problems or tau is None or lint is None or run is None or minio is None or redis is None or recipes is None:
+    store = _load_store(data, path.parent, problems)
+    api = _load_api(data, problems)
+    if problems or None in (tau, lint, run, minio, redis, recipes, store, api):
         raise SetupError(f"{path}: " + "; ".join(problems))
-    return Config(matcher=MatcherConfig(tau=tau), lint=lint, run=run, minio=minio, redis=redis, recipes=recipes)
+    return Config(
+        matcher=MatcherConfig(tau=tau),
+        lint=lint,
+        run=run,
+        minio=minio,
+        redis=redis,
+        recipes=recipes,
+        store=store,
+        api=api,
+    )
 
 
 def _table(data: dict, name: str, problems: list[str]) -> dict | None:
@@ -383,3 +408,32 @@ def _load_recipes(data: dict, problems: list[str]) -> tuple[RecipeConfig, ...] |
     if len(problems) > before:
         return None
     return tuple(recipes)
+
+
+# --- Service entrypoint tables (epic 3 #8, A12): every key required, no fallback values.
+
+
+def _load_store(data: dict, base: Path, problems: list[str]) -> StoreConfig | None:
+    store = _table(data, "store", problems)
+    if store is None:
+        return None
+    before = len(problems)
+    _keys(store, "store", ("path",), problems)
+    path = _text(store, "store", "path", problems)
+    if len(problems) > before or path is None:
+        return None
+    return StoreConfig(path=base / path)
+
+
+def _load_api(data: dict, problems: list[str]) -> ApiConfig | None:
+    api = _table(data, "api", problems)
+    if api is None:
+        return None
+    before = len(problems)
+    _keys(api, "api", ("host", "port", "shutdown_timeout_s"), problems)
+    host = _text(api, "api", "host", problems)
+    port = _port(api, "api", problems)
+    timeout = _int(api, "api", "shutdown_timeout_s", problems)
+    if len(problems) > before or host is None or port is None or timeout is None:
+        return None
+    return ApiConfig(host=host, port=port, shutdown_timeout_s=timeout)

@@ -28,6 +28,14 @@ ingestion_bucket = "ingestion-bucket"
 host = "localhost"
 port = 6379
 
+[store]
+path = "data/analytics.db"
+
+[api]
+host = "127.0.0.1"
+port = 8090
+shutdown_timeout_s = 10
+
 [[recipes]]
 name = "A"
 endpoint = "localhost:50051"
@@ -38,7 +46,9 @@ stream_max_len = 324000
 
 def service_config() -> dict:
     """The dataclasses SERVICE_TOML loads into, as Config keyword arguments."""
-    from analytics.config import MinioConfig, RecipeConfig, RedisConfig, RunConfig
+    from pathlib import Path
+
+    from analytics.config import ApiConfig, MinioConfig, RecipeConfig, RedisConfig, RunConfig, StoreConfig
 
     return {
         "run": RunConfig(
@@ -56,6 +66,10 @@ def service_config() -> dict:
         "minio": MinioConfig(endpoint="localhost:9000", secure=False, ingestion_bucket="ingestion-bucket"),
         "redis": RedisConfig(host="localhost", port=6379),
         "recipes": (RecipeConfig(name="A", endpoint="localhost:50051", stream="ingest.docs", stream_max_len=324000),),
+        # Placeholder: load_config resolves store.path against the toml folder, so tests that open a
+        # store pass their own tmp_path (epic 3 #8, PD12).
+        "store": StoreConfig(path=Path("data/analytics.db")),
+        "api": ApiConfig(host="127.0.0.1", port=8090, shutdown_timeout_s=10),
     }
 
 

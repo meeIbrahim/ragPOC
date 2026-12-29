@@ -38,3 +38,12 @@ name = "A"
 endpoint = "localhost:50051"
 stream = "ingest.docs"
 stream_max_len = 324000
+
+# The service entrypoint (epic 3 #8): `analytics serve`. One process, one uvicorn worker (S19).
+[store]
+path = "data/analytics.db"   # resolved against this file's folder; git-ignored
+
+[api]
+host = "127.0.0.1"           # host dev loop; the compose image binds its own (#9)
+port = 8090                  # center has 8080
+shutdown_timeout_s = 10      # executor.stop() bound; a run left active resumes on the next start

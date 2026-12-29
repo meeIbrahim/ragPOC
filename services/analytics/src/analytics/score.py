@@ -231,6 +231,11 @@ def summarize(
     )
 
 
+def question_scores(run: Run, row: ScoreRow) -> dict[str, Any]:
+    """One stored score row, checked exactly as summarize checks it (epic 3 #8, PD5)."""
+    return _parse_row(run.id, row, run_ks(run.k))
+
+
 def _parse_row(run_id: int, row: ScoreRow, ks: tuple[int, ...]) -> dict[str, Any]:
     def bad(why: str) -> ScoreDataError:
         return ScoreDataError(
