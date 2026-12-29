@@ -196,6 +196,7 @@ stop; a run still in a stage resumes on the next start. The API is unauthenticat
 | `GET /runs?recipe=` | run history, newest first, no metrics |
 | `GET /runs/{id}` | run view plus `scorer_version`, `metrics_status` (`current`, `stale`: rows only under older versions, `none`) and `metrics` (only when `current`) |
 | `GET /runs/{id}/questions` | one entry per record: contexts, error, latency, per-k hit and coverage (when `current`); question text only when the golden set on disk is the run's version |
+| `GET /compare?a=&b=` | two `COMPLETE` runs side by side: values and `b − a` deltas, per-k flips, exact McNemar on Hit@5; see "Comparing two runs" |
 | `GET /healthz` | `200 {"status": "ok"}` once start-up is done |
 | `GET /docs`, `/openapi.json` | FastAPI's OpenAPI document |
 
@@ -221,7 +222,7 @@ volume) and the bind address. `tests/test_compose_config.py` fails when the two 
   `ANALYTICS_SHA`; a plain `docker compose up --build` records `unknown`.
 - `make run_analytics` and the container both bind 8090: run one or the other, never both (two
   stores would drive recipe A at once).
-- The image has no `golden` or `parity` groups (no rag-service, ranx or numba), so `lint`, `show`
+- The image has no `golden` or `parity` groups (no rag-service, ranx, numba or scipy), so `lint`, `show`
   and the corpus commands stay host tools.
 - `make demo-reset` removes the store volume with the rest of the stack data.
 
@@ -281,6 +282,55 @@ is skipped). `--qdrant-url` (default `http://127.0.0.1:6333`) and `--center-url`
 `http://127.0.0.1:8080`) point at the stack's published ports. Exit codes are those of the slice 1b
 script; a lost connection mid-run also exits 2, possibly after runs were created. It never deletes
 analytics runs.
+
+## Comparing two runs (epic 3 #11)
+
+```
+curl -s 'http://127.0.0.1:8090/compare?a=1&b=2' | python -m json.tool
+```
+
+`a` and `b` are run ids; any two `COMPLETE` runs that share golden version, corpus hash and `k` can
+be compared, including a run with itself and two runs of one recipe. The body holds both runs'
+identity (recipe, fingerprint, `analytics_sha`, `finished_at`), `same_fingerprint`, `n_questions`
+(scored answerable questions), and per metric `{a, b, delta}` with `delta = b − a`: Recall@k, MRR,
+mean coverage@k, latency p50/p95 and time to index (`delta` null when either side is null, for
+example an "already indexed" run). `flips` lists per k the questions only A hit (`a_only`) and only
+B hit (`b_only`), each with both first-hit ranks and the question text (null when the golden set on
+disk is not the runs' version). `mcnemar` is the exact two-sided McNemar test on the k = 5 flips.
+Numbers are not rounded.
+
+| Answer | When |
+|---|---|
+| `422` | `a` or `b` missing or not an integer |
+| `404 run <n> not found` | unknown id (`a` is checked first) |
+| `409 run <n> is <STATUS>; only COMPLETE runs are compared` | either run is not `COMPLETE` |
+| `409 runs are not comparable: <field> differs (...)` | golden version, corpus hash or `k` differ (all differing fields named) |
+| `409 run <n> has no scores under the current scorer version <v>` | the run was not re-scored after a τ, matcher or golden-set change; there is no fallback to an older version |
+| `500 stored scores unreadable for runs ...` | malformed stored scores, or two runs that scored different questions |
+
+How to read it:
+
+- **Hit@5 is the only claim.** Say "B is better (or worse) on Hit@5" only with the p-value and `n`
+  next to it, and only when p < 0.05. Flips at k = 1, 3 and 10 are shown without a test.
+- **p comes from the discordant questions alone.** With `a_only` 3 and `b_only` 0, p = 0.25; it takes
+  6 one-way flips for p = 0.03125. A tie gives p = 1.0.
+- **The golden v1 ceiling.** Recipe A hits 18 of 21 at k = 5, so B can win at most 3 flips (best
+  p = 0.25): on golden v1, B can only be shown significantly worse, never better. A larger golden
+  set lifts that limit.
+- `same_fingerprint: true` on an A vs B request means B is configured as a copy of A.
+
+**Slice 1c acceptance** against `make stack-b`, from the repo root:
+
+```
+uv run --project services/analytics python scripts/acceptance/slice_1c.py --out /tmp/1c.json
+```
+
+It triggers A, then B (queued behind A), checks that `/compare` refuses B while it is `QUEUED`,
+waits for both to reach `COMPLETE`, then checks A vs B against both `GET /runs/{id}` views (values,
+deltas, flip counts against the Recall@k difference, a recomputed p-value), A vs A (empty) and B vs A
+(the mirror). It prints a one-screen summary ending in `McNemar Hit@5: p = ..., n = ...`. It never
+resets an index, so a run may index from scratch or find everything indexed. Exit codes are those of
+the slice 1b script.
 
 ## Matcher
 
