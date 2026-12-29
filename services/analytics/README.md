@@ -241,6 +241,44 @@ item and a recorded `analytics_sha` (equal to `$GIT_SHA` when that is set in the
 active) with nothing triggered. Helper tests:
 `cd services/analytics && uv run pytest ../../scripts/acceptance`.
 
+### Recipe B (epic 3 #10)
+
+`GROQ_API_KEY="$GROQ" make stack-b` starts everything `make stack` does plus recipe B
+(`recipe-b` profile): `rag-migrate-b`, `rag-consumer-b` and `rag-server-b`, reading
+`deploy/config.recipe-b.toml`. B chunks at 500/75 (A: 1000/150) and has its own ingest stream
+(`ingest.docs.recipe-b`), consumer group, registry volume (`rag_db_b`) and Qdrant collections
+(`recipe-b-<fingerprint>-{user,eval}`). Its gRPC server is on `127.0.0.1:50052`, which the host
+`analytics.toml` uses; the compose copy uses `rag-server-b:50051`.
+`tests/test_recipe_b_config.py` fails when B's config drifts from A's outside those keys.
+
+- B is eval-only. Center publishes uploads to recipe A's stream alone, and B's eval status events on
+  the shared `ingest.status` leave center's documents untouched (S17). B's `user` collection stays
+  empty.
+- `rag-server-b` needs `GROQ_API_KEY` too: the server refuses to start without it, although
+  Retrieve itself makes no Groq call.
+- Plain `make stack` starts recipe A only, and `GET /recipes` then shows B unreachable. `make stack`
+  after `make stack-b` leaves B's containers running (harmless, eval-only); run `make down` first
+  for an A-only stack. `make down` and `make demo-reset` always include recipe B.
+- Analytics refuses a config where two recipes share a `stream` or an `endpoint`.
+- From a worktree, run the stack as that worktree's own compose project (the Makefile default).
+  Stop the main checkout's stack first (`make down` there): both publish the same host ports.
+
+**Recipe B acceptance** against `make stack-b`, from the repo root:
+
+```
+uv run --project services/analytics python scripts/acceptance/recipe_b.py --out /tmp/recipe-b.json
+uv run --project services/analytics python scripts/acceptance/recipe_b.py --skip-reset --baseline /tmp/recipe-b.json
+```
+
+It resets B's `eval` namespace inside `rag-consumer-b` (A is not reset) and records center's
+document list. Then it runs A to `COMPLETE` and counts A's eval points in Qdrant, and runs B to
+`COMPLETE` (indexed from scratch, through analytics only). It checks that A's point count did not
+change, that B's point count equals the sum of `chunk_count` in B's registry and covers every
+manifest document, that B's `user` collection is empty, that center's list is unchanged, and that
+both runs share golden version, corpus hash and `k` with different fingerprints (a pair for #11).
+`--baseline` adds a check that B's metrics equal those of an earlier `--out` file. Exit codes are
+those of the slice 1b script. It never deletes analytics runs.
+
 ## Matcher
 
 `analytics.matcher` is the one place that decides whether text contains a golden passage. Lint
