@@ -55,7 +55,7 @@ Across both:
 | 8 | Analytics HTTP API | done (merge `06e0787`) | `specs/eval-api.md` | `plans/eval-api.md` | #7 | M | 1b |
 | 9 | Analytics service in compose (**closes slice 1b**) | done (merge `e51c389`; slice 1b acceptance PASS) | `specs/eval-compose.md` | `plans/eval-compose.md` | #8 | S | 1b |
 | 10 | Recipe B compose profile and multi-recipe config | done (merge `6e79b29`; recipe B acceptance L1+L2 PASS) | `specs/eval-recipe-b.md` | `plans/eval-recipe-b.md` | #2, #9, recipe-contracts epic | M | 1c |
-| 11 | Compare endpoint with flips and exact McNemar (**closes slice 1c**) | todo | — | — | #6, #8; acceptance needs #10 | M | 1c |
+| 11 | Compare endpoint with flips and exact McNemar (**closes slice 1c**) | planned | `specs/eval-compare.md` | `plans/eval-compare.md` | #6, #8; acceptance needs #10 | M | 1c |
 
 Effort: S = up to 1 day, M = 1–2 days, L = 3 days.
 
