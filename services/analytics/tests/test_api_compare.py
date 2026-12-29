@@ -110,6 +110,13 @@ def test_v1_two_comparable_runs_give_the_full_shape(tmp_path):
         view = metrics_view(
             summarize(run, env.store.scores(run.id, version), env.store.records(run.id))
         )
+        # Review round 1: compare builds its pairs from RunMetrics, so pin the key set to the run view.
+        assert set(body["metrics"]) == set(view) - {
+            "scored",
+            "errored",
+            "timeouts",
+            "excluded",
+        }
         assert body["metrics"]["mrr"][name] == view["mrr"]
         assert {k: v[name] for k, v in body["metrics"]["recall_at"].items()} == view[
             "recall_at"
@@ -323,3 +330,44 @@ def test_v11_compare_writes_nothing(tmp_path):
         assert client.get(f"/compare?a={a.id}&b=999").status_code == 404
     assert counts(env) == before
     assert before["score"] > 0
+
+
+@pytest.mark.parametrize(
+    "first_hit_rank", ["missing", "'2'", "true"]
+)
+def test_v6_row_without_a_usable_first_hit_rank_is_500_naming_the_run(
+    tmp_path, caplog, first_hit_rank
+):
+    # Review round 1: a flip reads first_hit_rank, which the shared row check did not cover.
+    env = make_env(tmp_path)
+    a, b = two_complete(env)
+    expression = (
+        "json_remove(metrics_json, '$.first_hit_rank')"
+        if first_hit_rank == "missing"
+        else f"json_set(metrics_json, '$.first_hit_rank', json({first_hit_rank!r}))"
+        if first_hit_rank == "true"
+        else f"json_set(metrics_json, '$.first_hit_rank', {first_hit_rank})"
+    )
+    sql(
+        env,
+        f"UPDATE score SET metrics_json = {expression} WHERE run_id = ? AND question_id = ?",
+        (a.id, env.ids[0]),
+    )
+    # Make that question a flip, so the builder reads its rank.
+    sql(
+        env,
+        "UPDATE score SET metrics_json = json_set(metrics_json, '$.hit.\"5\"', 1) "
+        "WHERE run_id = ? AND question_id = ?",
+        (a.id, env.ids[0]),
+    )
+    with caplog.at_level(logging.ERROR, logger="analytics.api.app"):
+        response = get(env, f"/compare?a={a.id}&b={b.id}")
+    assert response.status_code == 500
+    detail = response.json()["detail"]
+    assert detail == (
+        f"stored scores unreadable for runs {a.id}, {b.id}: "
+        f"run {a.id} question {env.ids[0]}: metrics_json has no integer or null first_hit_rank"
+    )
+    assert any(
+        r.levelno == logging.ERROR and detail in r.getMessage() for r in caplog.records
+    )
