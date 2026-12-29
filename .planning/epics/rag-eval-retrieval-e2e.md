@@ -52,7 +52,7 @@ Across both:
 | 5 | Collect stage (COLLECTING) | done | `specs/eval-collect.md` | `plans/eval-collect.md` | #1, #2 | S | 1b |
 | 6 | Retrieval scoring, ranx parity, re-scoring | done | `specs/eval-score.md` | `plans/eval-score.md` | #1, #5, golden-set epic (matcher) | M | 1b |
 | 7 | Run executor, outbox dispatcher, cancel, resume | done | `specs/eval-executor.md` | `plans/eval-executor.md` | #1, #4, #5, #6 | M | 1b |
-| 8 | Analytics HTTP API | todo | — | — | #7 | M | 1b |
+| 8 | Analytics HTTP API | done (merge `06e0787`) | `specs/eval-api.md` | `plans/eval-api.md` | #7 | M | 1b |
 | 9 | Analytics service in compose (**closes slice 1b**) | todo | — | — | #8 | S | 1b |
 | 10 | Recipe B compose profile and multi-recipe config | todo | — | — | #2, #9, recipe-contracts epic | M | 1c |
 | 11 | Compare endpoint with flips and exact McNemar (**closes slice 1c**) | todo | — | — | #6, #8; acceptance needs #10 | M | 1c |
