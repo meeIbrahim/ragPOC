@@ -2,7 +2,8 @@
 # Deletes all demo data of THIS checkout's stack (compose-demo A8): the compose project's named
 # volumes and the bind-mounted data folders. FAILED rows can't be deleted any other way (PRD B1,
 # B3), so a demo that needs a clean list starts here. Nothing happens unless you type "reset".
-# Then: GROQ_API_KEY="$GROQ" make stack.
+# Recipe B's containers and its rag_db_b volume go too (epic 3 #10).
+# Then: GROQ_API_KEY="$GROQ" make stack (or make stack-b).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd -P)"
@@ -60,9 +61,9 @@ if [[ "$answer" != "reset" ]]; then
   exit 1
 fi
 
-docker compose -p "$PROJECT" -f "$ROOT/docker-compose.yml" --profile app down -v
+docker compose -p "$PROJECT" -f "$ROOT/docker-compose.yml" --profile app --profile recipe-b down -v
 for dir in ${FOLDERS[@]+"${FOLDERS[@]}"}; do
   # -mindepth 1 keeps the folder (compose mounts it) and removes hidden files like .minio.sys.
   find "$dir" -mindepth 1 -delete
 done
-echo "Reset done. Start a clean stack with: GROQ_API_KEY=\"\$GROQ\" make stack"
+echo "Reset done. Start a clean stack with: GROQ_API_KEY=\"\$GROQ\" make stack (or make stack-b)"

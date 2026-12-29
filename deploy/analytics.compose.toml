@@ -13,7 +13,7 @@ max_passage_tokens = 80
 leakage_ngram = 5
 full_coverage_min_overlap = 50
 # Required by the loader; `analytics serve` never reads it (lint runs on the host).
-recipe_configs = ["config.compose.toml"]
+recipe_configs = ["config.compose.toml", "config.recipe-b.toml"]
 
 [run]
 k = 10
@@ -40,6 +40,13 @@ port = 6379
 name = "A"
 endpoint = "rag-server:50051"
 stream = "ingest.docs"
+stream_max_len = 324000
+
+# Recipe B (epic 3 #10): 500/75 chunking, started by `make stack-b`; eval-only.
+[[recipes]]
+name = "B"
+endpoint = "rag-server-b:50051"
+stream = "ingest.docs.recipe-b"
 stream_max_len = 324000
 
 [store]

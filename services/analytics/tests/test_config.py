@@ -319,6 +319,41 @@ def test_svc_c6_recipe_names_are_unique_and_well_formed(tmp_path, text, fragment
     assert fragment in problems(tmp_path, text)
 
 
+RECIPE_B = recipe_with(name='"B"', endpoint='"localhost:50052"', stream='"ingest.docs.recipe-b"')
+
+
+def test_recipe_b_c1_a_shared_stream_names_both_recipes_and_the_stream(tmp_path):
+    # B's ingest events would go to A's consumer and B's readiness would time out (epic 3 #10, A5)
+    shared = recipe_with(name='"B"', endpoint='"localhost:50052"')
+    message = problems(tmp_path, service(recipes=[RECIPE_A, shared]))
+    assert "recipe 'B' (recipes[1]).stream 'ingest.docs' is already used by recipe 'A'" in message
+
+
+def test_recipe_b_c2_a_shared_endpoint_names_both_recipes_and_the_endpoint(tmp_path):
+    # one recipe evaluated under two names (epic 3 #10, A5)
+    shared = recipe_with(name='"B"', stream='"ingest.docs.recipe-b"')
+    message = problems(tmp_path, service(recipes=[RECIPE_A, shared]))
+    assert "recipe 'B' (recipes[1]).endpoint 'localhost:50051' is already used by recipe 'A'" in message
+
+
+def test_recipe_b_c1_c2_every_later_duplicate_names_the_first_owner(tmp_path):
+    third = recipe_with(name='"C"')
+    message = problems(tmp_path, service(recipes=[RECIPE_A, RECIPE_B, third]))
+    assert "recipe 'C' (recipes[2]).stream 'ingest.docs' is already used by recipe 'A'" in message
+    assert "recipe 'C' (recipes[2]).endpoint 'localhost:50051' is already used by recipe 'A'" in message
+    assert "recipes[1]" not in message
+
+
+def test_recipe_b_c3_distinct_names_streams_and_endpoints_load_in_file_order(tmp_path):
+    third = recipe_with(name='"C"', endpoint='"localhost:50053"', stream='"ingest.docs.recipe-c"')
+    config = load_service(tmp_path, service(recipes=[RECIPE_A, RECIPE_B, third]))
+    assert [(r.name, r.endpoint, r.stream) for r in config.recipes] == [
+        ("A", "localhost:50051", "ingest.docs"),
+        ("B", "localhost:50052", "ingest.docs.recipe-b"),
+        ("C", "localhost:50053", "ingest.docs.recipe-c"),
+    ]
+
+
 def test_svc_c6_recipes_must_be_an_array_of_tables(tmp_path):
     # a top-level key must come before any table header
     with pytest.raises(SetupError) as error:

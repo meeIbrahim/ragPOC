@@ -5,6 +5,9 @@
 #   docker compose --profile app up -d --build
 #                                            the whole system in containers (or `make stack`)
 #                                            (center, recipe A, analytics on 127.0.0.1:8090)
+#   docker compose --profile app --profile recipe-b up -d --build
+#                                            the whole system plus recipe B (or `make stack-b`):
+#                                            eval-only, 500/75 chunking, gRPC on 127.0.0.1:50052
 #   make e2e                                 the compose e2e in an isolated project (see
 #                                            scripts/e2e.sh and docker-compose.e2e.yml)
 #
@@ -178,9 +181,75 @@ services:
         condition: service_completed_successfully
     restart: unless-stopped
 
+  # Recipe B (epic 3 #10): a second recipe for the eval, with its own config, ingest stream, consumer
+  # group, registry volume and fingerprint-named Qdrant collections (recipe-b-<fp>-{user,eval}). It is
+  # eval-only: center publishes to recipe A's stream alone and skips B's eval status events (S17).
+  # Opt-in with `make stack-b`; the profile is recipe-b only, because B needs only the
+  # infrastructure services. `make down` and `make demo-reset` always include it.
+  rag-migrate-b:
+    profiles: ["recipe-b"]
+    image: ragpoc-rag:${IMAGE_TAG:-dev}
+    build:
+      context: ./services/rag-service
+    command: ["python", "-m", "migration.main"]
+    volumes:
+      - ./deploy/config.recipe-b.toml:/config/config.toml:ro
+      - rag_db_b:/data
+    depends_on:
+      qdrant:
+        condition: service_healthy
+    restart: "no"
+
+  rag-consumer-b:
+    profiles: ["recipe-b"]
+    image: ragpoc-rag:${IMAGE_TAG:-dev}
+    build:
+      context: ./services/rag-service
+    # No RAG_STUB_MODE: recipe B always runs the real ingest service (host Ollama).
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./deploy/config.recipe-b.toml:/config/config.toml:ro
+      - rag_db_b:/data
+    init: true
+    depends_on:
+      rag-migrate-b:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  rag-server-b:
+    profiles: ["recipe-b"]
+    image: ragpoc-rag:${IMAGE_TAG:-dev}
+    build:
+      context: ./services/rag-service
+    command: ["python", "-m", "rag.server"]
+    environment:
+      # The server refuses to start without it, like rag-server; Retrieve makes no Groq call.
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "127.0.0.1:50052:50051"
+    volumes:
+      - ./deploy/config.recipe-b.toml:/config/config.toml:ro
+      - rag_db_b:/data
+    init: true
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 50051), 2).close()"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    depends_on:
+      rag-migrate-b:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
   # The eval analytics service (epic 3 #9): the #8 HTTP API on 127.0.0.1:8090, driving recipe A
-  # over gRPC and the ingest stream. It waits for infrastructure only, not for rag-server: a recipe
-  # that is down shows in GET /recipes as unreachable and fails its run with a reason (#9 D2).
+  # (and recipe B under the recipe-b profile) over gRPC and the ingest streams. It waits for
+  # infrastructure only, not for rag-server: a recipe that is down shows in GET /recipes as
+  # unreachable and fails its run with a reason (#9 D2).
   # Do not run `make run_analytics` next to it: both bind 8090, and two analytics instances would
   # drive recipe A from two stores.
   analytics:
@@ -251,4 +320,5 @@ services:
 volumes:
   center_db:
   rag_db:
+  rag_db_b:
   analytics_db:

@@ -6,7 +6,7 @@ min_passage_tokens = 15
 max_passage_tokens = 80
 leakage_ngram = 5
 full_coverage_min_overlap = 50
-recipe_configs = ["../../deploy/config.compose.toml"]
+recipe_configs = ["../../deploy/config.compose.toml", "../../deploy/config.recipe-b.toml"]
 
 # Eval service (epic 3, from #2). Host dev-loop values; the compose copy is
 # deploy/analytics.compose.toml (#9), kept equal outside its service names by test_compose_config.py.
@@ -38,6 +38,13 @@ port = 6379
 name = "A"
 endpoint = "localhost:50051"
 stream = "ingest.docs"
+stream_max_len = 324000
+
+# Recipe B (epic 3 #10): 500/75 chunking, started by `make stack-b`; eval-only.
+[[recipes]]
+name = "B"
+endpoint = "localhost:50052"
+stream = "ingest.docs.recipe-b"
 stream_max_len = 324000
 
 # The service entrypoint (epic 3 #8): `analytics serve`. One process, one uvicorn worker (S19).

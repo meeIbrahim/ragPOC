@@ -24,9 +24,12 @@ def test_r1_reads_chunk_size_and_overlap_from_rag_table(tmp_path):
     assert configs[0].source.endswith("recipe.toml")
 
 
-def test_r1_committed_list_gives_compose_1000_150():
+def test_r1_committed_list_gives_recipe_a_1000_150_and_recipe_b_500_75():
     configs = load_chunk_configs(load_config(default_config_path()).lint.recipe_configs)
-    assert configs == [ChunkConfig("deploy/config.compose.toml", 1000, 150)]
+    assert configs == [  # lint checks both recipes' chunkers (epic 3 #10, A4)
+        ChunkConfig("deploy/config.compose.toml", 1000, 150),
+        ChunkConfig("deploy/config.recipe-b.toml", 500, 75),
+    ]
 
 
 @pytest.mark.parametrize(
