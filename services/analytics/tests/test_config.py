@@ -7,6 +7,8 @@ from analytics.config import (
     MatcherConfig,
     MinioCredentials,
     RecipeConfig,
+    StoreConfig,
+    ApiConfig,
     default_config_path,
     load_config,
     load_minio_credentials,
@@ -68,7 +70,7 @@ def test_c1_lint_table_loads_with_recipe_configs_resolved_against_the_toml_folde
             full_coverage_min_overlap=50,
             recipe_configs=(tmp_path / "recipes" / "a.toml",),
         ),
-        **service_config(),
+        **{**service_config(), "store": StoreConfig(path=tmp_path / "data" / "analytics.db")},
     )
 
 
@@ -187,6 +189,8 @@ SERVICE_VALUES = {
     },
     "minio": {"endpoint": '"localhost:9000"', "secure": "false", "ingestion_bucket": '"ingestion-bucket"'},
     "redis": {"host": '"localhost"', "port": "6379"},
+    "store": {"path": '"data/analytics.db"'},
+    "api": {"host": '"127.0.0.1"', "port": "8090", "shutdown_timeout_s": "10"},
 }
 RECIPE_A = {"name": '"A"', "endpoint": '"localhost:50051"', "stream": '"ingest.docs"', "stream_max_len": "324000"}
 
@@ -460,3 +464,53 @@ def test_executor_a6_dispatch_poll_problems_are_reported_with_the_others(tmp_pat
 
 def test_executor_a6_committed_config_polls_the_queue_every_5_s():
     assert load_config(default_config_path()).run.dispatch_poll_s == 5
+
+
+# --- epic 3 #8: [store] and [api] (spec A12, plan PD12) ---
+
+
+def test_api_f1_store_and_api_tables_load_with_the_path_resolved_against_the_toml_folder(tmp_path):
+    config = load_service(tmp_path, service())
+    assert config.store == StoreConfig(path=tmp_path / "data" / "analytics.db")
+    assert config.api == ApiConfig(host="127.0.0.1", port=8090, shutdown_timeout_s=10)
+
+
+def test_api_f1_committed_config_serves_on_8090_with_the_store_under_data():
+    config = load_config(default_config_path())
+    assert config.store.path == default_config_path().parent / "data" / "analytics.db"
+    assert config.api == ApiConfig(host="127.0.0.1", port=8090, shutdown_timeout_s=10)
+
+
+def test_api_f1_missing_tables_are_listed_with_the_others(tmp_path):
+    message = problems(tmp_path, service(drop=("store", "api", "redis")))
+    for fragment in ("missing [store] table", "missing [api] table", "missing [redis] table"):
+        assert fragment in message
+
+
+@pytest.mark.parametrize(
+    "text, fragment",
+    [
+        (service(store__path=None), "missing store.path"),
+        (service(store__extra="1"), "unknown key store.extra"),
+        (service(store__path='""'), "store.path must be a non-empty string"),
+        (service(store__path="3"), "store.path must be a non-empty string"),
+        (service(api__host=None), "missing api.host"),
+        (service(api__port=None), "missing api.port"),
+        (service(api__shutdown_timeout_s=None), "missing api.shutdown_timeout_s"),
+        (service(api__workers="2"), "unknown key api.workers"),
+        (service(api__host='""'), "api.host must be a non-empty string"),
+        (service(api__port="0"), "api.port must be in 1-65535"),
+        (service(api__port="65536"), "api.port must be in 1-65535"),
+        (service(api__port='"8090"'), "api.port must be an integer"),
+        (service(api__shutdown_timeout_s="0"), "api.shutdown_timeout_s must be at least 1"),
+        (service(api__shutdown_timeout_s="true"), "api.shutdown_timeout_s must be an integer"),
+    ],
+)
+def test_api_f1_bad_store_and_api_values_are_reported(tmp_path, text, fragment):
+    assert fragment in problems(tmp_path, text)
+
+
+def test_api_f1_every_problem_is_listed_at_once(tmp_path):
+    message = problems(tmp_path, service(api__port="0", store__path='""', redis__port="0"))
+    for fragment in ("api.port must be in 1-65535", "store.path must be a non-empty string", "redis.port must be in 1-65535"):
+        assert fragment in message

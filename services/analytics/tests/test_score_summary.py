@@ -9,7 +9,7 @@ import pytest
 from store.store_helpers import START
 
 from analytics.recipe_client import RecipeCallError, RecipeUnreachable
-from analytics.score import ScoreDataError, summarize
+from analytics.score import ScoreDataError, question_scores, summarize
 from analytics.store import Record, Run, RunStatus, ScoreRow
 
 
@@ -161,3 +161,23 @@ def test_run_k_5_reports_three_ks():
     m = summarize(make_run(k=5), rows, [record("q1")])
     assert m.ks == (1, 3, 5)
     assert m.recall == {1: 1.0, 3: 1.0, 5: 1.0}
+
+
+# --- epic 3 #8, PD5: one row parsed for the per-question view ---
+
+
+def test_question_scores_returns_the_row_metrics_with_str_k_keys():
+    assert question_scores(make_run(), ROWS[1]) == {
+        "coverage": {"1": 0.2, "3": 0.9, "5": 1.0, "10": 1.0},
+        "first_hit_rank": 3,
+        "hit": {"1": 0, "3": 1, "5": 1, "10": 1},
+        "rr": 1 / 3,
+    }
+
+
+def test_question_scores_rejects_rows_summarize_rejects():
+    short = row("q4", {1: 1, 3: 1, 5: 1}, {1: 1.0, 3: 1.0, 5: 1.0}, 1.0, 1)
+    with pytest.raises(ScoreDataError, match="run 7 question q4"):
+        question_scores(make_run(), short)
+    with pytest.raises(ScoreDataError, match="run 7 question q9"):
+        question_scores(make_run(), ScoreRow("q9", "not json"))

@@ -255,6 +255,12 @@ class Store:
             ).fetchall()
         return [ScoreRow(row["question_id"], row["metrics_json"]) for row in rows]
 
+    def scorer_versions(self, run_id: int) -> set[str]:
+        """The scorer versions that have score rows for the run (epic 3 #8, D3: current or stale)."""
+        with self._connection() as conn:
+            rows = conn.execute("SELECT DISTINCT scorer_version FROM score WHERE run_id = ?", (run_id,)).fetchall()
+        return {row["scorer_version"] for row in rows}
+
     def list_runs(self, recipe: str | None = None) -> list[Run]:
         """Run history, newest first."""
         if recipe is None:

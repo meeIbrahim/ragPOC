@@ -62,3 +62,15 @@ def test_reads_of_an_unknown_run_are_empty(store):
     assert store.records(42) == []
     assert store.ok_question_ids(42) == set()
     assert store.scores(42, "v1") == []
+
+
+def test_scorer_versions_are_the_distinct_versions_with_rows(store):
+    # epic 3 #8, D3 / spec M6
+    run = run_in(store, RunStatus.COMPLETE, "A")
+    other = run_in(store, RunStatus.COMPLETE, "B")
+    store.upsert_scores(run, "v1", [ScoreRow("q-1", "{}"), ScoreRow("q-2", "{}")])
+    store.upsert_scores(run, "v2", [ScoreRow("q-1", "{}")])
+    store.upsert_scores(other, "v3", [ScoreRow("q-1", "{}")])
+    assert store.scorer_versions(run) == {"v1", "v2"}
+    assert store.scorer_versions(run_in(store, RunStatus.INCOMPLETE, "C")) == set()
+    assert store.scorer_versions(42) == set()
