@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
@@ -131,9 +132,11 @@ def run_acceptance(
     deadline_s: float,
     poll_s: float = 5,
     emit: Callable[[str], None] = print,
+    expected_sha: str | None = None,
 ) -> Result:
     result = Result(exit_code=EXIT_OK)
     steps = _Steps(http, run_cmd, clock, sleep, golden_path, project, skip_reset, deadline_s, poll_s, emit, result)
+    steps.expected_sha = expected_sha
     try:
         steps.run()
     except SetupProblem as problem:
@@ -149,6 +152,7 @@ class _Steps:
         self.http, self.run_cmd, self.clock, self.sleep = http, run_cmd, clock, sleep
         self.golden_path, self.project, self.skip_reset = golden_path, project, skip_reset
         self.deadline_s, self.poll_s, self.emit, self.result = deadline_s, poll_s, emit, result
+        self.expected_sha: str | None = None
 
     def run(self) -> None:
         self.preflight()
@@ -274,7 +278,8 @@ class _Steps:
             self.check(7, name, False, f"run {run3} started {second['preparing_started_at']} before run {run1} "
                                        f"finished {first['finished_at']}")
         first_index = first["metrics"]["time_to_index_s"]
-        self.check(7, name, True, f"run {run1} time_to_index_s {first_index}; run {run3} already indexed")
+        self.check(7, name, True, f"run {run1} time_to_index_s {first_index}, scored {first['metrics']['scored']}; "
+                                  f"run {run3} already indexed")
         return first, second
 
     def wait(self, run_id: int) -> dict[str, Any]:
@@ -285,7 +290,16 @@ class _Steps:
         name = "both runs COMPLETE, queued run after the active one"
         if view["status"] != "COMPLETE":
             self.check(7, name, False, f"run {view['id']} {view['status']}: {view.get('failure_reason')}")
-        metrics = view.get("metrics") or {}
+        metrics = view.get("metrics")
+        if metrics is None:
+            self.check(7, name, False, f"run {view['id']} has no metrics (metrics_status {view.get('metrics_status')!r})")
+        # Guards "identical metrics" against two equally empty runs: every answerable item scored,
+        # none errored or timed out.
+        golden = golden_item_count(self.golden_path)
+        counts = {key: metrics.get(key) for key in ("scored", "excluded", "errored", "timeouts")}
+        if counts["errored"] or counts["timeouts"] or not counts["scored"] or \
+                (counts["scored"] or 0) + (counts["excluded"] or 0) != golden:
+            self.check(7, name, False, f"run {view['id']} counts {counts}, golden has {golden} items")
         index_time = metrics.get("time_to_index_s")
         if indexed and index_time is None:
             self.check(7, name, False, f"run {view['id']} time_to_index_s is null: the reset did not empty the index")
@@ -307,6 +321,8 @@ class _Steps:
         shas = {first.get("analytics_sha"), second.get("analytics_sha")}
         if len(shas) != 1 or "unknown" in shas or None in shas:
             self.check(9, name, False, f"analytics_sha {sorted(map(str, shas))}")
+        if self.expected_sha is not None and shas != {self.expected_sha}:
+            self.check(9, name, False, f"analytics_sha {sorted(map(str, shas))}, want GIT_SHA {self.expected_sha!r}")
         self.check(9, name, True, f"{want} records each; analytics_sha {shas.pop()}")
 
 
@@ -364,6 +380,8 @@ def main(argv: list[str] | None = None) -> int:
         project=args.compose_project,
         skip_reset=args.skip_reset,
         deadline_s=args.deadline_s,
+        # Set when run next to `make stack`'s value: catches runs made by a stale image.
+        expected_sha=os.environ.get("GIT_SHA") or None,
     )
     if args.out is not None:
         args.out.write_text(json.dumps({"exit_code": result.exit_code, "checks": result.checks,

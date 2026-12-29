@@ -236,7 +236,7 @@ It resets the `eval` namespace inside `rag-consumer` (`--compose-project` defaul
 Makefile's name for this checkout, so from a worktree it targets the worktree's own project). Then it
 starts a run, queues a second one, cancels it, queues a third, and checks that both runs end
 `COMPLETE` (the third after the first) with identical retrieval metrics, one record per golden
-item and a recorded `analytics_sha`. Exit 0 means all checks passed, 1 means a check failed (it stops there), and
+item and a recorded `analytics_sha` (equal to `$GIT_SHA` when that is set in the shell). Exit 0 means all checks passed, 1 means a check failed (it stops there), and
 2 means a setup problem (analytics or the recipe is unreachable, or a run is already queued or
 active) with nothing triggered. Helper tests:
 `cd services/analytics && uv run pytest ../../scripts/acceptance`.

@@ -268,6 +268,7 @@ class FakeAnalytics:
                 first = not any(r.get("metrics") for r in self.runs.values())
                 metrics = copy.deepcopy(run_view()["metrics"])
                 metrics["time_to_index_s"] = self.index_time_on_first if first else None
+                metrics.update(scored=2, excluded=1)  # the 3-item golden fixture: 2 answerable
                 metrics.update(self.metrics_by_run.get(run["id"], {}))
                 run["metrics"] = metrics
             queued = self._queued()
@@ -322,7 +323,8 @@ def golden(tmp_path: Path) -> Path:
     return path
 
 
-def accept(api: FakeAnalytics, golden: Path, *, skip_reset: bool = False, reset_rc: int = 0, deadline_s: float = 600):
+def accept(api: FakeAnalytics, golden: Path, *, skip_reset: bool = False, reset_rc: int = 0, deadline_s: float = 600,
+           expected_sha: str | None = None):
     commands: list[list[str]] = []
     lines: list[str] = []
     fake = FakeClock()
@@ -342,6 +344,7 @@ def accept(api: FakeAnalytics, golden: Path, *, skip_reset: bool = False, reset_
         deadline_s=deadline_s,
         poll_s=5,
         emit=lines.append,
+        expected_sha=expected_sha,
     )
     return result, commands, lines
 
@@ -492,3 +495,51 @@ def test_h6_a_failing_step_stops_later_steps(golden: Path) -> None:
     assert result.exit_code == EXIT_FAIL
     assert lines[-1].startswith("FAIL 5")
     assert not any(line.startswith(("PASS 6", "FAIL 6")) for line in lines)
+
+
+def test_h6_complete_run_without_metrics_fails_step_7(golden: Path) -> None:
+    api = FakeAnalytics()
+    api.index_time_on_first = None
+    original = api._advance
+
+    def no_metrics(run: dict) -> None:
+        original(run)
+        run["metrics"] = None
+
+    api._advance = no_metrics  # type: ignore[method-assign]
+
+    result, _, lines = accept(api, golden, skip_reset=True)
+
+    assert result.exit_code == EXIT_FAIL
+    assert any(line.startswith("FAIL 7") and "no metrics" in line for line in lines)
+
+
+@pytest.mark.parametrize(
+    "counts",
+    [{"scored": 0, "excluded": 1}, {"scored": 1}, {"errored": 1}, {"timeouts": 1}],
+)
+def test_h6_empty_or_errored_runs_fail_step_7_before_metrics_compare(golden: Path, counts: dict) -> None:
+    api = FakeAnalytics()
+    api.metrics_by_run[1] = counts
+    api.metrics_by_run[3] = counts  # equal on both runs: step 8 alone would pass
+
+    result, _, lines = accept(api, golden)
+
+    assert result.exit_code == EXIT_FAIL
+    assert any(line.startswith("FAIL 7") and "counts" in line for line in lines)
+    assert not any(line.startswith(("PASS 8", "FAIL 8")) for line in lines)
+
+
+def test_h6_sha_other_than_git_sha_fails_step_9(golden: Path) -> None:
+    api = FakeAnalytics()
+
+    result, _, lines = accept(api, golden, expected_sha="fff0000")
+
+    assert result.exit_code == EXIT_FAIL
+    assert any(line.startswith("FAIL 9") and "fff0000" in line for line in lines)
+
+
+def test_h6_matching_git_sha_passes(golden: Path) -> None:
+    result, _, _ = accept(FakeAnalytics(), golden, expected_sha="abc1234")
+
+    assert result.exit_code == EXIT_OK

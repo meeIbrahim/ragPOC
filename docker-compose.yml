@@ -211,6 +211,11 @@ services:
       interval: 2s
       timeout: 3s
       retries: 30
+      # Start-up re-scores COMPLETE runs before the port opens (Decision 20); milliseconds today.
+      start_period: 30s
+    # Above [api].shutdown_timeout_s (10 s): uvicorn drains first, then executor.stop() gets its
+    # full bound before Docker's SIGKILL. A run cut short anyway resumes on the next start.
+    stop_grace_period: 30s
     depends_on:
       # center-migrate creates the ingestion bucket analytics writes to.
       center-migrate:
