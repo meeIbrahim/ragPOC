@@ -252,7 +252,7 @@ def test_svc_c2_committed_config_carries_the_host_service_values():
     config = load_config(default_config_path())
     run = config.run
     assert (run.k, run.max_attempts, run.unreachable_streak) == (10, 3, 3)
-    assert (run.progress_window_s, run.readiness_timeout_s) == (300, 420)  # Decision 1
+    assert (run.progress_window_s, run.readiness_timeout_s) == (300, 480)  # Decision 1, recipe B (#10)
     assert (run.index_status_deadline_s, run.retrieve_deadline_s) == (5, 75)  # A4
     assert run.io_deadline_s == 30  # epic 3 #3, D2
     assert config.recipe("A") == RecipeConfig(

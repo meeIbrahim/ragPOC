@@ -17,7 +17,7 @@ k = 10
 max_attempts = 3             # ingest retries after the first send: attempts 0..max_attempts (#4 D2);
                              # center's [ingestion].max_attempts of the same name counts total sends
 progress_window_s = 300      # Decision 1, from the #0 spike: about 2x the slowest document
-readiness_timeout_s = 420    # Decision 1: about 1.5x the whole corpus, rounded up
+readiness_timeout_s = 480    # Decision 1: about 1.5x the slowest whole-corpus index (recipe B 280.8 s, #10), rounded up
 unreachable_streak = 3       # Decision 19
 index_status_deadline_s = 5
 retrieve_deadline_s = 75     # above the recipe's own 60 s Ollama call_timeout, so its error wins
