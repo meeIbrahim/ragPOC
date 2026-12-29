@@ -81,11 +81,13 @@ def parse_contexts(
         contexts = json.loads(contexts_json)
     except json.JSONDecodeError as error:
         raise StoredDataUnreadable(
-            f"stored records unreadable for run {run_id}: question {question_id} contexts are not valid JSON ({error.msg})"
+            f"stored records unreadable for run {run_id}: "
+            f"question {question_id} contexts are not valid JSON ({error.msg})"
         ) from None
     if not isinstance(contexts, list) or not all(isinstance(c, dict) for c in contexts):
         raise StoredDataUnreadable(
-            f"stored records unreadable for run {run_id}: question {question_id} contexts are not a list of objects"
+            f"stored records unreadable for run {run_id}: "
+            f"question {question_id} contexts are not a list of objects"
         )
     return contexts
 

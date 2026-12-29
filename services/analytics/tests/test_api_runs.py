@@ -72,10 +72,22 @@ def test_g4_run_list_is_newest_first_filterable_and_carries_no_metrics(tmp_path)
 
 @pytest.mark.parametrize(
     "path, status",
-    [("/runs/5", 404), ("/runs/0", 404), ("/runs/-1", 404), ("/runs/abc", 422)],
+    [
+        ("/runs/5", 404),
+        ("/runs/0", 404),
+        ("/runs/-1", 404),
+        ("/runs/abc", 422),
+        # above SQLite's signed 64-bit INTEGER: must not reach the store (OverflowError)
+        ("/runs/99999999999999999999", 404),
+        ("/runs/9223372036854775808", 404),
+        ("/runs/99999999999999999999/questions", 404),
+    ],
 )
 def test_g5_unknown_and_invalid_ids(tmp_path, path, status):
-    assert get(make_env(tmp_path), path).status_code == status
+    response = get(make_env(tmp_path), path)
+    assert response.status_code == status
+    if status == 404:
+        assert response.json()["detail"].startswith("run ")
 
 
 # --- M: metrics (D3, A10) ---
@@ -137,7 +149,7 @@ def test_m5_malformed_metrics_json_is_500_naming_the_run(tmp_path, caplog):
         "UPDATE score SET metrics_json = 'not json' WHERE run_id = ?", (run.id,)
     )
     conn.close()
-    with caplog.at_level(logging.ERROR, logger="analytics.api.service"):
+    with caplog.at_level(logging.ERROR, logger="analytics.api.app"):
         response = get(env, f"/runs/{run.id}")
     assert response.status_code == 500
     assert response.json()["detail"].startswith(

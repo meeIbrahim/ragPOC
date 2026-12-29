@@ -136,7 +136,7 @@ def load_config(path: Path) -> Config:
     recipes = _load_recipes(data, problems)
     store = _load_store(data, path.parent, problems)
     api = _load_api(data, problems)
-    if problems or None in (tau, lint, run, minio, redis, recipes, store, api):
+    if problems or any(part is None for part in (tau, lint, run, minio, redis, recipes, store, api)):
         raise SetupError(f"{path}: " + "; ".join(problems))
     return Config(
         matcher=MatcherConfig(tau=tau),

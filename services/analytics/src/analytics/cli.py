@@ -1,10 +1,12 @@
 import argparse
+import os
 import sys
 from collections.abc import Sequence
 from importlib import metadata
 from pathlib import Path
 
 from analytics import corpus, lint, show
+from analytics.config import default_config_path
 from analytics.errors import EXIT_OK, EXIT_PROBLEMS, EXIT_USAGE, SetupError
 
 __all__ = ["EXIT_OK", "EXIT_PROBLEMS", "EXIT_USAGE", "build_parser", "main"]
@@ -94,16 +96,12 @@ def _add_golden_commands(group: argparse.ArgumentParser) -> None:
 
 def _cmd_serve(args: argparse.Namespace) -> int:
     # Imported here: the golden tools should not pay for FastAPI and uvicorn on every run.
-    import os
-
     from analytics.api import serve
 
     return serve.serve(args.config, environ=os.environ, cwd=Path.cwd())
 
 
 def _add_serve_command(subparsers: "argparse._SubParsersAction[argparse.ArgumentParser]") -> None:
-    from analytics.config import default_config_path
-
     command = subparsers.add_parser(
         "serve",
         help="Run the eval service: re-score, start the run executor, serve the HTTP API.",

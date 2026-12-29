@@ -1,9 +1,12 @@
 """epic 3 #8 over HTTP: GET /runs/{id}/questions (spec P1-P5, A9)."""
 
+import logging
+
 from api_fakes import client_for, drive, make_deps
 from executor_fakes import make_env, write_golden
 from store.store_helpers import raw
 
+from analytics.score import Scorer
 from analytics.store import RunStatus
 
 
@@ -14,6 +17,8 @@ def questions(env, run_id):
 
 def test_p1_complete_run_in_golden_order_with_contexts_and_scores(tmp_path):
     env = make_env(tmp_path, n_items=3)
+    # golden order deliberately differs from id order, so a missing sort fails the test
+    env.golden = write_golden(env.paths.golden, ["q-003", "q-001", "q-002"])
     run = drive(env, RunStatus.COLLECTING)
     # replace one record's contexts with real stored hits
     conn = raw(env.store)
@@ -27,8 +32,6 @@ def test_p1_complete_run_in_golden_order_with_contexts_and_scores(tmp_path):
     )
     conn.close()
     env.store.transition(run.id, RunStatus.COLLECTING, RunStatus.SCORING)
-    from analytics.score import Scorer
-
     Scorer(env.store, env.config.matcher.tau).score(
         env.store.get_run(run.id), env.golden.items
     )
@@ -39,8 +42,8 @@ def test_p1_complete_run_in_golden_order_with_contexts_and_scores(tmp_path):
         "current",
         True,
     )
-    assert [q["id"] for q in body["questions"]] == env.ids
-    first = body["questions"][0]
+    assert [q["id"] for q in body["questions"]] == ["q-003", "q-001", "q-002"]
+    first = next(q for q in body["questions"] if q["id"] == env.ids[0])
     assert first["question"] == "question q-001?"
     assert first["type"] == "single_fact"
     assert first["contexts"] == [
@@ -95,3 +98,23 @@ def test_p5_queued_run_is_empty_and_unknown_run_is_404(tmp_path):
     assert response.status_code == 200
     assert response.json()["questions"] == []
     assert questions(env, 999).status_code == 404
+
+
+def test_malformed_stored_contexts_are_500_and_logged(tmp_path, caplog):
+    env = make_env(tmp_path)
+    run = drive(env, RunStatus.COMPLETE)
+    conn = raw(env.store)
+    conn.execute(
+        "UPDATE record SET contexts_json = 'not json' WHERE run_id = ?", (run.id,)
+    )
+    conn.close()
+    with caplog.at_level(logging.ERROR, logger="analytics.api.app"):
+        response = questions(env, run.id)
+    assert response.status_code == 500
+    assert response.json()["detail"].startswith(
+        f"stored records unreadable for run {run.id}: "
+    )
+    assert any(
+        r.levelno == logging.ERROR and f"run {run.id}" in r.getMessage()
+        for r in caplog.records
+    )

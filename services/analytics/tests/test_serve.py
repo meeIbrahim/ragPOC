@@ -7,6 +7,7 @@ from conftest import SERVICE_TOML
 
 from analytics.api.serve import serve
 from analytics.cli import main
+from analytics.config import default_config_path
 from analytics.store import Store
 
 TOML = (
@@ -124,8 +125,6 @@ def test_cli_serve_passes_the_config_path(setup, monkeypatch):
 
 
 def test_cli_serve_defaults_to_the_committed_config(monkeypatch):
-    from analytics.config import default_config_path
-
     seen = {}
     monkeypatch.setattr(
         "analytics.api.serve.serve",
@@ -133,3 +132,14 @@ def test_cli_serve_defaults_to_the_committed_config(monkeypatch):
     )
     main(["serve"])
     assert seen["path"] == default_config_path()
+
+
+def test_s5_unusable_store_path_exits_2_before_uvicorn(setup, capsys):
+    root, config = setup
+    (root / "data").write_text(
+        "a file where the store folder should be", encoding="utf-8"
+    )
+    uvicorn = FakeUvicorn()
+    assert serve(config, environ=CREDS, cwd=root, uvicorn_run=uvicorn) == 2
+    assert uvicorn.calls == []
+    assert "analytics.db" in capsys.readouterr().err

@@ -68,16 +68,22 @@ def create_app(deps: ApiDeps) -> FastAPI:
                     "executor still busy after %d s; the active run resumes on the next start",
                     deps.config.api.shutdown_timeout_s,
                 )
-            for prober in app.state.probers.values():
-                prober.close()
+            for name, prober in app.state.probers.items():
+                try:
+                    prober.close()
+                except Exception:
+                    logger.exception(
+                        "closing the probe client for recipe %s failed", name
+                    )
 
     app = FastAPI(title="RAG eval analytics", version="1", lifespan=lifespan)
 
     @app.exception_handler(ApiError)
     async def api_error(request: Request, error: ApiError) -> JSONResponse:
-        return JSONResponse(
-            status_code=_STATUS[type(error)], content={"detail": error.message}
-        )
+        status = _STATUS[type(error)]
+        if status >= 500:
+            logger.error("%s %s: %s", request.method, request.url.path, error.message)
+        return JSONResponse(status_code=status, content={"detail": error.message})
 
     @app.get("/healthz")
     def healthz() -> dict[str, str]:

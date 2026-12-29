@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import functools
 import logging
+import sqlite3
 import sys
 from collections.abc import Callable, Mapping
 from pathlib import Path
@@ -50,6 +51,12 @@ def serve(
         store.migrate()
     except (SetupError, SchemaTooNew) as error:
         print(error, file=sys.stderr)
+        return EXIT_USAGE
+    except (
+        sqlite3.Error,
+        OSError,
+    ) as error:  # e.g. an unwritable or blocked store folder
+        print(f"store {config.store.path}: {error}", file=sys.stderr)
         return EXIT_USAGE
 
     executor = RunExecutor(

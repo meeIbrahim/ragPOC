@@ -72,18 +72,23 @@ def test_t4_unknown_recipe_is_404_and_writes_nothing(tmp_path):
 def test_t5_invalid_golden_set_is_409(tmp_path):
     env = make_env(tmp_path)
     env.paths.golden.write_text('{"id": "x"}\n', encoding="utf-8")
-    with client_for(make_deps(env)) as client:
+    executor = FakeExecutor()
+    with client_for(make_deps(env, executor)) as client:
         response = post_run(client)
     assert response.status_code == 409
     assert response.json()["detail"].startswith("golden set invalid: ")
     assert env.store.list_runs() == []
+    assert executor.wakes == 0
 
 
 def test_t6_drafts_present_is_409_and_an_empty_drafts_file_is_fine(tmp_path):
     env = make_env(tmp_path)
     drafts_path(env).write_text("one\ntwo\n", encoding="utf-8")
-    with client_for(make_deps(env)) as client:
+    executor = FakeExecutor()
+    with client_for(make_deps(env, executor)) as client:
         refused = post_run(client)
+        assert executor.wakes == 0
+        assert env.store.list_runs() == []
         drafts_path(env).write_text(" \n", encoding="utf-8")
         accepted = post_run(client)
     assert (refused.status_code, refused.json()) == (
@@ -96,10 +101,13 @@ def test_t6_drafts_present_is_409_and_an_empty_drafts_file_is_fine(tmp_path):
 def test_t7_invalid_manifest_is_409(tmp_path):
     env = make_env(tmp_path)
     env.paths.manifest.write_text("[]", encoding="utf-8")
-    with client_for(make_deps(env)) as client:
+    executor = FakeExecutor()
+    with client_for(make_deps(env, executor)) as client:
         response = post_run(client)
     assert response.status_code == 409
     assert response.json()["detail"].startswith("corpus manifest invalid: ")
+    assert env.store.list_runs() == []
+    assert executor.wakes == 0
 
 
 def test_t8_identity_on_the_row(tmp_path):
@@ -149,6 +157,17 @@ def test_c2_cancel_of_an_active_or_terminal_run_is_409(tmp_path, status):
     assert response.json() == {
         "detail": f"run {run.id} is {status.value}; only QUEUED runs can be cancelled"
     }
+
+
+@pytest.mark.parametrize("run_id", ["0", "99999999999999999999"])
+def test_c3_cancel_of_an_out_of_range_id_is_404(tmp_path, run_id):
+    env = make_env(tmp_path)
+    with client_for(make_deps(env)) as client:
+        response = client.post(f"/runs/{run_id}/cancel")
+    assert (response.status_code, response.json()) == (
+        404,
+        {"detail": f"run {run_id} not found"},
+    )
 
 
 def test_c3_cancel_of_an_unknown_run_and_a_second_cancel_are_404(tmp_path):

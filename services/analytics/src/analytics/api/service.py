@@ -19,7 +19,7 @@ from analytics.api.errors import Conflict, NotFound, StoredDataUnreadable
 from analytics.api.views import ProbeResult, question_entry, recipe_entry
 from analytics.config import Config
 from analytics.errors import SetupError
-from analytics.executor import EvalPaths
+from analytics.executor import EvalPaths, golden_invalid_reason, manifest_invalid_reason
 from analytics.golden import GoldenItem, GoldenSet, load_golden
 from analytics.manifest import Manifest, corpus_hash, load_manifest
 from analytics.paths import DRAFTS_NAME
@@ -86,9 +86,12 @@ class QuestionsView:
     questions: list[dict[str, Any]]
 
 
-def first_line(error: Exception) -> str:
-    text = str(error).strip()
-    return text.splitlines()[0] if text else type(error).__name__
+# SQLite INTEGER is signed 64-bit: a larger Python int raises OverflowError before the query runs.
+SQLITE_MAX_INT = 2**63 - 1
+
+
+def _valid_run_id(run_id: int) -> bool:
+    return 0 < run_id <= SQLITE_MAX_INT
 
 
 class EvalService:
@@ -139,13 +142,14 @@ class EvalService:
         )
 
     def cancel(self, run_id: int) -> CancelResult:
+        if not _valid_run_id(run_id):
+            raise NotFound(f"run {run_id} not found")
         result = self._store.cancel(run_id)
         if result is CancelResult.NOT_FOUND:
             raise NotFound(f"run {run_id} not found")
         if result is CancelResult.NOT_QUEUED:
             run = self._store.get_run(run_id)
-            if run is None:  # unreachable: only a QUEUED row is ever deleted
-                raise NotFound(f"run {run_id} not found")
+            assert run is not None  # only a QUEUED row is ever deleted
             raise Conflict(
                 f"run {run_id} is {run.status.value}; only QUEUED runs can be cancelled"
             )
@@ -242,7 +246,7 @@ class EvalService:
     # --- read helpers ---
 
     def _run(self, run_id: int) -> Run:
-        run = self._store.get_run(run_id)
+        run = self._store.get_run(run_id) if _valid_run_id(run_id) else None
         if run is None:
             raise NotFound(f"run {run_id} not found")
         return run
@@ -275,7 +279,7 @@ class EvalService:
         try:
             golden = load_golden(self._paths.golden)
         except SetupError as error:
-            raise Conflict(f"golden set invalid: {first_line(error)}") from error
+            raise Conflict(golden_invalid_reason(error)) from error
         drafts = _draft_count(self._paths.golden.parent / DRAFTS_NAME)
         if drafts:
             raise Conflict(f"golden set invalid: drafts file holds {drafts} items")
@@ -285,7 +289,7 @@ class EvalService:
         try:
             return load_manifest(self._paths.manifest)
         except SetupError as error:
-            raise Conflict(f"corpus manifest invalid: {first_line(error)}") from error
+            raise Conflict(manifest_invalid_reason(error)) from error
 
 
 def _draft_count(path: Path) -> int:
@@ -305,7 +309,6 @@ def _probe(prober: Prober) -> ProbeResult:
 
 
 def _unreadable_scores(run_id: int, error: ScoreDataError) -> StoredDataUnreadable:
-    logger.error("stored scores unreadable for run %d: %s", run_id, error)
     return StoredDataUnreadable(f"stored scores unreadable for run {run_id}: {error}")
 
 
@@ -315,7 +318,7 @@ def rescore_on_start(store: Store, golden_path: Path, tau: float) -> None:
     try:
         golden = load_golden(golden_path)
     except SetupError as error:
-        logger.warning("golden set invalid, re-score skipped: %s", first_line(error))
+        logger.warning("re-score skipped: %s", golden_invalid_reason(error))
         return
     report = rescore_complete_runs(store, golden, tau)
     logger.info(

@@ -315,6 +315,28 @@ def test_questions_of_a_complete_run_in_golden_order_with_scores(tmp_path):
     assert unanswerable["scores"] is None
 
 
+def test_questions_follow_golden_file_order_and_unknown_ids_sort_last(tmp_path):
+    env = make_env(tmp_path, n_items=3)
+    env.golden = write_golden(env.paths.golden, ["q-003", "q-001", "q-002"])
+    run = drive(env, RunStatus.COLLECTING)
+    assert env.store.upsert_record(
+        run.id, "a-stray", contexts_json="[]", latency_ms=1.0
+    )
+    assert env.store.transition(run.id, RunStatus.COLLECTING, RunStatus.SCORING)
+    assert env.store.transition(
+        run.id, RunStatus.SCORING, RunStatus.FAILED, failure_reason="x"
+    )
+    view = make_service(env).questions(run.id)
+    assert view.golden_available is True
+    assert [entry["id"] for entry in view.questions] == [
+        "q-003",
+        "q-001",
+        "q-002",
+        "a-stray",
+    ]
+    assert view.questions[-1]["question"] is None
+
+
 def test_questions_after_the_golden_set_changed_fall_back_to_id_order(tmp_path):
     env = make_env(tmp_path, n_items=3)
     run = drive(env, RunStatus.COMPLETE)
