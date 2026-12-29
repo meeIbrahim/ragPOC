@@ -48,8 +48,12 @@ def test_g3_failure_reason_is_returned_as_stored(tmp_path):
     env = make_env(tmp_path)
     run = drive(env, RunStatus.PREPARING)
     reason = "recipe unreachable: A (UNAVAILABLE): failed to connect to all addresses; last error: rag-server:50051"
-    assert env.store.transition(run.id, RunStatus.PREPARING, RunStatus.FAILED, failure_reason=reason)
-    assert get(env, f"/runs/{run.id}").json()["failure_reason"] == reason  # D1, byte for byte
+    assert env.store.transition(
+        run.id, RunStatus.PREPARING, RunStatus.FAILED, failure_reason=reason
+    )
+    assert (
+        get(env, f"/runs/{run.id}").json()["failure_reason"] == reason
+    )  # D1, byte for byte
 
 
 def test_g4_run_list_is_newest_first_filterable_and_carries_no_metrics(tmp_path):
@@ -66,7 +70,10 @@ def test_g4_run_list_is_newest_first_filterable_and_carries_no_metrics(tmp_path)
     assert all("metrics" not in r and "metrics_status" not in r for r in everything)
 
 
-@pytest.mark.parametrize("path, status", [("/runs/5", 404), ("/runs/0", 404), ("/runs/-1", 404), ("/runs/abc", 422)])
+@pytest.mark.parametrize(
+    "path, status",
+    [("/runs/5", 404), ("/runs/0", 404), ("/runs/-1", 404), ("/runs/abc", 422)],
+)
 def test_g5_unknown_and_invalid_ids(tmp_path, path, status):
     assert get(make_env(tmp_path), path).status_code == status
 
@@ -79,12 +86,22 @@ def test_m1_complete_run_metrics_equal_summarize(tmp_path):
     run = drive(env, RunStatus.COMPLETE)
     body = get(env, f"/runs/{run.id}").json()
     version = scorer_version(env.config.matcher.tau)
-    expected = metrics_view(summarize(run, env.store.scores(run.id, version), env.store.records(run.id)))
+    expected = metrics_view(
+        summarize(run, env.store.scores(run.id, version), env.store.records(run.id))
+    )
     assert body["metrics_status"] == "current"
     assert body["metrics"] == expected
     assert set(body["metrics"]) == {
-        "scored", "errored", "timeouts", "excluded", "recall_at", "mrr", "mean_coverage_at",
-        "latency_p50_ms", "latency_p95_ms", "time_to_index_s",
+        "scored",
+        "errored",
+        "timeouts",
+        "excluded",
+        "recall_at",
+        "mrr",
+        "mean_coverage_at",
+        "latency_p50_ms",
+        "latency_p95_ms",
+        "time_to_index_s",
     }
     assert body["metrics"]["scored"] == 3
     assert body["metrics"]["excluded"] == 1
@@ -116,10 +133,17 @@ def test_m5_malformed_metrics_json_is_500_naming_the_run(tmp_path, caplog):
     env = make_env(tmp_path)
     run = drive(env, RunStatus.COMPLETE)
     conn = raw(env.store)
-    conn.execute("UPDATE score SET metrics_json = 'not json' WHERE run_id = ?", (run.id,))
+    conn.execute(
+        "UPDATE score SET metrics_json = 'not json' WHERE run_id = ?", (run.id,)
+    )
     conn.close()
     with caplog.at_level(logging.ERROR, logger="analytics.api.service"):
         response = get(env, f"/runs/{run.id}")
     assert response.status_code == 500
-    assert response.json()["detail"].startswith(f"stored scores unreadable for run {run.id}: ")
-    assert any(r.levelno == logging.ERROR and f"run {run.id}" in r.getMessage() for r in caplog.records)
+    assert response.json()["detail"].startswith(
+        f"stored scores unreadable for run {run.id}: "
+    )
+    assert any(
+        r.levelno == logging.ERROR and f"run {run.id}" in r.getMessage()
+        for r in caplog.records
+    )

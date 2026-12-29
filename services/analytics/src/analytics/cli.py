@@ -92,14 +92,38 @@ def _add_golden_commands(group: argparse.ArgumentParser) -> None:
     show_command.set_defaults(func=show.cmd_show)
 
 
+def _cmd_serve(args: argparse.Namespace) -> int:
+    # Imported here: the golden tools should not pay for FastAPI and uvicorn on every run.
+    import os
+
+    from analytics.api import serve
+
+    return serve.serve(args.config, environ=os.environ, cwd=Path.cwd())
+
+
+def _add_serve_command(subparsers: "argparse._SubParsersAction[argparse.ArgumentParser]") -> None:
+    from analytics.config import default_config_path
+
+    command = subparsers.add_parser(
+        "serve",
+        help="Run the eval service: re-score, start the run executor, serve the HTTP API.",
+        description="Needs ANALYTICS_MINIO_ACCESS_KEY and ANALYTICS_MINIO_SECRET_KEY. Exit 2 on a setup error.",
+    )
+    command.add_argument(
+        "--config", type=Path, default=default_config_path(), help="analytics.toml (default: the one next to the package)"
+    )
+    command.set_defaults(func=_cmd_serve)
+
+
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="analytics", description="Golden-set tools for the RAG eval.")
+    parser = argparse.ArgumentParser(prog="analytics", description="Golden-set tools and the eval service for the RAG eval.")
     parser.add_argument("--version", action="version", version=f"analytics {metadata.version('analytics')}")
     subparsers = parser.add_subparsers(dest="command")
     corpus_group = _group(subparsers, "corpus", "Corpus manifest and extracted text.")
     _add_corpus_commands(corpus_group)
     golden_group = _group(subparsers, "golden", "Golden set loading, linting and inspection.")
     _add_golden_commands(golden_group)
+    _add_serve_command(subparsers)
     return parser
 
 

@@ -1,10 +1,24 @@
 """epic 3 #8: EvalService without HTTP (plan PD1, PD6-PD8; spec A1-A5, D3, D4, T10)."""
 
-import pytest
-from api_fakes import SHA, FakeExecutor, drafts_path, drive, in_threads, make_service
-from executor_fakes import make_env
+import logging
 
-from analytics.api.errors import Conflict, NotFound
+import pytest
+from api_fakes import (
+    SHA,
+    FakeExecutor,
+    FakeProber,
+    drafts_path,
+    drive,
+    in_threads,
+    make_service,
+)
+from executor_fakes import make_env, write_golden
+from store.store_helpers import raw
+
+from analytics.api.errors import Conflict, NotFound, StoredDataUnreadable
+from analytics.api.service import rescore_on_start
+from analytics.recipe_client import RecipeUnreachable
+from analytics.score import scorer_version, summarize
 from analytics.store import CancelResult, RunStatus
 
 # --- trigger (A1-A3, PD7) ---
@@ -68,7 +82,9 @@ def test_trigger_twice_for_a_queued_recipe_returns_the_same_run(tmp_path):
 
 def test_t10_concurrent_triggers_give_one_row_and_one_creator(tmp_path):
     env = make_env(tmp_path)
-    drive(env, RunStatus.COLLECTING, "C")  # keeps the new run QUEUED, so all 8 race on one_queued_per_recipe
+    drive(
+        env, RunStatus.COLLECTING, "C"
+    )  # keeps the new run QUEUED, so all 8 race on one_queued_per_recipe
     service = make_service(env)
     results = in_threads(8, lambda: service.trigger("A"))
     assert all(r is not None for r in results)
@@ -86,7 +102,9 @@ def test_t10_two_recipes_racing_on_an_idle_store_get_one_active_run(tmp_path):
     results = in_threads(2, lambda: service.trigger(next(names)))
     statuses = sorted(r.run.status.value for r in results)
     assert statuses == ["PREPARING", "QUEUED"]
-    assert [r.queue_position for r in results if r.run.status is RunStatus.QUEUED] == [1]
+    assert [r.queue_position for r in results if r.run.status is RunStatus.QUEUED] == [
+        1
+    ]
 
 
 def test_trigger_of_an_unknown_recipe_is_not_found_and_writes_nothing(tmp_path):
@@ -110,14 +128,19 @@ def test_trigger_refuses_an_invalid_golden_set(tmp_path):
     assert executor.wakes == 0
 
 
-@pytest.mark.parametrize("content, refused", [("a\n\n  \nb\n", True), ("", False), ("  \n\n", False), (None, False)])
+@pytest.mark.parametrize(
+    "content, refused",
+    [("a\n\n  \nb\n", True), ("", False), ("  \n\n", False), (None, False)],
+)
 def test_trigger_refuses_while_the_drafts_file_holds_items(tmp_path, content, refused):
     env = make_env(tmp_path)
     if content is not None:
         drafts_path(env).write_text(content, encoding="utf-8")
     service = make_service(env)
     if refused:
-        with pytest.raises(Conflict, match="^golden set invalid: drafts file holds 2 items$"):
+        with pytest.raises(
+            Conflict, match="^golden set invalid: drafts file holds 2 items$"
+        ):
             service.trigger("A")
         assert env.store.list_runs() == []
     else:
@@ -144,11 +167,18 @@ def test_cancel_removes_a_queued_run(tmp_path):
     assert env.store.get_run(queued.id) is None
 
 
-@pytest.mark.parametrize("status", [RunStatus.PREPARING, RunStatus.COMPLETE, RunStatus.FAILED])
-def test_cancel_of_a_run_that_is_not_queued_is_a_conflict_naming_its_status(tmp_path, status):
+@pytest.mark.parametrize(
+    "status", [RunStatus.PREPARING, RunStatus.COMPLETE, RunStatus.FAILED]
+)
+def test_cancel_of_a_run_that_is_not_queued_is_a_conflict_naming_its_status(
+    tmp_path, status
+):
     env = make_env(tmp_path)
     run = drive(env, status)
-    with pytest.raises(Conflict, match=f"^run {run.id} is {status.value}; only QUEUED runs can be cancelled$"):
+    with pytest.raises(
+        Conflict,
+        match=f"^run {run.id} is {status.value}; only QUEUED runs can be cancelled$",
+    ):
         make_service(env).cancel(run.id)
 
 
@@ -175,15 +205,6 @@ def test_queue_positions_follow_fifo_order(tmp_path):
 
 # --- reads: metrics status (D3, PD6) ---
 
-from analytics.api.errors import StoredDataUnreadable  # noqa: E402
-from analytics.api.service import rescore_on_start  # noqa: E402
-from analytics.recipe_client import RecipeUnreachable  # noqa: E402
-from analytics.score import scorer_version, summarize  # noqa: E402
-from analytics.store import ScoreRow  # noqa: E402
-
-from api_fakes import FakeProber  # noqa: E402
-from store.store_helpers import raw  # noqa: E402
-
 
 def test_detail_of_a_complete_run_has_current_metrics(tmp_path):
     env = make_env(tmp_path)
@@ -191,10 +212,14 @@ def test_detail_of_a_complete_run_has_current_metrics(tmp_path):
     detail = make_service(env).run_detail(run.id)
     assert detail.metrics_status == "current"
     assert detail.scorer_version == scorer_version(env.config.matcher.tau)
-    assert detail.metrics == summarize(run, env.store.scores(run.id, detail.scorer_version), env.store.records(run.id))
+    assert detail.metrics == summarize(
+        run, env.store.scores(run.id, detail.scorer_version), env.store.records(run.id)
+    )
 
 
-def test_detail_of_an_incomplete_run_scored_only_under_an_old_version_is_stale(tmp_path):
+def test_detail_of_an_incomplete_run_scored_only_under_an_old_version_is_stale(
+    tmp_path,
+):
     env = make_env(tmp_path)
     run = drive(env, RunStatus.INCOMPLETE, errors=[env.ids[0]], score=False)
     # upsert_scores is fenced to SCORING, so the old-version row goes in with plain SQL
@@ -208,7 +233,9 @@ def test_detail_of_an_incomplete_run_scored_only_under_an_old_version_is_stale(t
     assert (detail.metrics_status, detail.metrics) == ("stale", None)
 
 
-@pytest.mark.parametrize("status", [RunStatus.QUEUED, RunStatus.PREPARING, RunStatus.FAILED])
+@pytest.mark.parametrize(
+    "status", [RunStatus.QUEUED, RunStatus.PREPARING, RunStatus.FAILED]
+)
 def test_detail_of_a_run_without_results_has_no_metrics(tmp_path, status):
     env = make_env(tmp_path)
     run = drive(env, status)
@@ -216,7 +243,9 @@ def test_detail_of_a_run_without_results_has_no_metrics(tmp_path, status):
     assert (detail.metrics_status, detail.metrics) == ("none", None)
 
 
-def test_detail_of_a_complete_run_with_no_rows_and_a_scoring_run_with_rows_have_none(tmp_path):
+def test_detail_of_a_complete_run_with_no_rows_and_a_scoring_run_with_rows_have_none(
+    tmp_path,
+):
     env = make_env(tmp_path)
     unscored = drive(env, RunStatus.COMPLETE, score=False)
     env2 = make_env(tmp_path / "two")
@@ -242,9 +271,13 @@ def test_detail_with_malformed_stored_scores_is_unreadable(tmp_path):
     env = make_env(tmp_path)
     run = drive(env, RunStatus.COMPLETE)
     conn = raw(env.store)
-    conn.execute("UPDATE score SET metrics_json = 'not json' WHERE run_id = ?", (run.id,))
+    conn.execute(
+        "UPDATE score SET metrics_json = 'not json' WHERE run_id = ?", (run.id,)
+    )
     conn.close()
-    with pytest.raises(StoredDataUnreadable, match=f"^stored scores unreadable for run {run.id}: "):
+    with pytest.raises(
+        StoredDataUnreadable, match=f"^stored scores unreadable for run {run.id}: "
+    ):
         make_service(env).run_detail(run.id)
 
 
@@ -255,7 +288,11 @@ def test_list_runs_is_newest_first_with_queue_positions(tmp_path):
     queued = env.enqueue("A")
     service = make_service(env)
     listed = service.list_runs(None)
-    assert [(item.run.id, item.queue_position) for item in listed] == [(queued.id, 1), (active.id, None), (done.id, None)]
+    assert [(item.run.id, item.queue_position) for item in listed] == [
+        (queued.id, 1),
+        (active.id, None),
+        (done.id, None),
+    ]
     assert [item.run.id for item in service.list_runs("A")] == [queued.id, done.id]
     assert service.list_runs("nope") == []
 
@@ -281,13 +318,13 @@ def test_questions_of_a_complete_run_in_golden_order_with_scores(tmp_path):
 def test_questions_after_the_golden_set_changed_fall_back_to_id_order(tmp_path):
     env = make_env(tmp_path, n_items=3)
     run = drive(env, RunStatus.COMPLETE)
-    from executor_fakes import write_golden
-
     write_golden(env.paths.golden, list(reversed(env.ids)), tag=" edited")
     view = make_service(env).questions(run.id)
     assert view.golden_available is False
     assert [entry["id"] for entry in view.questions] == sorted(env.ids)
-    assert all(entry["question"] is None and entry["type"] is None for entry in view.questions)
+    assert all(
+        entry["question"] is None and entry["type"] is None for entry in view.questions
+    )
     assert all(entry["scores"] is not None for entry in view.questions)  # still current
 
 
@@ -308,11 +345,19 @@ def test_recipes_configured_first_then_history_only_by_name(tmp_path):
     drive(env, RunStatus.COMPLETE, "zeta-retired")
     drive(env, RunStatus.FAILED, "alpha-retired")
     complete_a = drive(env, RunStatus.COMPLETE, "A")
-    probers = {"A": FakeProber("fp-a"), "B": FakeProber(error=RecipeUnreachable("B", "UNAVAILABLE", "down"))}
+    probers = {
+        "A": FakeProber("fp-a"),
+        "B": FakeProber(error=RecipeUnreachable("B", "UNAVAILABLE", "down")),
+    }
     entries = make_service(env).recipes(probers)
     assert [e["name"] for e in entries] == ["A", "B", "alpha-retired", "zeta-retired"]
     a, b, alpha, zeta = entries
-    assert (a["configured"], a["reachable"], a["fingerprint"], a["probe_error"]) == (True, True, "fp-a", None)
+    assert (a["configured"], a["reachable"], a["fingerprint"], a["probe_error"]) == (
+        True,
+        True,
+        "fp-a",
+        None,
+    )
     assert a["latest_complete_run"]["id"] == complete_a.id
     assert (b["reachable"], b["fingerprint"]) == (False, None)
     assert b["probe_error"] == str(RecipeUnreachable("B", "UNAVAILABLE", "down"))
@@ -331,11 +376,15 @@ def test_rescore_on_start_scores_complete_runs_missing_current_rows(tmp_path):
     assert env.store.scores(run.id, scorer_version(env.config.matcher.tau))
 
 
-def test_rescore_on_start_skips_with_a_warning_when_the_golden_set_is_invalid(tmp_path, caplog):
-    import logging
-
+def test_rescore_on_start_skips_with_a_warning_when_the_golden_set_is_invalid(
+    tmp_path, caplog
+):
     env = make_env(tmp_path)
     env.paths.golden.write_text("not json\n", encoding="utf-8")
     with caplog.at_level(logging.WARNING, logger="analytics.api.service"):
         rescore_on_start(env.store, env.paths.golden, env.config.matcher.tau)
-    assert any("re-score skipped" in r.getMessage() for r in caplog.records if r.levelno == logging.WARNING)
+    assert any(
+        "re-score skipped" in r.getMessage()
+        for r in caplog.records
+        if r.levelno == logging.WARNING
+    )

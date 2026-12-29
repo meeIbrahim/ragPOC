@@ -24,7 +24,14 @@ from analytics.golden import GoldenItem, GoldenSet, load_golden
 from analytics.manifest import Manifest, corpus_hash, load_manifest
 from analytics.paths import DRAFTS_NAME
 from analytics.recipe_client import RecipeError
-from analytics.score import RunMetrics, ScoreDataError, question_scores, rescore_complete_runs, scorer_version, summarize
+from analytics.score import (
+    RunMetrics,
+    ScoreDataError,
+    question_scores,
+    rescore_complete_runs,
+    scorer_version,
+    summarize,
+)
 from analytics.store import CancelResult, Run, RunIdentity, RunStatus, Store
 
 logger = logging.getLogger(__name__)
@@ -86,7 +93,12 @@ def first_line(error: Exception) -> str:
 
 class EvalService:
     def __init__(
-        self, store: Store, config: Config, paths: EvalPaths, executor: ExecutorLike, analytics_sha: str
+        self,
+        store: Store,
+        config: Config,
+        paths: EvalPaths,
+        executor: ExecutorLike,
+        analytics_sha: str,
     ) -> None:
         self._store = store
         self._config = config
@@ -120,7 +132,11 @@ class EvalService:
             # None only if a cancel won in between; report what was enqueued.
             run = self._store.get_run(run.id) or run
             self._executor.wake()
-        return TriggerResult(run=run, created=enqueued.created, queue_position=self.queue_positions().get(run.id))
+        return TriggerResult(
+            run=run,
+            created=enqueued.created,
+            queue_position=self.queue_positions().get(run.id),
+        )
 
     def cancel(self, run_id: int) -> CancelResult:
         result = self._store.cancel(run_id)
@@ -130,18 +146,26 @@ class EvalService:
             run = self._store.get_run(run_id)
             if run is None:  # unreachable: only a QUEUED row is ever deleted
                 raise NotFound(f"run {run_id} not found")
-            raise Conflict(f"run {run_id} is {run.status.value}; only QUEUED runs can be cancelled")
+            raise Conflict(
+                f"run {run_id} is {run.status.value}; only QUEUED runs can be cancelled"
+            )
         return result
 
     # --- reads ---
 
     def queue_positions(self) -> dict[int, int]:
         """1-based FIFO positions of the QUEUED runs, computed at read time (A5, PD8)."""
-        return {run.id: index for index, run in enumerate(self._store.queued_runs(), start=1)}
+        return {
+            run.id: index
+            for index, run in enumerate(self._store.queued_runs(), start=1)
+        }
 
     def list_runs(self, recipe: str | None) -> list[RunListItem]:
         positions = self.queue_positions()
-        return [RunListItem(run, positions.get(run.id)) for run in self._store.list_runs(recipe)]
+        return [
+            RunListItem(run, positions.get(run.id))
+            for run in self._store.list_runs(recipe)
+        ]
 
     def run_detail(self, run_id: int) -> RunDetail:
         run = self._run(run_id)
@@ -150,10 +174,16 @@ class EvalService:
         metrics = None
         if status == "current":
             try:
-                metrics = summarize(run, self._store.scores(run.id, version), self._store.records(run.id))
+                metrics = summarize(
+                    run,
+                    self._store.scores(run.id, version),
+                    self._store.records(run.id),
+                )
             except ScoreDataError as error:
                 raise _unreadable_scores(run.id, error) from error
-        return RunDetail(run, self.queue_positions().get(run.id), version, status, metrics)
+        return RunDetail(
+            run, self.queue_positions().get(run.id), version, status, metrics
+        )
 
     def questions(self, run_id: int) -> QuestionsView:
         """Spec A9: one entry per stored record."""
@@ -161,11 +191,20 @@ class EvalService:
         version = self._scorer_version()
         status = self._metrics_status(run, version)
         items = self._golden_items_for(run)
-        rows = {row.question_id: row for row in self._store.scores(run.id, version)} if status == "current" else {}
+        rows = (
+            {row.question_id: row for row in self._store.scores(run.id, version)}
+            if status == "current"
+            else {}
+        )
         records = self._store.records(run.id)  # question_id order
         if items is not None:
             order = {item_id: index for index, item_id in enumerate(items)}
-            records.sort(key=lambda record: (order.get(record.question_id, len(order)), record.question_id))
+            records.sort(
+                key=lambda record: (
+                    order.get(record.question_id, len(order)),
+                    record.question_id,
+                )
+            )
         entries = []
         for record in records:
             row = rows.get(record.question_id)
@@ -182,8 +221,12 @@ class EvalService:
         exist in run history, by name (S20)."""
         latest = self._store.latest_complete_by_recipe()
         configured = self._config.recipes
-        with ThreadPoolExecutor(max_workers=max(1, len(configured)), thread_name_prefix="probe") as pool:
-            probes = list(pool.map(lambda recipe: _probe(probers[recipe.name]), configured))
+        with ThreadPoolExecutor(
+            max_workers=max(1, len(configured)), thread_name_prefix="probe"
+        ) as pool:
+            probes = list(
+                pool.map(lambda recipe: _probe(probers[recipe.name]), configured)
+            )
         entries = [
             recipe_entry(recipe.name, recipe.endpoint, probe, latest.get(recipe.name))
             for recipe, probe in zip(configured, probes, strict=True)

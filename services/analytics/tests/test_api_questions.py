@@ -19,21 +19,33 @@ def test_p1_complete_run_in_golden_order_with_contexts_and_scores(tmp_path):
     conn = raw(env.store)
     conn.execute(
         "UPDATE record SET contexts_json = ? WHERE run_id = ? AND question_id = ?",
-        ('[{"rank":1,"text":"chunk","doc_hash":"ab","score":0.71}]', run.id, env.ids[0]),
+        (
+            '[{"rank":1,"text":"chunk","doc_hash":"ab","score":0.71}]',
+            run.id,
+            env.ids[0],
+        ),
     )
     conn.close()
     env.store.transition(run.id, RunStatus.COLLECTING, RunStatus.SCORING)
     from analytics.score import Scorer
 
-    Scorer(env.store, env.config.matcher.tau).score(env.store.get_run(run.id), env.golden.items)
+    Scorer(env.store, env.config.matcher.tau).score(
+        env.store.get_run(run.id), env.golden.items
+    )
     env.store.transition(run.id, RunStatus.SCORING, RunStatus.COMPLETE)
     body = questions(env, run.id).json()
-    assert (body["run_id"], body["metrics_status"], body["golden_available"]) == (run.id, "current", True)
+    assert (body["run_id"], body["metrics_status"], body["golden_available"]) == (
+        run.id,
+        "current",
+        True,
+    )
     assert [q["id"] for q in body["questions"]] == env.ids
     first = body["questions"][0]
     assert first["question"] == "question q-001?"
     assert first["type"] == "single_fact"
-    assert first["contexts"] == [{"rank": 1, "text": "chunk", "doc_hash": "ab", "score": 0.71}]
+    assert first["contexts"] == [
+        {"rank": 1, "text": "chunk", "doc_hash": "ab", "score": 0.71}
+    ]
     assert set(first["scores"]["hit"]) == {"1", "3", "5", "10"}
     assert set(first["scores"]["coverage"]) == {"1", "3", "5", "10"}
     assert {"first_hit_rank", "rr"} <= set(first["scores"])

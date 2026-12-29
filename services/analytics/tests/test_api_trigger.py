@@ -24,7 +24,11 @@ def test_t1_trigger_on_an_empty_store_answers_202_preparing(tmp_path):
         response = post_run(client)
     assert response.status_code == 202
     body = response.json()
-    assert (body["status"], body["created"], body["queue_position"]) == ("PREPARING", True, None)
+    assert (body["status"], body["created"], body["queue_position"]) == (
+        "PREPARING",
+        True,
+        None,
+    )
     assert body["preparing_started_at"] is not None
     assert executor.wakes == 1
 
@@ -57,7 +61,10 @@ def test_t4_unknown_recipe_is_404_and_writes_nothing(tmp_path):
     executor = FakeExecutor()
     with client_for(make_deps(env, executor)) as client:
         response = post_run(client, "Z")
-    assert (response.status_code, response.json()) == (404, {"detail": "recipe not configured: Z"})
+    assert (response.status_code, response.json()) == (
+        404,
+        {"detail": "recipe not configured: Z"},
+    )
     assert env.store.list_runs() == []
     assert executor.wakes == 0
 
@@ -79,7 +86,10 @@ def test_t6_drafts_present_is_409_and_an_empty_drafts_file_is_fine(tmp_path):
         refused = post_run(client)
         drafts_path(env).write_text(" \n", encoding="utf-8")
         accepted = post_run(client)
-    assert (refused.status_code, refused.json()) == (409, {"detail": "golden set invalid: drafts file holds 2 items"})
+    assert (refused.status_code, refused.json()) == (
+        409,
+        {"detail": "golden set invalid: drafts file holds 2 items"},
+    )
     assert accepted.status_code == 202
 
 
@@ -104,7 +114,9 @@ def test_t8_identity_on_the_row(tmp_path):
     assert body["recipe"] == "A"
 
 
-@pytest.mark.parametrize("kwargs", [{}, {"json": {}}, {"json": {"recipe": ""}}, {"json": {"recipe": 5}}])
+@pytest.mark.parametrize(
+    "kwargs", [{}, {"json": {}}, {"json": {"recipe": ""}}, {"json": {"recipe": 5}}]
+)
 def test_t9_missing_or_empty_recipe_is_422(tmp_path, kwargs):
     env = make_env(tmp_path)
     with client_for(make_deps(env)) as client:
@@ -120,7 +132,10 @@ def test_c1_cancel_of_a_queued_run(tmp_path):
     with client_for(make_deps(env)) as client:
         response = client.post(f"/runs/{queued.id}/cancel")
         after = client.get(f"/runs/{queued.id}")
-    assert (response.status_code, response.json()) == (200, {"id": queued.id, "cancelled": True})
+    assert (response.status_code, response.json()) == (
+        200,
+        {"id": queued.id, "cancelled": True},
+    )
     assert after.status_code == 404
 
 
@@ -131,7 +146,9 @@ def test_c2_cancel_of_an_active_or_terminal_run_is_409(tmp_path, status):
     with client_for(make_deps(env)) as client:
         response = client.post(f"/runs/{run.id}/cancel")
     assert response.status_code == 409
-    assert response.json() == {"detail": f"run {run.id} is {status.value}; only QUEUED runs can be cancelled"}
+    assert response.json() == {
+        "detail": f"run {run.id} is {status.value}; only QUEUED runs can be cancelled"
+    }
 
 
 def test_c3_cancel_of_an_unknown_run_and_a_second_cancel_are_404(tmp_path):
@@ -142,5 +159,8 @@ def test_c3_cancel_of_an_unknown_run_and_a_second_cancel_are_404(tmp_path):
         assert client.post(f"/runs/{queued.id}/cancel").status_code == 200
         second = client.post(f"/runs/{queued.id}/cancel")
         unknown = client.post("/runs/999/cancel")
-    assert (second.status_code, second.json()) == (404, {"detail": f"run {queued.id} not found"})
+    assert (second.status_code, second.json()) == (
+        404,
+        {"detail": f"run {queued.id} not found"},
+    )
     assert unknown.status_code == 404

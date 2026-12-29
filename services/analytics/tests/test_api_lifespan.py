@@ -21,7 +21,9 @@ def test_s1_rescore_runs_before_the_executor_starts_and_both_before_serving(tmp_
     events: list[str] = []
     executor = FakeExecutor(events)
     probers = {"A": FakeProber()}
-    deps = make_deps(env, executor, probers=probers, rescore=lambda: events.append("rescore"))
+    deps = make_deps(
+        env, executor, probers=probers, rescore=lambda: events.append("rescore")
+    )
     with client_for(deps) as client:
         assert events == ["rescore", "executor.start"]
         assert client.get("/healthz").status_code == 200
@@ -34,19 +36,29 @@ def test_s2_invalid_golden_at_start_skips_rescore_and_still_serves(tmp_path, cap
     env = make_env(tmp_path)
     env.paths.golden.write_text("not json\n", encoding="utf-8")
     executor = FakeExecutor()
-    rescore = functools.partial(rescore_on_start, env.store, env.paths.golden, env.config.matcher.tau)
+    rescore = functools.partial(
+        rescore_on_start, env.store, env.paths.golden, env.config.matcher.tau
+    )
     with caplog.at_level(logging.WARNING, logger="analytics.api.service"):
         with client_for(make_deps(env, executor, rescore=rescore)) as client:
             assert client.get("/runs").status_code == 200
     assert "executor.start" in executor.events
-    assert any("re-score skipped" in r.getMessage() for r in caplog.records if r.levelno == logging.WARNING)
+    assert any(
+        "re-score skipped" in r.getMessage()
+        for r in caplog.records
+        if r.levelno == logging.WARNING
+    )
 
 
-def test_s3_complete_runs_missing_current_scores_are_rescored_before_the_first_read(tmp_path):
+def test_s3_complete_runs_missing_current_scores_are_rescored_before_the_first_read(
+    tmp_path,
+):
     env = make_env(tmp_path)
     run = drive(env, RunStatus.COMPLETE, score=False)
     assert env.store.scores(run.id, scorer_version(env.config.matcher.tau)) == []
-    rescore = functools.partial(rescore_on_start, env.store, env.paths.golden, env.config.matcher.tau)
+    rescore = functools.partial(
+        rescore_on_start, env.store, env.paths.golden, env.config.matcher.tau
+    )
     with client_for(make_deps(env, rescore=rescore)) as client:
         body = client.get(f"/runs/{run.id}").json()
     assert body["metrics_status"] == "current"
@@ -59,7 +71,8 @@ def test_s4_executor_still_busy_at_shutdown_logs_a_warning(tmp_path, caplog):
         with client_for(make_deps(env, FakeExecutor(stop_result=False))):
             pass
     assert any(
-        r.levelno == logging.WARNING and "resumes on the next start" in r.getMessage() for r in caplog.records
+        r.levelno == logging.WARNING and "resumes on the next start" in r.getMessage()
+        for r in caplog.records
     )
 
 
@@ -91,4 +104,8 @@ def test_r5_real_recipe_clients_probe_the_grpc_fake(tmp_path, fake):
     deps = dataclasses.replace(make_deps(env), open_probers=clients_from_config)
     with client_for(deps) as client:
         (entry,) = client.get("/recipes").json()["recipes"]
-    assert (entry["reachable"], entry["fingerprint"], entry["endpoint"]) == (True, "fp-a", fake.target)
+    assert (entry["reachable"], entry["fingerprint"], entry["endpoint"]) == (
+        True,
+        "fp-a",
+        fake.target,
+    )

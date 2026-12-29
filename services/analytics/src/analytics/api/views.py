@@ -72,7 +72,9 @@ def metrics_view(metrics: RunMetrics) -> dict[str, Any]:
     }
 
 
-def parse_contexts(run_id: int, question_id: str, contexts_json: str | None) -> list[dict[str, Any]] | None:
+def parse_contexts(
+    run_id: int, question_id: str, contexts_json: str | None
+) -> list[dict[str, Any]] | None:
     if contexts_json is None:
         return None
     try:
@@ -116,5 +118,9 @@ def recipe_entry(
         "probe_error": None if probe is None else probe.error,
         "latest_complete_run": None
         if latest is None
-        else {"id": latest.id, "finished_at": _ts(latest.finished_at), "fingerprint": latest.fingerprint},
+        else {
+            "id": latest.id,
+            "finished_at": _ts(latest.finished_at),
+            "fingerprint": latest.fingerprint,
+        },
     }

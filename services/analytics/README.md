@@ -1,7 +1,7 @@
 # analytics
 
-Golden-set tools for the RAG eval (corpus manifest, matcher, golden schema, `lint`). Slice 1b
-grows this package into the analytics service; it does not get a second package.
+Golden-set tools for the RAG eval (corpus manifest, matcher, golden schema, `lint`) and the eval
+analytics service (`analytics serve`, epic 3). One package for both.
 
 ## Run
 
@@ -86,6 +86,8 @@ values; the compose image gets its own copy.
 | `[minio]` | `endpoint` (`host:port`, never the browser-facing `public_url`), `secure`, `ingestion_bucket` |
 | `[redis]` | `host`, `port` |
 | `[[recipes]]` | one per recipe: `name` (`[A-Za-z0-9][A-Za-z0-9_-]{0,63}`, unique), `endpoint` (gRPC `host:port`), `stream`, `stream_max_len` |
+| `[store]` | `path` (SQLite file, resolved against the folder of `analytics.toml`; the shipped `data/analytics.db` is git-ignored) |
+| `[api]` | `host`, `port` (shipped `127.0.0.1:8090`; center has 8080), `shutdown_timeout_s` (bound on stopping the executor) |
 
 MinIO credentials never go in the file (the loader rejects `access_key`, `secret_key` and
 `password`). The service reads `ANALYTICS_MINIO_ACCESS_KEY` and `ANALYTICS_MINIO_SECRET_KEY`
@@ -169,6 +171,51 @@ Integration tests (`-m integration`, off by default) need `REDIS_URL` plus `MINI
 ```
 REDIS_URL=redis://localhost:6379/0 ../../scripts/with-throwaway-minio.sh uv run pytest -m integration -rs
 ```
+
+## Running the service (epic 3 #8)
+
+```
+cd services/analytics
+export ANALYTICS_MINIO_ACCESS_KEY=... ANALYTICS_MINIO_SECRET_KEY=...   # the compose dev MinIO's
+uv run analytics serve            # --config PATH for another analytics.toml
+```
+
+Run it from the repo or anywhere below it: it finds `evals/` above the current folder. Start
+order: load config and credentials, resolve `analytics_sha` (`ANALYTICS_SHA` if set, else
+`git rev-parse --short HEAD` with `-dirty` when the tree has changes, else `unknown`), migrate the
+store, then, before uvicorn opens the port, re-score `COMPLETE` runs that lack rows for the current
+scorer version and start the run executor. Any setup error exits 2 before the port is bound. One
+process, one worker: SQLite has one writer. On shutdown the executor gets `shutdown_timeout_s` to
+stop; a run still in a stage resumes on the next start. The API is unauthenticated and lab-only.
+
+| Endpoint | Answer |
+|---|---|
+| `POST /runs {"recipe": "A"}` | `202` run view plus `created`: `PREPARING` when nothing is active, else `QUEUED` with `queue_position`; a recipe with a queued run gets that run back (`created: false`). `404` for a recipe not in the config; `409` when the golden set does not load, the drafts file holds items, or the manifest does not load |
+| `POST /runs/{id}/cancel` | `200 {"id", "cancelled": true}` for a `QUEUED` run (the row is deleted); `409` for any other status; `404` for an unknown or already cancelled run |
+| `GET /recipes` | configured recipes (live probe, in parallel: `reachable`, `fingerprint`, `probe_error`) and recipes only in run history (`configured: false`), each with its latest `COMPLETE` run |
+| `GET /runs?recipe=` | run history, newest first, no metrics |
+| `GET /runs/{id}` | run view plus `scorer_version`, `metrics_status` (`current`, `stale`: rows only under older versions, `none`) and `metrics` (only when `current`) |
+| `GET /runs/{id}/questions` | one entry per record: contexts, error, latency, per-k hit and coverage (when `current`); question text only when the golden set on disk is the run's version |
+| `GET /healthz` | `200 {"status": "ok"}` once start-up is done |
+| `GET /docs`, `/openapi.json` | FastAPI's OpenAPI document |
+
+Errors are `{"detail": "..."}`. `failure_reason` is returned as stored and can name an internal
+`host:port`.
+
+Slice 1b acceptance by hand, against the compose stack (`GROQ_API_KEY="$GROQ" make stack` from the
+main checkout):
+
+```
+post() { curl -s -XPOST -H content-type:application/json "$@"; echo; }   # a function: zsh does not word-split $VAR
+post localhost:8090/runs -d '{"recipe":"A"}'    # run 1: PREPARING, created: true
+post localhost:8090/runs -d '{"recipe":"A"}'    # run 2: QUEUED, queue_position 1 (run 1 is active)
+post localhost:8090/runs -d '{"recipe":"A"}'    # run 2 again, created: false
+post localhost:8090/runs/2/cancel               # removes run 2
+curl -s localhost:8090/runs/1 | jq '{status, progress, failure_reason, metrics_status, metrics}'
+curl -s localhost:8090/runs/1/questions | jq '.questions[] | {id, error, hit: .scores.hit}'
+```
+
+Two `COMPLETE` runs on an unchanged recipe must show identical `metrics` (the 1b criterion).
 
 ## Matcher
 

@@ -14,6 +14,7 @@ from contextlib import contextmanager
 from executor_fakes import Env, write_records
 from fastapi.testclient import TestClient
 
+from analytics.api.app import ApiDeps, create_app
 from analytics.api.service import EvalService
 from analytics.paths import DRAFTS_NAME
 from analytics.recipe_client import RecipeError
@@ -26,7 +27,9 @@ SHA = "sha-test"
 class FakeExecutor:
     """Records start / wake / stop. `events` is shared with a recorder so tests can check order."""
 
-    def __init__(self, events: list[str] | None = None, stop_result: bool = True) -> None:
+    def __init__(
+        self, events: list[str] | None = None, stop_result: bool = True
+    ) -> None:
         self.events = events if events is not None else []
         self.stop_result = stop_result
         self.wakes = 0
@@ -45,7 +48,12 @@ class FakeExecutor:
 
 
 class FakeProber:
-    def __init__(self, fingerprint: str | None = "fp-live", error: RecipeError | None = None, delay_s: float = 0) -> None:
+    def __init__(
+        self,
+        fingerprint: str | None = "fp-live",
+        error: RecipeError | None = None,
+        delay_s: float = 0,
+    ) -> None:
         self.fingerprint, self.error, self.delay_s = fingerprint, error, delay_s
         self.closed = 0
         self.calls = 0
@@ -68,7 +76,9 @@ def drafts_path(env: Env):
 
 
 def make_service(env: Env, executor: FakeExecutor | None = None) -> EvalService:
-    return EvalService(env.store, env.config, env.paths, executor or FakeExecutor(), SHA)
+    return EvalService(
+        env.store, env.config, env.paths, executor or FakeExecutor(), SHA
+    )
 
 
 def make_deps(
@@ -76,10 +86,12 @@ def make_deps(
     executor: FakeExecutor | None = None,
     probers: Mapping[str, FakeProber] | None = None,
     rescore=None,
-) -> "ApiDeps":
-    from analytics.api.app import ApiDeps
-
-    opened = dict(probers) if probers is not None else {r.name: FakeProber() for r in env.config.recipes}
+) -> ApiDeps:
+    opened = (
+        dict(probers)
+        if probers is not None
+        else {r.name: FakeProber() for r in env.config.recipes}
+    )
     return ApiDeps(
         store=env.store,
         config=env.config,
@@ -92,25 +104,33 @@ def make_deps(
 
 
 @contextmanager
-def client_for(deps: "ApiDeps"):
-    from analytics.api.app import create_app
-
+def client_for(deps: ApiDeps):
     with TestClient(create_app(deps)) as client:
         yield client
 
 
-def drive(env: Env, status: RunStatus, recipe: str = "A", errors: Sequence[str] = (), score: bool = True) -> Run:
+def drive(
+    env: Env,
+    status: RunStatus,
+    recipe: str = "A",
+    errors: Sequence[str] = (),
+    score: bool = True,
+) -> Run:
     """A run of `recipe` taken to `status` with every golden item recorded (errors for `errors`)
     and, from SCORING on, scored by the real Scorer under the env's tau."""
     run = env.enqueue(recipe)
     if status is RunStatus.QUEUED:
         return run
     promoted = env.store.promote_oldest()
-    assert promoted is not None and promoted.id == run.id, "another run is queued or active"
+    assert promoted is not None and promoted.id == run.id, (
+        "another run is queued or active"
+    )
     if status is RunStatus.PREPARING:
         return promoted
     if status is RunStatus.FAILED:
-        assert env.store.transition(run.id, RunStatus.PREPARING, RunStatus.FAILED, failure_reason="boom")
+        assert env.store.transition(
+            run.id, RunStatus.PREPARING, RunStatus.FAILED, failure_reason="boom"
+        )
         return current(env, run)
     assert env.store.transition(run.id, RunStatus.PREPARING, RunStatus.COLLECTING)
     write_records(env.store, current(env, run), env.ids, errors)
@@ -118,13 +138,20 @@ def drive(env: Env, status: RunStatus, recipe: str = "A", errors: Sequence[str] 
         return current(env, run)
     assert env.store.transition(run.id, RunStatus.COLLECTING, RunStatus.SCORING)
     if score:
-        assert isinstance(Scorer(env.store, env.config.matcher.tau).score(current(env, run), env.golden.items), Scored)
+        assert isinstance(
+            Scorer(env.store, env.config.matcher.tau).score(
+                current(env, run), env.golden.items
+            ),
+            Scored,
+        )
     if status is RunStatus.SCORING:
         return current(env, run)
     if status is RunStatus.COMPLETE:
         assert env.store.transition(run.id, RunStatus.SCORING, RunStatus.COMPLETE)
     else:
-        assert env.store.transition(run.id, RunStatus.SCORING, status, failure_reason=f"{len(errors)} errored")
+        assert env.store.transition(
+            run.id, RunStatus.SCORING, status, failure_reason=f"{len(errors)} errored"
+        )
     return current(env, run)
 
 

@@ -47,7 +47,9 @@ class TriggerRequest(BaseModel):
 
 
 def create_app(deps: ApiDeps) -> FastAPI:
-    service = EvalService(deps.store, deps.config, deps.paths, deps.executor, deps.analytics_sha)
+    service = EvalService(
+        deps.store, deps.config, deps.paths, deps.executor, deps.analytics_sha
+    )
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -73,7 +75,9 @@ def create_app(deps: ApiDeps) -> FastAPI:
 
     @app.exception_handler(ApiError)
     async def api_error(request: Request, error: ApiError) -> JSONResponse:
-        return JSONResponse(status_code=_STATUS[type(error)], content={"detail": error.message})
+        return JSONResponse(
+            status_code=_STATUS[type(error)], content={"detail": error.message}
+        )
 
     @app.get("/healthz")
     def healthz() -> dict[str, str]:
@@ -82,7 +86,10 @@ def create_app(deps: ApiDeps) -> FastAPI:
     @app.post("/runs", status_code=202)
     def trigger(request: TriggerRequest) -> dict[str, Any]:
         result = service.trigger(request.recipe)
-        return {**run_view(result.run, result.queue_position), "created": result.created}
+        return {
+            **run_view(result.run, result.queue_position),
+            "created": result.created,
+        }
 
     @app.post("/runs/{run_id}/cancel")
     def cancel(run_id: int) -> dict[str, Any]:
@@ -95,7 +102,12 @@ def create_app(deps: ApiDeps) -> FastAPI:
 
     @app.get("/runs")
     def list_runs(recipe: str | None = None) -> dict[str, Any]:
-        return {"runs": [run_view(item.run, item.queue_position) for item in service.list_runs(recipe)]}
+        return {
+            "runs": [
+                run_view(item.run, item.queue_position)
+                for item in service.list_runs(recipe)
+            ]
+        }
 
     @app.get("/runs/{run_id}")
     def get_run(run_id: int) -> dict[str, Any]:

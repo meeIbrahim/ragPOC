@@ -21,7 +21,12 @@ def test_r1_configured_recipes_in_config_order_with_live_fingerprints(tmp_path):
     entries = recipes(env, {"A": FakeProber("fp-a"), "B": FakeProber("fp-b")})
     assert [e["name"] for e in entries] == ["A", "B"]
     a, b = entries
-    assert (a["configured"], a["endpoint"], a["reachable"], a["fingerprint"]) == (True, "localhost:50051", True, "fp-a")
+    assert (a["configured"], a["endpoint"], a["reachable"], a["fingerprint"]) == (
+        True,
+        "localhost:50051",
+        True,
+        "fp-a",
+    )
     assert a["latest_complete_run"] is None
     assert b["latest_complete_run"]["id"] == complete.id
 
@@ -31,7 +36,11 @@ def test_r2_one_unreachable_recipe_does_not_hide_the_other(tmp_path):
     env.add_recipe("B", "localhost:50052")
     down = RecipeUnreachable("A", "UNAVAILABLE", "failed to connect")
     a, b = recipes(env, {"A": FakeProber(error=down), "B": FakeProber("fp-b")})
-    assert (a["reachable"], a["fingerprint"], a["probe_error"]) == (False, None, str(down))
+    assert (a["reachable"], a["fingerprint"], a["probe_error"]) == (
+        False,
+        None,
+        str(down),
+    )
     assert (b["reachable"], b["fingerprint"], b["probe_error"]) == (True, "fp-b", None)
 
 
@@ -60,9 +69,17 @@ def test_r4_retired_recipe_is_listed_and_its_runs_stay_readable(tmp_path):
         trigger = client.post("/runs", json={"recipe": "old-B"})
     assert [e["name"] for e in entries] == ["A", "old-B"]
     old = entries[1]
-    assert (old["configured"], old["endpoint"], old["reachable"], old["fingerprint"]) == (False, None, None, None)
+    assert (
+        old["configured"],
+        old["endpoint"],
+        old["reachable"],
+        old["fingerprint"],
+    ) == (False, None, None, None)
     assert old["latest_complete_run"]["id"] == retired.id
     assert (run.status_code, run.json()["metrics_status"]) == (200, "current")
     assert per_question.status_code == 200
     assert [r["id"] for r in listed.json()["runs"]] == [retired.id]
-    assert (trigger.status_code, trigger.json()) == (404, {"detail": "recipe not configured: old-B"})
+    assert (trigger.status_code, trigger.json()) == (
+        404,
+        {"detail": "recipe not configured: old-B"},
+    )

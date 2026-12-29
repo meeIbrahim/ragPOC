@@ -58,7 +58,12 @@ def test_run_view_fields_and_timestamp_form():
 
 
 def test_run_view_without_progress_and_with_a_queue_position():
-    run = make_run(status=RunStatus.QUEUED, fingerprint=None, progress_indexed=None, progress_total=None)
+    run = make_run(
+        status=RunStatus.QUEUED,
+        fingerprint=None,
+        progress_indexed=None,
+        progress_total=None,
+    )
     view = run_view(run, queue_position=2)
     assert view["progress"] is None
     assert view["queue_position"] == 2
@@ -67,7 +72,9 @@ def test_run_view_without_progress_and_with_a_queue_position():
 
 def test_run_view_failure_reason_is_returned_as_stored():
     reason = "recipe unreachable: A (UNAVAILABLE): failed to connect to all addresses; last error: rag-server:50051"
-    view = run_view(make_run(status=RunStatus.FAILED, failure_reason=reason), queue_position=None)
+    view = run_view(
+        make_run(status=RunStatus.FAILED, failure_reason=reason), queue_position=None
+    )
     assert view["failure_reason"] == reason  # D1
 
 
@@ -92,7 +99,9 @@ def test_metrics_view_maps_run_metrics_one_to_one():
 
 
 def test_m4_nothing_scored_gives_null_retrieval_metrics_not_zero():
-    view = metrics_view(summarize(make_run(), [], [record("q1"), record("q2", error="boom")]))
+    view = metrics_view(
+        summarize(make_run(), [], [record("q1"), record("q2", error="boom")])
+    )
     assert view["scored"] == 0
     assert view["recall_at"] is None
     assert view["mrr"] is None
@@ -102,13 +111,17 @@ def test_m4_nothing_scored_gives_null_retrieval_metrics_not_zero():
 
 def test_parse_contexts_returns_the_stored_list():
     stored = '[{"rank":1,"text":"a","doc_hash":"h","score":0.5}]'
-    assert parse_contexts(7, "q1", stored) == [{"rank": 1, "text": "a", "doc_hash": "h", "score": 0.5}]
+    assert parse_contexts(7, "q1", stored) == [
+        {"rank": 1, "text": "a", "doc_hash": "h", "score": 0.5}
+    ]
     assert parse_contexts(7, "q1", None) is None
 
 
 @pytest.mark.parametrize("stored", ["not json", '{"rank":1}', "[1, 2]"])
 def test_parse_contexts_rejects_malformed_data_naming_the_run(stored):
-    with pytest.raises(StoredDataUnreadable, match="stored records unreadable for run 7: question q1"):
+    with pytest.raises(
+        StoredDataUnreadable, match="stored records unreadable for run 7: question q1"
+    ):
         parse_contexts(7, "q1", stored)
 
 
@@ -142,7 +155,9 @@ def test_question_entry_with_golden_item_and_scores():
 
 
 def test_question_entry_without_golden_item_or_scores():
-    entry = question_entry(7, stored("q2", None, error="recipe call failed"), None, None)
+    entry = question_entry(
+        7, stored("q2", None, error="recipe call failed"), None, None
+    )
     assert entry["question"] is None
     assert entry["type"] is None
     assert entry["contexts"] is None
@@ -152,7 +167,9 @@ def test_question_entry_without_golden_item_or_scores():
 
 def test_recipe_entry_configured_and_history_only():
     latest = make_run(id=5, fingerprint="9d1e")
-    entry = recipe_entry("A", "localhost:50051", ProbeResult(True, "9d1e", None), latest)
+    entry = recipe_entry(
+        "A", "localhost:50051", ProbeResult(True, "9d1e", None), latest
+    )
     assert entry == {
         "name": "A",
         "configured": True,
@@ -160,7 +177,11 @@ def test_recipe_entry_configured_and_history_only():
         "reachable": True,
         "fingerprint": "9d1e",
         "probe_error": None,
-        "latest_complete_run": {"id": 5, "finished_at": entry["latest_complete_run"]["finished_at"], "fingerprint": "9d1e"},
+        "latest_complete_run": {
+            "id": 5,
+            "finished_at": entry["latest_complete_run"]["finished_at"],
+            "fingerprint": "9d1e",
+        },
     }
     assert TS.match(entry["latest_complete_run"]["finished_at"])
     retired = recipe_entry("old-B", None, None, None)
@@ -176,5 +197,11 @@ def test_recipe_entry_configured_and_history_only():
 
 
 def test_recipe_entry_unreachable():
-    entry = recipe_entry("A", "localhost:50051", ProbeResult(False, None, "recipe unreachable"), None)
-    assert (entry["reachable"], entry["fingerprint"], entry["probe_error"]) == (False, None, "recipe unreachable")
+    entry = recipe_entry(
+        "A", "localhost:50051", ProbeResult(False, None, "recipe unreachable"), None
+    )
+    assert (entry["reachable"], entry["fingerprint"], entry["probe_error"]) == (
+        False,
+        None,
+        "recipe unreachable",
+    )
