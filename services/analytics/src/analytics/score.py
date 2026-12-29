@@ -252,6 +252,10 @@ def _parse_row(run_id: int, row: ScoreRow, ks: tuple[int, ...]) -> dict[str, Any
     for key in ("hit", "coverage"):
         if not isinstance(metrics.get(key), dict) or set(metrics[key]) != expected:
             raise bad(f"has {key} for ks other than {list(ks)}")
+    rank = metrics.get("first_hit_rank", False)
+    # /compare reads the rank (epic 3 #11); bool is an int subclass but never a rank.
+    if rank is not None and (not isinstance(rank, int) or isinstance(rank, bool)):
+        raise bad("has no integer or null first_hit_rank")
     return metrics
 
 

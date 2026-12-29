@@ -1,4 +1,4 @@
-"""The analytics HTTP API (epic 3 #8; PRD 6.6 minus /compare, which is #11).
+"""The analytics HTTP API (epic 3 #8 and #11; PRD 6.6).
 
 Routes are thin (plan PD1): parse, call EvalService, map its errors. Every route is a plain `def`,
 so FastAPI runs it in its thread pool: the store and the recipe probe block (PD2).
@@ -135,5 +135,9 @@ def create_app(deps: ApiDeps) -> FastAPI:
             "golden_available": view.golden_available,
             "questions": view.questions,
         }
+
+    @app.get("/compare")
+    def compare(a: int, b: int) -> dict[str, Any]:
+        return service.compare(a, b)
 
     return app
