@@ -17,6 +17,7 @@ from typing import Any, Literal, Protocol
 
 from analytics.api.errors import Conflict, NotFound, StoredDataUnreadable
 from analytics.api.views import ProbeResult, question_entry, recipe_entry
+from analytics.compare import Side, build_comparison
 from analytics.config import Config
 from analytics.errors import SetupError
 from analytics.executor import EvalPaths, golden_invalid_reason, manifest_invalid_reason
@@ -85,6 +86,9 @@ class QuestionsView:
     golden_available: bool
     questions: list[dict[str, Any]]
 
+
+# Fields two runs must share to be compared (spec A5 step 4), in the order a refusal names them.
+_PAIR_FIELDS = ("golden_version", "corpus_hash", "k")
 
 # SQLite INTEGER is signed 64-bit: a larger Python int raises OverflowError before the query runs.
 SQLITE_MAX_INT = 2**63 - 1
@@ -242,6 +246,46 @@ class EvalService:
             if name not in names
         )
         return entries
+
+    def compare(self, a_id: int, b_id: int) -> dict[str, Any]:
+        """Spec A5, plan PD6: the checks run in this order, `a` before `b` at each step."""
+        runs = (self._run(a_id), self._run(b_id))
+        for run in runs:
+            if run.status is not RunStatus.COMPLETE:
+                raise Conflict(
+                    f"run {run.id} is {run.status.value}; only COMPLETE runs are compared"
+                )
+        run_a, run_b = runs
+        differing = [
+            f"{field} differs ({getattr(run_a, field)} vs {getattr(run_b, field)})"
+            for field in _PAIR_FIELDS
+            if getattr(run_a, field) != getattr(run_b, field)
+        ]
+        if differing:
+            raise Conflict(f"runs are not comparable: {'; '.join(differing)}")
+        version = self._scorer_version()
+        for run in runs:
+            # D2: no fallback to an older or shared version (Decision 8).
+            if version not in self._store.scorer_versions(run.id):
+                raise Conflict(
+                    f"run {run.id} has no scores under the current scorer version {version}"
+                )
+        side_a, side_b = (
+            Side(run, self._store.scores(run.id, version), self._store.records(run.id))
+            for run in runs
+        )
+        try:
+            return build_comparison(
+                side_a,
+                side_b,
+                scorer_version=version,
+                # Both runs share the golden version, so one lookup serves both (PD4).
+                items=self._golden_items_for(run_a),
+            )
+        except ScoreDataError as error:
+            raise StoredDataUnreadable(
+                f"stored scores unreadable for runs {run_a.id}, {run_b.id}: {error}"
+            ) from error
 
     # --- read helpers ---
 
