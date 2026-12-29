@@ -27,10 +27,12 @@ dev = [
 golden = [
     "rag-service",
 ]
-# Test-only references (E4): ranx checks Recall@k and MRR on fixtures. It pulls numba, so the
-# runtime image builds without this group and runtime code never imports it (test_score_imports).
+# Test-only references (E4): ranx checks Recall@k and MRR on fixtures, scipy checks the exact
+# McNemar p-value (#11). ranx pulls numba, so the runtime image builds without this group and
+# runtime code never imports either (test_score_imports).
 parity = [
     "ranx>=0.3.21",
+    "scipy>=1.18.1",
 ]
 
 [tool.uv]

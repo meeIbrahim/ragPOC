@@ -37,6 +37,7 @@ golden = [
 ]
 parity = [
     { name = "ranx" },
+    { name = "scipy" },
 ]
 
 [package.metadata]
@@ -56,7 +57,10 @@ dev = [
     { name = "pytest", specifier = ">=8.4.2" },
 ]
 golden = [{ name = "rag-service", editable = "../rag-service" }]
-parity = [{ name = "ranx", specifier = ">=0.3.21" }]
+parity = [
+    { name = "ranx", specifier = ">=0.3.21" },
+    { name = "scipy", specifier = ">=1.18.1" },
+]
 
 [[package]]
 name = "annotated-doc"
