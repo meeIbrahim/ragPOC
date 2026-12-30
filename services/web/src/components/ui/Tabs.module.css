@@ -1,0 +1,28 @@
+.list {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.tab {
+  min-height: var(--size-control);
+  padding: 0 var(--space-3);
+  border: 0;
+  border-bottom: var(--border-tab) solid transparent;
+  background: none;
+  font: var(--text-body-strong);
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color var(--duration-fast) var(--ease-out), border-color var(--duration-fast) var(--ease-out);
+}
+
+.tab:hover {
+  color: var(--color-text);
+}
+
+/* Navigation, not selection: --color-text, never amber (design §2.1). */
+.tab[aria-selected="true"] {
+  color: var(--color-text);
+  border-bottom-color: var(--color-text);
+}

@@ -141,6 +141,7 @@ Dark UI: depth comes from surface steps and borders, not shadows. Only floating 
 | `--size-control` | 32px | Minimum height of buttons, inputs, chips |
 | `--bar-selected` | 3px | Selected-row left bar width (`accent`) |
 | `--border-dragover` | 2px | Drop zone border width while dragging (`text` color) |
+| `--border-tab` | 2px | Selected tab underline width (`text` color; added 2026-12-30, `rag-eval-ui`) |
 | `--size-docs-panel` | 360px | Documents panel width (added 2026-11-19, plan review N2) |
 | `--size-answer-max` | 760px | Answer column max width |
 | `--size-app-min` | 1280px | Page minimum width; below it the page scrolls horizontally |
@@ -217,6 +218,7 @@ Dark UI: depth comes from surface steps and borders, not shadows. Only floating 
   --size-control: 32px;
   --bar-selected: 3px;
   --border-dragover: 2px;
+  --border-tab: 2px;
   --size-docs-panel: 360px;
   --size-answer-max: 760px;
   --size-app-min: 1280px;

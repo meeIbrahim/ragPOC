@@ -1,12 +1,16 @@
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { useState } from "react";
 import { TOAST_TIMEOUT_MS } from "../../limits";
 import { Button } from "./Button";
 import { InlineError } from "./InlineError";
 import { LiveRegionProvider, useAnnounce } from "./LiveRegion";
+import { RefreshStatus } from "./RefreshStatus";
+import { ServiceUnavailable } from "./ServiceUnavailable";
 import { Skeleton } from "./Skeleton";
 import { StatusBadge } from "./StatusBadge";
+import { Tabs } from "./Tabs";
 import { ToastProvider, useToast } from "./Toast";
 
 afterEach(() => {
@@ -126,5 +130,113 @@ describe("LiveRegion", () => {
     const first = region.firstElementChild;
     await user.click(screen.getByRole("button", { name: "say" }));
     expect(region.firstElementChild, "a repeat must replace the node so it is read again").not.toBe(first);
+  });
+});
+
+describe("Tabs (T2)", () => {
+  const tabs = [
+    { id: "ask", label: "Ask" },
+    { id: "eval", label: "Evaluation" },
+    { id: "third", label: "Third" },
+  ];
+
+  function Harness({ onSelect }: { onSelect?: (id: string) => void }) {
+    const [selected, setSelected] = useState("ask");
+    return (
+      <Tabs
+        label="Views"
+        tabs={tabs}
+        selected={selected}
+        onSelect={(id) => {
+          onSelect?.(id);
+          setSelected(id);
+        }}
+      />
+    );
+  }
+
+  test("a labelled tablist; the selected tab is the only tab stop and controls its panel", () => {
+    render(<Harness />);
+    expect(screen.getByRole("tablist", { name: "Views" })).toBeInTheDocument();
+    const ask = screen.getByRole("tab", { name: "Ask" });
+    const ev = screen.getByRole("tab", { name: "Evaluation" });
+    expect(ask).toHaveAttribute("aria-selected", "true");
+    expect(ev).toHaveAttribute("aria-selected", "false");
+    expect(ask).toHaveAttribute("tabindex", "0");
+    expect(ev).toHaveAttribute("tabindex", "-1");
+    expect(ask).toHaveAttribute("id", "tab-ask");
+    expect(ask).toHaveAttribute("aria-controls", "panel-ask");
+    expect(ev).toHaveAttribute("aria-controls", "panel-eval");
+  });
+
+  test("Right and Left move focus and select, wrapping; Home and End jump", async () => {
+    const onSelect = vi.fn();
+    const user = userEvent.setup();
+    render(<Harness onSelect={onSelect} />);
+    await user.tab();
+    expect(screen.getByRole("tab", { name: "Ask" })).toHaveFocus();
+
+    await user.keyboard("{ArrowRight}");
+    const ev = screen.getByRole("tab", { name: "Evaluation" });
+    expect(ev).toHaveFocus();
+    expect(ev).toHaveAttribute("aria-selected", "true");
+    expect(ev).toHaveAttribute("tabindex", "0");
+    expect(screen.getByRole("tab", { name: "Ask" })).toHaveAttribute("tabindex", "-1");
+
+    await user.keyboard("{ArrowRight}{ArrowRight}");
+    expect(screen.getByRole("tab", { name: "Ask" })).toHaveFocus();
+
+    await user.keyboard("{ArrowLeft}");
+    expect(screen.getByRole("tab", { name: "Third" })).toHaveFocus();
+    expect(screen.getByRole("tab", { name: "Third" })).toHaveAttribute("aria-selected", "true");
+
+    await user.keyboard("{Home}");
+    expect(screen.getByRole("tab", { name: "Ask" })).toHaveFocus();
+    await user.keyboard("{End}");
+    expect(screen.getByRole("tab", { name: "Third" })).toHaveFocus();
+
+    expect(onSelect.mock.calls.map(([id]) => id)).toEqual(["eval", "third", "ask", "third", "ask", "third"]);
+  });
+
+  test("a click selects; clicking the selected tab doesn't call onSelect", async () => {
+    const onSelect = vi.fn();
+    const user = userEvent.setup();
+    render(<Harness onSelect={onSelect} />);
+    await user.click(screen.getByRole("tab", { name: "Ask" }));
+    expect(onSelect).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("tab", { name: "Evaluation" }));
+    expect(onSelect).toHaveBeenCalledWith("eval");
+    expect(screen.getByRole("tab", { name: "Evaluation" })).toHaveAttribute("aria-selected", "true");
+  });
+});
+
+describe("ServiceUnavailable (T8)", () => {
+  test("renders the design §3.3 copy with an icon, and Try again calls onRetry", async () => {
+    const onRetry = vi.fn();
+    const user = userEvent.setup();
+    const { container } = render(<ServiceUnavailable onRetry={onRetry} />);
+    expect(screen.getByText("Evaluation service unavailable")).toBeInTheDocument();
+    expect(screen.getByText("Center can't reach analytics. The Ask tab still works.")).toBeInTheDocument();
+    expect(container.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+    const retry = screen.getByRole("button", { name: "Try again" });
+    expect(retry).not.toHaveAttribute("aria-busy");
+    await user.click(retry);
+    expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+
+  test("Try again is busy while retrying", () => {
+    render(<ServiceUnavailable onRetry={() => {}} retrying />);
+    expect(screen.getByRole("button", { name: "Try again" })).toHaveAttribute("aria-busy", "true");
+  });
+});
+
+describe("RefreshStatus (T8)", () => {
+  test.each([
+    ["unavailable", "Can't refresh · evaluation service unavailable"],
+    ["retrying", "Can't refresh · retrying"],
+  ] as const)("%s reads %s with a spinner", (reason, copy) => {
+    const { container } = render(<RefreshStatus reason={reason} />);
+    expect(screen.getByText(copy)).toBeInTheDocument();
+    expect(container.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
   });
 });

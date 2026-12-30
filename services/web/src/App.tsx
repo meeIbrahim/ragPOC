@@ -3,9 +3,12 @@ import type { DocumentEntry } from "./api/types";
 import { AskPanel } from "./components/ask/AskPanel";
 import type { DocsReadiness } from "./components/ask/AnswerArea";
 import { DocumentsPanel } from "./components/documents/DocumentsPanel";
+import { EvalView } from "./components/eval/EvalView";
 import { InfoIcon } from "./components/ui/icons";
 import { LiveRegionProvider, useAnnounce } from "./components/ui/LiveRegion";
+import { panelId, tabId, Tabs } from "./components/ui/Tabs";
 import { ToastProvider, useToast } from "./components/ui/Toast";
+import { TwoPanelLayout } from "./components/ui/TwoPanelLayout";
 import type { AskStreamFn } from "./hooks/useAsk";
 import { useDocuments } from "./hooks/useDocuments";
 import { useNow } from "./hooks/useNow";
@@ -13,9 +16,19 @@ import { useUploads, type Merge } from "./hooks/useUploads";
 import { MAX_SELECTED, NOW_TICK_MS } from "./limits";
 import { reasonText } from "./lib/reasons";
 import { suggestions } from "./lib/suggestions";
+import { useUrlParam, writeParams } from "./lib/urlState";
 import styles from "./App.module.css";
 
 const SECOND = 1000;
+
+const SUBTITLE = "Ask questions across your uploaded files. Answers cite their sources.";
+
+type View = "ask" | "eval";
+
+const VIEWS: { id: View; label: string }[] = [
+  { id: "ask", label: "Ask" },
+  { id: "eval", label: "Evaluation" },
+];
 
 function Name({ children }: { children: string }) {
   return <span dir="auto">{children}</span>;
@@ -102,15 +115,24 @@ function Page({ stream }: { stream: AskStreamFn | undefined }) {
     return { kind: "ready" };
   }, [docs.load, docs.entries, uploads.rows]);
 
+  // The tab lives only in the URL (spec A6, PD6): Ask is no parameter, anything but "eval" reads as Ask.
+  const view: View = useUrlParam("tab") === "eval" ? "eval" : "ask";
+  const selectView = (id: string) => writeParams({ tab: id === "eval" ? "eval" : null }, "push");
+
   const chips = useMemo(() => suggestions(docs.entries), [docs.entries]);
   const selectedIds = useMemo(() => [...selected], [selected]);
 
   return (
     <div className={styles.app}>
       <header className={styles.header}>
-        <div>
-          <h1 className={styles.title}>Pucho</h1>
-          <p className={styles.subtitle}>Ask questions across your uploaded files. Answers cite their sources.</p>
+        <div className={styles.lead}>
+          <div className={styles.titleBlock}>
+            <h1 className={styles.title}>Pucho</h1>
+            <p className={styles.subtitle} title={SUBTITLE}>
+              {SUBTITLE}
+            </p>
+          </div>
+          <Tabs label="Views" tabs={VIEWS} selected={view} onSelect={selectView} />
         </div>
         <p className={styles.note}>
           <InfoIcon />
@@ -118,38 +140,50 @@ function Page({ stream }: { stream: AskStreamFn | undefined }) {
         </p>
       </header>
       <main className={styles.main}>
-        <DocumentsPanel
-          entries={docs.entries}
-          localRows={uploads.rows}
-          load={docs.load}
-          poll={docs.poll}
-          truncated={docs.truncated}
-          now={now}
-          selected={selected}
-          onSelectionChange={(next) => {
-            setCapError(undefined);
-            setSelected(next);
-          }}
-          onCapExceeded={() => setCapError(`You can select up to ${MAX_SELECTED} documents.`)}
-          onRefresh={docs.refresh}
-          uploadError={uploads.error}
-          onFiles={uploads.add}
-          onRetryUpload={uploads.retry}
-          onDismissUpload={uploads.dismiss}
-          flash={flash}
-        />
-        <AskPanel
-          docs={readiness}
-          selectedIds={selectedIds}
-          onClearSelection={() => {
-            setCapError(undefined);
-            setSelected(new Set());
-          }}
-          capError={capError}
-          suggestions={chips}
-          onRefreshDocuments={docs.refresh}
-          stream={stream}
-        />
+        {/* Both stay mounted, so an answer keeps streaming on the Evaluation tab (spec D2, edge case 1). */}
+        <div role="tabpanel" id={panelId("ask")} aria-labelledby={tabId("ask")} hidden={view !== "ask"} className={styles.tabpanel}>
+          <TwoPanelLayout
+            left={
+              <DocumentsPanel
+                entries={docs.entries}
+                localRows={uploads.rows}
+                load={docs.load}
+                poll={docs.poll}
+                truncated={docs.truncated}
+                now={now}
+                selected={selected}
+                onSelectionChange={(next) => {
+                  setCapError(undefined);
+                  setSelected(next);
+                }}
+                onCapExceeded={() => setCapError(`You can select up to ${MAX_SELECTED} documents.`)}
+                onRefresh={docs.refresh}
+                uploadError={uploads.error}
+                onFiles={uploads.add}
+                onRetryUpload={uploads.retry}
+                onDismissUpload={uploads.dismiss}
+                flash={flash}
+              />
+            }
+            right={
+              <AskPanel
+                docs={readiness}
+                selectedIds={selectedIds}
+                onClearSelection={() => {
+                  setCapError(undefined);
+                  setSelected(new Set());
+                }}
+                capError={capError}
+                suggestions={chips}
+                onRefreshDocuments={docs.refresh}
+                stream={stream}
+              />
+            }
+          />
+        </div>
+        <div role="tabpanel" id={panelId("eval")} aria-labelledby={tabId("eval")} hidden={view !== "eval"} className={styles.tabpanel}>
+          <EvalView active={view === "eval"} />
+        </div>
       </main>
     </div>
   );

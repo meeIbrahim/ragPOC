@@ -15,11 +15,26 @@
   padding: var(--space-4) var(--space-8) 0;
 }
 
+.lead {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-width: 0;
+}
+
+.titleBlock {
+  min-width: 0;
+}
+
 .title {
   font: var(--text-h1);
 }
 
+/* At --size-app-min the subtitle may ellipsize; the full text is in its title (design §2.1). */
 .subtitle {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font: var(--text-sm);
   color: var(--color-text-secondary);
 }
@@ -35,9 +50,28 @@
 .main {
   flex: 1;
   min-height: 0;
-  display: grid;
-  grid-template-columns: var(--size-docs-panel) minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr);
-  gap: var(--space-8);
-  padding: var(--space-8);
+  display: flex;
+  flex-direction: column;
+}
+
+.tabpanel {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* A class display would otherwise override the hidden attribute (plan PD2). */
+.tabpanel[hidden] {
+  display: none;
+}
+
+.tabpanel:not([hidden]) {
+  animation: fade-in var(--duration-base) var(--ease-out);
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
 }

@@ -36,3 +36,9 @@ export const TOAST_TIMEOUT_MS = 5000;
 
 /** Sources shown at most (design 5.2). */
 export const MAX_SOURCES_SHOWN = 5;
+
+/** GET /eval/recipes poll period on the Evaluation tab (design §3). */
+export const EVAL_RECIPES_POLL_MS = 10_000;
+
+/** Poll period for a run that isn't terminal yet (design §4). */
+export const EVAL_RUN_POLL_MS = 2000;

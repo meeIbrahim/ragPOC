@@ -1,0 +1,21 @@
+/* The same card as the Ask view's panels (DocumentsPanel.module.css). */
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-height: 0;
+  padding: var(--space-6);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-panel);
+  background: var(--color-surface);
+}
+
+.heading {
+  font: var(--text-h2);
+}
+
+.empty {
+  padding: var(--space-12) 0;
+  font: var(--text-body);
+  color: var(--color-text-muted);
+}

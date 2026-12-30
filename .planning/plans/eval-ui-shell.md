@@ -195,3 +195,22 @@ Edge-case coverage: 1→T4, 2→P3 and P4, 3→P2, 4→P7 and P8, 5→P5, 6→C4
 - [x] Dependencies and parallel/sequential groups are marked.
 - [x] Tests planned for mapping, client, hook logic, UI and page integration. Data layer and HTTP server tests are N/A and the reason is stated.
 - [x] Every spec edge case maps to a test.
+
+## Build notes (2026-12-30)
+
+- Commits on `feature/eval-ui-shell` (from 46a341f): 76cda18 (client, types, URL helper, refresh copy), 1be3dd5 (hooks), ba99a04 (tabs, frame, shared states), 977d97d (design docs), 05051f2 (review round 1).
+- Commits are per phase, not per task (PD13), following the build workflow's batching.
+- `make test` green after the fixes: web 319 tests and build OK, analytics 1406, the other Python suite 1009. Go suites green too.
+- Review (phase-reviewer):
+  - Round 1: NEEDS CHANGES. Fixed:
+    - MEDIUM: `usePoll` showed stale data on A → B → A before B settled. The snapshot now resets during render on any key change. New P8 case.
+    - LOW: `eval.ts` checks `signal.aborted` before classifying an error. Two new C5 cases.
+  - Round 1, kept with reasons the reviewer accepted:
+    - `id: number | null`, per PD10.
+    - `endpoint` mapped, per spec A4.
+    - `active` exposed as `data-active` until #4, per A1 and PD11.
+  - Round 2: PASS.
+- Gotchas:
+  - A CSS comment containing "1280px" fails the `styles.test.ts` px ban.
+  - dom-testing-library computes no accessible name for a `hidden` tabpanel, so tests find panels by id (`panel-ask`, `panel-eval`).
+- Not done by the agent: the manual visual check (subtitle ellipsis at 1280px, tab underline, fade). It needs the owner's browser: `npm run dev` in `services/web`.
