@@ -272,3 +272,27 @@ def test_recipe_entry_unreachable():
         None,
         "recipe unreachable",
     )
+
+
+def test_question_entry_survives_a_span_failure(monkeypatch, caplog):
+    import analytics.spans as spans_module
+
+    def disagree(text):
+        raise RuntimeError("normalize_spans disagrees with normalize")
+
+    monkeypatch.setattr(spans_module, "normalize_spans", disagree)
+    item = GoldenItem(
+        id="q1",
+        question="q?",
+        golden_answer="a",
+        type=ItemType.SINGLE_FACT,
+        evidence=(Evidence(doc_hash="h", text="alpha beta gamma"),),
+        tags=(),
+        provenance=Provenance.HUMAN,
+    )
+    contexts = '[{"rank":1,"text":"x alpha beta gamma","doc_hash":"h","score":0.5}]'
+    with caplog.at_level("ERROR", logger="analytics.api.views"):
+        entry = question_entry(7, stored("q1", contexts), item, None, titles={"h": "Doc H"})
+    assert entry["contexts"][0]["matched_spans"] is None
+    assert entry["contexts"][0]["title"] == "Doc H"
+    assert any("matched spans failed" in r.getMessage() for r in caplog.records)

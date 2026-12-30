@@ -5,6 +5,7 @@ maps use string keys, so the JSON is the same whichever client reads it.
 """
 
 import json
+import logging
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
@@ -17,6 +18,8 @@ from analytics.score import RunMetrics
 from analytics.spans import matched_spans
 from analytics.store import Record, Run
 from analytics.store.models import format_ts
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -118,6 +121,8 @@ def question_entry(
     *,
     titles: Mapping[str, str] | None = None,
     excluded: bool | None = None,
+    recipe: str | None = None,
+    endpoint: str | None = None,
 ) -> dict[str, Any]:
     """Epic 4 #2: `excluded` (A7), and per context a `title` from the corpus manifest (A5) and
     `matched_spans` against the item's evidence (D1, A6). Spans are null when the golden set is not
@@ -132,7 +137,8 @@ def question_entry(
         "question": None if item is None else item.question,
         "type": None if item is None else item.type.value,
         "latency_ms": record.latency_ms,
-        "error": record.error,
+        # Owner decision 2026-12-30 (review round 1): like failure_reason, shown in demos.
+        "error": record.error if recipe is None else sanitise(record.error, recipe, endpoint),
         "excluded": excluded,
         "contexts": contexts,
         "scores": scores,
@@ -147,11 +153,20 @@ def _context_view(
     return {
         **context,
         "title": titles.get(doc_hash) if isinstance(doc_hash, str) else None,
-        # Never raises on odd stored data: a context without string text just gets no highlight.
-        "matched_spans": matched_spans(text, evidence)
-        if evidence is not None and isinstance(text, str)
-        else None,
+        "matched_spans": _spans_or_none(text, evidence),
     }
+
+
+def _spans_or_none(text: Any, evidence: list[str] | None) -> list[list[int]] | None:
+    """A highlight is optional: odd stored text, or normalize_spans' own consistency check failing,
+    costs that context its highlight, never the whole response."""
+    if evidence is None or not isinstance(text, str):
+        return None
+    try:
+        return matched_spans(text, evidence)
+    except RuntimeError:
+        logger.exception("matched spans failed for a stored context; returning none")
+        return None
 
 
 def recipe_entry(

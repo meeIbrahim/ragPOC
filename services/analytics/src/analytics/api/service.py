@@ -233,6 +233,8 @@ class EvalService:
                     scores,
                     titles=titles,
                     excluded=_excluded(status, record.error, row is not None),
+                    recipe=run.recipe_name,
+                    endpoint=run.endpoint,
                 )
             )
         return QuestionsView(run.id, version, status, items is not None, entries)

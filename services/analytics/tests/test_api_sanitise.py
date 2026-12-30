@@ -26,6 +26,12 @@ ENDPOINT = "rag-a:50051"
         ("started 10:00:00 and stopped 10:05:00", "started 10:00:00 and stopped 10:05:00"),
         ("no address in here", "no address in here"),
         ("two: rag-a:50051 and 10.0.0.2:50051", "two: A and A"),
+        ("dial ipv6:%5Bfd00::5%5D:50051 failed", "dial A failed"),
+        ("dial ipv6:%5bfd00::5%5d:50051 failed", "dial A failed"),
+        ("target dns:rag-a:50051 down", "target dns:A down"),
+        ("DNS resolution failed for name=rag-a: no records", "DNS resolution failed for name=A: no records"),
+        ("cannot reach rag-a:50051.", "cannot reach A."),
+        ("rag-ab and rag-a.local and xrag-a stay", "rag-ab and rag-a.local and xrag-a stay"),
     ],
     ids=[
         "literal endpoint",
@@ -40,6 +46,12 @@ ENDPOINT = "rag-a:50051"
         "timestamps",
         "no address",
         "two addresses",
+        "url-encoded ipv6",
+        "url-encoded ipv6 lower case",
+        "dns target prefix",
+        "bare host in a dns failure",
+        "sentence-final dot",
+        "longer names keep their host",
     ],
 )
 def test_z1_sanitising_table(stored, returned):
@@ -66,8 +78,36 @@ def test_z3_endpoint_without_port_replaces_only_the_literal():
     )
 
 
+def test_z3_endpoint_without_port_is_replaced_only_as_a_whole_token():
+    assert sanitise("rag-api up, rag down, rag.", "A", "rag") == "rag-api up, A down, A."
+
+
+def test_ip_endpoint_has_no_bare_host_form():
+    # the host part is an IP: only the port forms apply, so a lone "10.0.0.5" is not touched here
+    assert sanitise("10.0.0.5:50051 and 10.0.0.5", "A", "10.0.0.5:50051") == "A and 10.0.0.5"
+
+
 def test_z4_recipe_name_with_regex_metacharacters_is_inserted_literally():
     assert sanitise("dial 127.0.0.1:50051", r"r\1$&", ENDPOINT) == r"dial r\1$&"
+
+
+def recipe(name, endpoint):
+    return RecipeConfig(name=name, endpoint=endpoint, stream=f"s-{name}", stream_max_len=10)
+
+
+def test_sanitise_all_recipes_sharing_a_port_keep_their_own_literal_names():
+    # compose: rag-server:50051 and rag-server-b:50051
+    recipes = (recipe("A", "rag-server:50051"), recipe("B", "rag-server-b:50051"))
+    text = "rag-server-b:50051 failed; rag-server:50051 ok; ipv4:10.0.0.7:50051 refused"
+
+    assert sanitise_all(text, recipes) == "B failed; A ok; recipe endpoint refused"
+
+
+def test_sanitise_all_bare_hosts_are_named_only_when_unique():
+    unique = (recipe("A", "rag-server:50051"), recipe("B", "rag-server-b:50051"))
+    assert sanitise_all("name=rag-server-b and name=rag-server", unique) == "name=B and name=A"
+    shared = (recipe("A", "localhost:50051"), recipe("B", "localhost:50052"))
+    assert sanitise_all("localhost:50052 down, localhost up", shared) == "B down, localhost up"
 
 
 def test_sanitise_all_applies_each_configured_recipe():

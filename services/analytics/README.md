@@ -201,9 +201,11 @@ stop; a run still in a stage resumes on the next start. The API is unauthenticat
 | `GET /docs`, `/openapi.json` | FastAPI's OpenAPI document |
 
 Errors are `{"detail": "..."}`. The UI shows reasons verbatim in demos, so `failure_reason`,
-`probe_error` and error `detail` have the recipe's address replaced with its name: the literal
-endpoint, and any `host:port`, `ipv4:…:port` or `ipv6:[…]:port` on the recipe's port (a `detail`
-against every configured recipe). The stored text and the server log keep the full address.
+`probe_error`, per-question `error` and error `detail` have the recipe's address replaced with its
+name: the literal endpoint, its bare host name, and any `host:port`, `ipv4:…:port` or
+`ipv6:[…]:port` (also `%5B…%5D`) on the recipe's port. A `detail` is checked against every
+configured recipe; an address on a port several recipes share there becomes `recipe endpoint`.
+The stored text and the server log keep the full address.
 FastAPI's `422` validation bodies echo the request and are not changed.
 
 On the host, `make run_analytics` (repo root) does the same with the compose dev MinIO

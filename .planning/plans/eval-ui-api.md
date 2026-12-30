@@ -190,4 +190,7 @@ Data layer: no store change (PD1), so there are no new store tests. Existing sto
 
 ## Build notes
 
-(filled during `/spartan:build`)
+- 2026-12-30: worktree `.worktrees/eval-ui-api`, branch `feature/eval-ui-api` from `540a95e` (planning docs on `rag_eval`). Baseline analytics suite 1323 passed.
+- Tasks 1–8 done: `a322fa6` (spans, sanitiser), sanitise wiring, `70656fa` (endpoints), `2c37138` (README). `make test` green; analytics 1393 passed.
+- Review round 1 (`phase-reviewer`): NEEDS CHANGES. Fixed: URL-encoded IPv6 leak; error `detail` mislabelled between recipes on one port (compose has `rag-server:50051` and `rag-server-b:50051`); bare host in DNS errors; port-less endpoint boundaries; `normalize_spans` self-check failure now costs one highlight, not a 500; tests for each. Owner: sanitise per-question `error` too; keep the `/recipes` 500 on corrupt scores (spec D5).
+- Gotcha: the `:` in a shared lookbehind blocked gRPC's `dns:host:port` target form; `ipv4:`/`ipv6:` are handled by earlier alternatives instead.

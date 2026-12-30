@@ -67,6 +67,20 @@ def test_e1_server_error_detail_is_sanitised(tmp_path, monkeypatch):
     assert (response.status_code, response.json()["detail"]) == (500, "stored scores unreadable: A said no")
 
 
+def test_e1_detail_with_two_recipes_on_one_port(tmp_path, monkeypatch):
+    env = make_env(tmp_path)
+    env.add_recipe("B", "localhost:50052")
+    env.add_recipe("C", "rag-c:50051")  # shares A's port
+
+    def conflict(self, run_id):
+        raise Conflict("rag-c:50051 down; localhost:50052 down; ipv4:10.0.0.7:50051 refused")
+
+    monkeypatch.setattr(EvalService, "run_detail", conflict)
+    with client_for(make_deps(env)) as client:
+        detail = client.get("/runs/1").json()["detail"]
+    assert detail == "C down; B down; recipe endpoint refused"
+
+
 def test_validation_errors_are_left_alone(tmp_path):
     env = make_env(tmp_path)
     with client_for(make_deps(env)) as client:

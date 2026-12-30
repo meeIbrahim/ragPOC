@@ -250,3 +250,16 @@ def test_context_without_string_text_gets_null_spans(tmp_path):
     conn.close()
     (context,) = entries(env, run.id)[env.ids[0]]["contexts"]
     assert context["matched_spans"] is None
+
+
+def test_per_question_error_is_sanitised_with_the_runs_endpoint(tmp_path):
+    # owner decision 2026-12-30, review round 1: make_env's runs store localhost:50051
+    env = make_env(tmp_path)
+    run = drive(env, RunStatus.INCOMPLETE, errors=[env.ids[0]])
+    conn = raw(env.store)
+    conn.execute(
+        "UPDATE record SET error = ? WHERE run_id = ? AND question_id = ?",
+        ("recipe A error: UNAVAILABLE: ipv4:10.0.0.3:50051: refused", run.id, env.ids[0]),
+    )
+    conn.close()
+    assert entries(env, run.id)[env.ids[0]]["error"] == "recipe A error: UNAVAILABLE: A: refused"
