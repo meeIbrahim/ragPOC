@@ -160,6 +160,7 @@ type GoConfig struct {
 	Ask            AskConfig            `toml:"ask"`
 	Documents      DocumentsConfig      `toml:"documents"`
 	UI             UIConfig             `toml:"ui"`
+	Analytics      AnalyticsConfig      `toml:"analytics"`
 	StatusConsumer StatusConsumerConfig `toml:"status_consumer"`
 	Hashing        WorkerConfig         `toml:"hashing"`
 	Outbox         OutboxConfig         `toml:"outbox"`
@@ -181,6 +182,16 @@ type UIConfig struct {
 	// resolves against the process's working directory, not the config file's. Load does not
 	// stat it: the API checks the folder at startup (webui.CheckDir).
 	StaticDir string `toml:"static_dir"`
+}
+
+// AnalyticsConfig is the upstream behind center's /eval/* proxy.
+type AnalyticsConfig struct {
+	// URL is the analytics API base, for example http://127.0.0.1:8090. Empty means not
+	// configured: /eval/* stays mounted and answers 503, with no outbound connection.
+	URL string `toml:"url"`
+	// Timeout bounds the wait for analytics' response headers; past it /eval/* answers 504.
+	// Ignored when URL is empty.
+	Timeout Duration `toml:"timeout"`
 }
 
 // WorkerConfig tunes a polling worker pool and its recovery sweep ([go.hashing], [go.outbox]).
@@ -281,6 +292,14 @@ func (c *Config) Validate() error {
 	}
 	if err := checkPublicURL(c.Minio.PublicURL); err != nil {
 		add("minio.public_url %v", err)
+	}
+	if a := c.Go.Analytics; a.URL != "" {
+		if err := checkBaseURL(a.URL); err != nil {
+			add("go.analytics.url %v", err)
+		}
+		if a.Timeout <= 0 {
+			add("go.analytics.timeout must be > 0 when go.analytics.url is set")
+		}
 	}
 	if c.Go.Documents.MaxEntries < 1 {
 		add("go.documents.max_entries must be >= 1")
@@ -404,6 +423,12 @@ func checkPublicURL(raw string) error {
 	if raw == "" {
 		return fmt.Errorf("must not be empty")
 	}
+	return checkBaseURL(raw)
+}
+
+// checkBaseURL accepts an absolute http(s) URL with a host and nothing after it but an optional
+// "/": no credentials, path, query or fragment.
+func checkBaseURL(raw string) error {
 	// The value may hold the MinIO keys by mistake, so no message echoes it raw: a parse error
 	// (which quotes the input) and userinfo are reported without the value. u.Redacted() would
 	// still show the username, which for MinIO is the access key.

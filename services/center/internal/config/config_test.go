@@ -179,10 +179,15 @@ func TestLoadRealConfig(t *testing.T) {
 	if cfg.Minio.PublicURL != "http://localhost:9000" {
 		t.Errorf("minio.public_url = %q; the host dev loop signs for localhost:9000", cfg.Minio.PublicURL)
 	}
+	// make run_analytics binds 127.0.0.1:8090 (eval-proxy A6).
+	if a := cfg.Go.Analytics; a.URL != "http://127.0.0.1:8090" || a.Timeout.Std() != 15*time.Second {
+		t.Errorf("go.analytics = %+v; want http://127.0.0.1:8090, 15s", a)
+	}
 }
 
 func TestLoadEveryDeployConfig(t *testing.T) {
-	paths, err := filepath.Glob(filepath.Join("..", "..", "..", "..", "deploy", "*.toml"))
+	// Only center configs: deploy/ also holds other services' files (analytics.compose.toml).
+	paths, err := filepath.Glob(filepath.Join("..", "..", "..", "..", "deploy", "config.*.toml"))
 	if err != nil || len(paths) == 0 {
 		t.Fatalf("no deploy configs found: %v", err)
 	}
@@ -525,6 +530,15 @@ func TestDeployConfigsLoad(t *testing.T) {
 			if cfg.Ingestion.MaxAttempts != 3 {
 				t.Errorf("max_attempts = %d, the PRD acceptance checks assume 3", cfg.Ingestion.MaxAttempts)
 			}
+			// eval-proxy A6: compose and e2e reach analytics by service name (e2e never starts it,
+			// which E1 relies on); the faults runs leave it not configured.
+			wantAnalytics := AnalyticsConfig{}
+			if name == "config.compose.toml" || name == "config.e2e.toml" {
+				wantAnalytics = AnalyticsConfig{URL: "http://analytics:8090", Timeout: Duration(15 * time.Second)}
+			}
+			if cfg.Go.Analytics != wantAnalytics {
+				t.Errorf("go.analytics = %+v; want %+v", cfg.Go.Analytics, wantAnalytics)
+			}
 		})
 	}
 }
@@ -586,5 +600,86 @@ func TestLoadRefusesTheOldCollectionKey(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+const analyticsTOML = `
+[go.analytics]
+url="http://127.0.0.1:8090"
+timeout="15s"
+`
+
+// C1: [go.analytics] decodes into Go.Analytics.
+func TestAnalyticsDecodes(t *testing.T) {
+	cfg, err := Load(writeConfig(t, validTOML+analyticsTOML))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Go.Analytics.URL != "http://127.0.0.1:8090" || cfg.Go.Analytics.Timeout.Std() != 15*time.Second {
+		t.Errorf("Go.Analytics = %+v", cfg.Go.Analytics)
+	}
+	if len(cfg.UnknownKeys) != 0 {
+		t.Errorf("unknown keys: %v", cfg.UnknownKeys)
+	}
+}
+
+// C2: an empty or absent url means "not configured" and is valid, with or without a timeout.
+func TestAnalyticsEmptyURLIsValid(t *testing.T) {
+	for name, extra := range map[string]string{
+		"absent table":          "",
+		"empty url, no timeout": "\n[go.analytics]\nurl=\"\"\n",
+		"empty url, timeout":    "\n[go.analytics]\nurl=\"\"\ntimeout=\"15s\"\n",
+		"empty url, 0s timeout": "\n[go.analytics]\nurl=\"\"\ntimeout=\"0s\"\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := Load(writeConfig(t, validTOML+extra)); err != nil {
+				t.Fatalf("expected valid: %v", err)
+			}
+		})
+	}
+}
+
+// C3 and C4: each bad url or timeout fails with its own message.
+func TestAnalyticsRejectsInvalid(t *testing.T) {
+	tests := []struct {
+		name, url, timeout, wantErr string
+	}{
+		{"no scheme", "analytics:8090", "15s", "must start with http:// or https://"},
+		{"ftp scheme", "ftp://h:1", "15s", "must start with http:// or https://"},
+		{"no host", "http://", "15s", "has no host"},
+		{"userinfo", "http://u:p@h:1", "15s", "must not carry credentials"},
+		{"query", "http://h:1/?x=1", "15s", "must not have a query or fragment"},
+		{"fragment", "http://h:1/#f", "15s", "must not have a query or fragment"},
+		{"path", "http://h:1/api", "15s", "must not have a path"},
+		{"timeout absent", "http://h:1", "", "go.analytics.timeout must be > 0 when go.analytics.url is set"},
+		{"timeout zero", "http://h:1", "0s", "go.analytics.timeout must be > 0 when go.analytics.url is set"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			extra := "\n[go.analytics]\nurl=\"" + tc.url + "\"\n"
+			if tc.timeout != "" {
+				extra += "timeout=\"" + tc.timeout + "\"\n"
+			}
+			_, err := Load(writeConfig(t, validTOML+extra))
+			if err == nil {
+				t.Fatal("expected error")
+			}
+			if !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("error %q does not mention %q", err, tc.wantErr)
+			}
+			if !strings.Contains(err.Error(), "go.analytics.") {
+				t.Fatalf("error %q does not name the go.analytics key", err)
+			}
+		})
+	}
+	// C4 negative: the duration format has no sign, so decoding refuses it.
+	extra := "\n[go.analytics]\nurl=\"http://h:1\"\ntimeout=\"-1s\"\n"
+	if _, err := Load(writeConfig(t, validTOML+extra)); err == nil || !strings.Contains(err.Error(), "invalid duration") {
+		t.Fatalf("negative timeout: err = %v", err)
+	}
+	// Credentials in the url must not be echoed, like minio.public_url.
+	extra = "\n[go.analytics]\nurl=\"http://u:s3cr3t@h:1\"\ntimeout=\"15s\"\n"
+	if _, err := Load(writeConfig(t, validTOML+extra)); err == nil || strings.Contains(err.Error(), "s3cr3t") {
+		t.Fatalf("userinfo url: err = %v", err)
 	}
 }

@@ -135,3 +135,7 @@ recovery_interval="1m"
 # Must exceed job_timeout, so a live claim is never recovered
 stale_threshold="30m"
 schema_version=1
+
+[go.analytics]
+# Not configured: the faults runs have no analytics; /eval/* answers 503.
+url=""
