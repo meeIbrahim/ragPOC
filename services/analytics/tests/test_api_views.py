@@ -161,9 +161,31 @@ def test_question_entry_with_golden_item_and_scores():
         "type": "single_fact",
         "latency_ms": 12.5,
         "error": None,
+        "excluded": None,
         "contexts": [],
         "scores": scores,
     }
+
+
+def test_question_entry_adds_title_spans_and_excluded():
+    item = GoldenItem(
+        id="q1",
+        question="q?",
+        golden_answer="a",
+        type=ItemType.SINGLE_FACT,
+        evidence=(Evidence(doc_hash="h", text="alpha beta gamma"),),
+        tags=(),
+        provenance=Provenance.HUMAN,
+    )
+    contexts = '[{"rank":1,"text":"x alpha beta gamma y","doc_hash":"h","score":0.5},{"rank":2,"text":"z","doc_hash":"u","score":0.1}]'
+    entry = question_entry(7, stored("q1", contexts), item, None, titles={"h": "Doc H"}, excluded=False)
+    assert entry["excluded"] is False
+    assert [(c["title"], c["matched_spans"]) for c in entry["contexts"]] == [
+        ("Doc H", [[2, 18]]),
+        (None, []),
+    ]
+    no_golden = question_entry(7, stored("q1", contexts), None, None, titles={"h": "Doc H"})
+    assert [c["matched_spans"] for c in no_golden["contexts"]] == [None, None]
 
 
 def test_question_entry_without_golden_item_or_scores():
@@ -189,10 +211,16 @@ def test_recipe_entry_configured_and_history_only():
         "reachable": True,
         "fingerprint": "9d1e",
         "probe_error": None,
+        "active_run": None,
         "latest_complete_run": {
             "id": 5,
             "finished_at": entry["latest_complete_run"]["finished_at"],
             "fingerprint": "9d1e",
+            "golden_version": "v1",
+            "corpus_hash": "c",
+            "k": 10,
+            "metrics_status": "none",
+            "metrics": None,
         },
     }
     assert TS.match(entry["latest_complete_run"]["finished_at"])
@@ -204,8 +232,35 @@ def test_recipe_entry_configured_and_history_only():
         "reachable": None,
         "fingerprint": None,
         "probe_error": None,
+        "active_run": None,
         "latest_complete_run": None,
     }
+
+
+def test_recipe_entry_latest_metrics_and_active_run():
+    latest = make_run(id=5)
+    metrics = summarize(latest, ROWS, [record("q1"), record("q2"), record("q3")])
+    active = make_run(id=9, status=RunStatus.QUEUED, finished_at=None)
+    entry = recipe_entry(
+        "A",
+        "localhost:50051",
+        ProbeResult(True, "fp", None),
+        latest,
+        latest_metrics_status="current",
+        latest_metrics=metrics,
+        active=active,
+        active_position=2,
+    )
+    assert entry["latest_complete_run"]["metrics"] == metrics_view(metrics)
+    assert entry["latest_complete_run"]["metrics_status"] == "current"
+    assert entry["active_run"] == {"id": 9, "status": "QUEUED", "queue_position": 2}
+
+
+def test_recipe_entry_probe_error_is_sanitised_with_the_recipe_endpoint():
+    entry = recipe_entry(
+        "A", "localhost:50051", ProbeResult(False, None, "dial 127.0.0.1:50051: refused"), None
+    )
+    assert entry["probe_error"] == "dial A: refused"
 
 
 def test_recipe_entry_unreachable():

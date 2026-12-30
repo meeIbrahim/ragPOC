@@ -2,14 +2,15 @@
 
 import logging
 import re
+from dataclasses import replace
 
 import pytest
 from api_fakes import client_for, drive, make_deps
-from executor_fakes import make_env
+from executor_fakes import make_env, write_records
 from store.store_helpers import raw
 
 from analytics.api.views import metrics_view
-from analytics.score import scorer_version, summarize
+from analytics.score import Scorer, scorer_version, summarize
 from analytics.store import RunStatus
 
 TS = re.compile(r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z$")
@@ -160,3 +161,75 @@ def test_m5_malformed_metrics_json_is_500_naming_the_run(tmp_path, caplog):
         r.levelno == logging.ERROR and f"run {run.id}" in r.getMessage()
         for r in caplog.records
     )
+
+
+# --- epic 4 #2 (eval-ui-api spec H1-H4): history headline metrics ---
+
+
+def runs(env):
+    with client_for(make_deps(env)) as client:
+        response = client.get("/runs")
+    return response
+
+
+def test_h1_complete_run_with_current_scores_has_headline_metrics(tmp_path):
+    env = make_env(tmp_path)
+    run = drive(env, RunStatus.COMPLETE)
+    with client_for(make_deps(env)) as client:
+        item = client.get("/runs").json()["runs"][0]
+        metrics = client.get(f"/runs/{run.id}").json()["metrics"]
+    assert item["headline_metrics"] == {
+        "recall_at": {"5": metrics["recall_at"]["5"]},
+        "mrr": metrics["mrr"],
+    }
+
+
+@pytest.mark.parametrize(
+    "status", [RunStatus.QUEUED, RunStatus.PREPARING, RunStatus.FAILED, RunStatus.INCOMPLETE]
+)
+def test_h2_runs_that_are_not_complete_have_no_headline(tmp_path, status):
+    env = make_env(tmp_path)
+    drive(env, status, errors=[env.ids[0]] if status is RunStatus.INCOMPLETE else ())
+    assert runs(env).json()["runs"][0]["headline_metrics"] is None
+
+
+def test_h2_complete_run_with_stale_or_no_scores_has_no_headline(tmp_path):
+    env = make_env(tmp_path)
+    unscored = drive(env, RunStatus.COMPLETE, score=False)
+    stale = drive(env, RunStatus.COMPLETE, score=False)
+    conn = raw(env.store)  # upsert_scores is fenced to SCORING
+    conn.execute(
+        "INSERT INTO score (run_id, scorer_version, question_id, metrics_json, created_at) VALUES (?, ?, ?, ?, ?)",
+        (stale.id, "s1-m1-tau0.7", env.ids[0], "{}", "2026-12-29T00:00:00.000000Z"),
+    )
+    conn.close()
+    items = {r["id"]: r for r in runs(env).json()["runs"]}
+    assert items[unscored.id]["headline_metrics"] is None
+    assert items[stale.id]["headline_metrics"] is None
+
+
+def test_h3_run_with_k_below_5_has_empty_recall_and_an_mrr(tmp_path):
+    env = make_env(tmp_path)
+    env.config = replace(env.config, run=replace(env.config.run, k=3))
+    run = env.enqueue("A", k=3)
+    assert env.store.promote_oldest() is not None
+    assert env.store.transition(run.id, RunStatus.PREPARING, RunStatus.COLLECTING)
+    write_records(env.store, env.store.get_run(run.id), env.ids, ())
+    assert env.store.transition(run.id, RunStatus.COLLECTING, RunStatus.SCORING)
+    Scorer(env.store, env.config.matcher.tau).score(env.store.get_run(run.id), env.golden.items)
+    assert env.store.transition(run.id, RunStatus.SCORING, RunStatus.COMPLETE)
+    headline = runs(env).json()["runs"][0]["headline_metrics"]
+    assert headline["recall_at"] == {}
+    assert isinstance(headline["mrr"], float)
+
+
+def test_h4_unreadable_stored_scores_fail_the_whole_list(tmp_path):
+    env = make_env(tmp_path)
+    drive(env, RunStatus.COMPLETE)
+    bad = drive(env, RunStatus.COMPLETE)
+    conn = raw(env.store)
+    conn.execute("UPDATE score SET metrics_json = '{bad' WHERE run_id = ?", (bad.id,))
+    conn.close()
+    response = runs(env)
+    assert response.status_code == 500
+    assert response.json()["detail"].startswith(f"stored scores unreadable for run {bad.id}:")

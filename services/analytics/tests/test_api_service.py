@@ -371,7 +371,7 @@ def test_recipes_configured_first_then_history_only_by_name(tmp_path):
         "A": FakeProber("fp-a"),
         "B": FakeProber(error=RecipeUnreachable("B", "UNAVAILABLE", "down")),
     }
-    entries = make_service(env).recipes(probers)
+    entries = make_service(env).recipes(probers).entries
     assert [e["name"] for e in entries] == ["A", "B", "alpha-retired", "zeta-retired"]
     a, b, alpha, zeta = entries
     assert (a["configured"], a["reachable"], a["fingerprint"], a["probe_error"]) == (
