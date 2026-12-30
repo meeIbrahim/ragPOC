@@ -3,10 +3,11 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import App from "./App";
 import type { WireDocument } from "./api/types";
-import { POLL_INTERVAL_MS } from "./limits";
+import { EVAL_RECIPES_POLL_MS, POLL_INTERVAL_MS } from "./limits";
 import { controlled } from "./test/fakeAsk";
 import { fakeFetch, json, networkError, type FetchCall } from "./test/fakeFetch";
 import { FakeXhr, installFakeXhr } from "./test/fakeXhr";
+import { recipesBody, wireRecipe } from "./test/evalFixtures";
 import { listBody, setVisibility, T0, wireDoc } from "./test/fixtures";
 
 let docs: WireDocument[];
@@ -22,6 +23,9 @@ function routes(call: FetchCall): Response {
   }
   if (call.url === "/upload/u-new/confirm") {
     return json(202, { status: "UPLOADED" });
+  }
+  if (call.url === "/eval/recipes") {
+    return json(200, recipesBody([wireRecipe()]));
   }
   throw new Error(`unexpected ${call.method} ${call.url}`);
 }
@@ -211,21 +215,24 @@ describe("Ask / Evaluation tabs (eval-ui-shell)", () => {
     await user.keyboard("{ArrowRight}");
     expect(evalTab()).toHaveFocus();
     expect(evalTab()).toHaveAttribute("aria-selected", "true");
-    expect(location.search).toBe("?tab=eval");
+    expect(new URLSearchParams(location.search).get("tab")).toBe("eval");
     await user.keyboard("{ArrowRight}");
     expect(askTab()).toHaveFocus();
-    expect(location.search).toBe("");
+    // Evaluation may have written recipe= (eval-ui-recipes A5) and a tab change keeps other params,
+    // so only the tab param is checked.
+    expect(new URLSearchParams(location.search).get("tab")).toBeNull();
   });
 
-  test("T3 Evaluation shows the Recipes frame; the Ask panel is hidden, not removed", async () => {
+  test("T3 Evaluation shows the Recipes panel; the Ask panel is hidden, not removed", async () => {
     const { user } = setup();
     await tick();
     await user.click(evalTab());
+    await tick();
     const ev = panel("Evaluation");
     expect(ev).not.toHaveAttribute("hidden");
     expect(within(ev).getByRole("heading", { level: 2, name: "Recipes" })).toBeInTheDocument();
-    expect(within(ev).getByText("Select a recipe to see its runs.")).toBeInTheDocument();
-    expect(within(ev).getByRole("region", { name: "Recipes" })).toHaveAttribute("data-active", "true");
+    expect(within(ev).getByRole("option", { name: /^recipe-a,/ })).toHaveAttribute("aria-selected", "true");
+    expect(within(ev).getByRole("heading", { level: 2, name: "recipe-a" }), "the first configured recipe is selected").toBeInTheDocument();
     const ask = panel("Ask");
     expect(ask).toHaveAttribute("hidden");
     expect(within(ask).getByLabelText("Question", { selector: "textarea" })).toBeInTheDocument();
@@ -264,19 +271,19 @@ describe("Ask / Evaluation tabs (eval-ui-shell)", () => {
   });
 
   test("T6 a tab change pushes history and keeps other params; popstate back restores Ask", async () => {
-    history.replaceState(null, "", "/?recipe=baseline");
+    history.replaceState(null, "", "/?recipe=recipe-a");
     const { user } = setup();
     await tick();
     const start = history.length;
     await user.click(evalTab());
     expect(history.length).toBe(start + 1);
-    expect(new URLSearchParams(location.search).get("recipe")).toBe("baseline");
+    expect(new URLSearchParams(location.search).get("recipe")).toBe("recipe-a");
     expect(new URLSearchParams(location.search).get("tab")).toBe("eval");
     await user.click(evalTab());
     expect(history.length, "re-selecting the selected tab writes nothing").toBe(start + 1);
 
     act(() => {
-      history.replaceState(null, "", "/?recipe=baseline");
+      history.replaceState(null, "", "/?recipe=recipe-a");
       window.dispatchEvent(new PopStateEvent("popstate"));
     });
     expect(askTab()).toHaveAttribute("aria-selected", "true");
@@ -284,11 +291,14 @@ describe("Ask / Evaluation tabs (eval-ui-shell)", () => {
     expect(panel("Evaluation")).toHaveAttribute("hidden");
   });
 
-  test("T7 the Evaluation tab makes no /eval/* request", async () => {
+  test("T7 the Evaluation tab requests only /eval/recipes, and only while it is selected", async () => {
     const { user } = setup();
-    await tick();
+    await tick(EVAL_RECIPES_POLL_MS * 2);
+    expect(fetchCalls.filter((c) => c.url.startsWith("/eval")), "none on the Ask tab").toEqual([]);
     await user.click(evalTab());
     await tick(POLL_INTERVAL_MS * 10);
-    expect(fetchCalls.filter((c) => c.url.startsWith("/eval"))).toEqual([]);
+    const evalUrls = fetchCalls.filter((c) => c.url.startsWith("/eval")).map((c) => c.url);
+    expect(evalUrls.length).toBeGreaterThan(0);
+    expect(new Set(evalUrls)).toEqual(new Set(["/eval/recipes"]));
   });
 });

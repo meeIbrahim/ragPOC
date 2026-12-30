@@ -28,3 +28,9 @@
   background: var(--color-error-tint);
   color: var(--color-error);
 }
+
+/* Not configured (eval-ui-recipes A2): an outline, muted text, no tint. */
+.neutral {
+  border-color: var(--color-border-control);
+  color: var(--color-text-muted);
+}

@@ -65,3 +65,15 @@ export const SpinnerIcon = () => (
     <path d="M8 2a6 6 0 1 1-6 6" />
   </Svg>
 );
+
+export const DotIcon = () => (
+  <Svg>
+    <circle cx="8" cy="8" r="3" fill="currentColor" />
+  </Svg>
+);
+
+export const RingIcon = () => (
+  <Svg>
+    <circle cx="8" cy="8" r="3.5" />
+  </Svg>
+);

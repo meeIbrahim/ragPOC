@@ -163,3 +163,26 @@ No data layer, business logic or API tests apply: the feature is UI-only and the
 - [x] Tasks small (≤ 3 source files), dependencies and parallel groups marked
 - [x] Data layer / business logic / API tests: not applicable (UI-only, stated above); UI tests planned
 - [x] Every spec edge case mapped to a test
+
+## Build notes (2026-12-30)
+
+- Branch `feature/eval-ui-recipes` from faca390. Commits: 153d6e2 (badges, row model, hooks), b0573c8 (list, panel, `EvalView`, App tests), 9a266a8 (review round 1).
+- Web: 28 files and 361 tests (baseline 319), `npm run build` OK, `make test` green.
+- **Deviation: `BadgeStatus` split.** It is now `DocumentBadgeStatus | EvalBadgeStatus`, because `documents/rowModel.ts` keeps a `Record` over the document kinds. The document badges are unchanged.
+- **Deviation: App T2.** Entering Evaluation writes `recipe=recipe-a`, and a tab change keeps other params (eval-ui-shell A6). So T2 checks only the `tab` param, not the whole `location.search`.
+- **Review round 1: PASS, 2 MEDIUM, 6 LOW. All fixed except two LOW test gaps.**
+  - The "Not configured" divider is now a `role="group"` with `aria-label`, and the visible label is `aria-hidden`. Indexes stay global.
+  - `useRecipeSelection(recipes, active)` writes the URL only while active.
+  - `RecipesBody` uses early returns.
+  - `useNow(tickMs, enabled)` stops the ticks on Ask.
+  - A `.trailing` badge wrapper keeps badges from truncating.
+  - The skeleton has `data-testid`.
+  - New tests: L4 (the active row follows its name across a reorder), P6b (StrictMode writes the URL once), P6c (no URL write while inactive).
+  - Not done (LOW): tests for the active highlight on blur and for the `useNow` tick.
+- **Review round 2: PASS, no new issues.**
+- **Extra tests beyond the approved list:** R3b, L2b, L3b, L4, P6b, P6c, P7b, P9b.
+- **Gotchas:**
+  - Run vitest from `services/web`. Run from `services/`, it fails with "document is not defined" and leaves a vitest cache in `services/node_modules/`.
+  - `prettier` is not a project tool, and untouched files fail it too.
+- **Owner visual check (2026-12-30), headless Playwright 1.62 at 1440px and 1280px on stack `eval-ui-recipes`.** The stack had A reachable and B unreachable, both never run. Rows, badges, selected bar, right-panel stub and URL behaviour all matched; Back from Ask returned to `?tab=eval&recipe=B`.
+- **Finding: live golden versions are 64-char hashes, not `v1`.** The old-golden badge never truncates, so a full hash would overflow the row. Owner chose 8 chars: new `lib/shortId.ts`, used for the fingerprint and the golden version. The badge reads "Golden 8aee0f40 · old". Tests: an R6 hash case and `shortId.test.ts`, for 29 files and 362 tests. #5 and #7 should reuse `shortId` for the S2 golden note, the corpus hash and the S4 picker. This small fix was not sent through another review round.

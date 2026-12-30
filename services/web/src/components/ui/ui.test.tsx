@@ -44,6 +44,24 @@ describe("StatusBadge", () => {
     expect(icon, "every badge has an icon").not.toBeNull();
     expect(icon).toHaveAttribute("aria-hidden", "true");
   });
+
+  // B1 (eval-ui-recipes A2): the eval kinds, icon plus text, label prop for the dynamic ones.
+  test.each([
+    ["reachable", undefined, "Reachable", "success"],
+    ["unreachable", undefined, "Unreachable", "error"],
+    ["not-configured", undefined, "Not configured", "neutral"],
+    ["run-queued", undefined, "Queued", "info"],
+    ["run-queued", "Queued #2", "Queued #2", "info"],
+    ["running", undefined, "Running", "info"],
+    ["golden-old", "Golden v0 · old", "Golden v0 · old", "info"],
+  ] as const)("B1 %s (label %s) shows an icon and %s with tone %s", (status, label, text, tone) => {
+    const { container } = render(<StatusBadge status={status} label={label} />);
+    const badge = screen.getByText(text);
+    expect(badge.className).toContain(tone);
+    const icon = container.querySelector("svg");
+    expect(icon, "every badge has an icon").not.toBeNull();
+    expect(icon).toHaveAttribute("aria-hidden", "true");
+  });
 });
 
 describe("Skeleton", () => {
