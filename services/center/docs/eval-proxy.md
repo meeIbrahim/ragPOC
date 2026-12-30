@@ -28,7 +28,7 @@ All are JSON in analytics' error shape, with `Content-Type: application/json` an
 | No response headers within `[go.analytics].timeout` | `504` | `{"detail":"evaluation service timed out"}` |
 | The client went away | nothing written | debug log only |
 
-Each `503` or `504` logs one `WARN eval proxy` line with the method, path, class (`unavailable` or `timeout`) and error. No retries: every request dials fresh, so analytics can stop and start without a center restart. Upload, documents, Ask and the UI don't depend on analytics.
+Each `503` or `504` from a failed upstream call logs one `WARN eval proxy` line with the method, path, class (`unavailable` or `timeout`) and error. The "not configured" `503` logs nothing per request; center logs it once at startup. If analytics fails after its headers are sent, the response is already `200`: center aborts the client connection (the body is cut off) and the proxy's error log records it at warn. No retries: every request dials fresh, so analytics can stop and start without a center restart. Upload, documents, Ask and the UI don't depend on analytics.
 
 A blackholed analytics host fails after the transport's dial timeout (about 30 s), as a `503`, not after `timeout`.
 

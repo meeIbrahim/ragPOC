@@ -4,7 +4,7 @@
 package evalproxy
 
 import (
-	"fmt"
+	"errors"
 	"log/slog"
 	"net/http"
 	"net/http/httputil"
@@ -29,10 +29,14 @@ func New(cfg config.AnalyticsConfig, logger *slog.Logger) (http.Handler, error) 
 	target, err := url.Parse(cfg.URL)
 	if err != nil {
 		// Config.Validate already rejects this; reached only by a caller that skipped it.
-		return nil, fmt.Errorf("go.analytics.url is not a valid URL")
+		return nil, errors.New("go.analytics.url is not a valid URL")
 	}
 
-	transport := http.DefaultTransport.(*http.Transport).Clone()
+	base, ok := http.DefaultTransport.(*http.Transport)
+	if !ok {
+		return nil, errors.New("http.DefaultTransport is not an *http.Transport")
+	}
+	transport := base.Clone()
 	// Only the wait for response headers is bounded: a big /questions body may stream for longer.
 	transport.ResponseHeaderTimeout = cfg.Timeout.Std()
 

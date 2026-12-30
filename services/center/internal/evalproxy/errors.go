@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"strings"
 )
 
 // The SPA shows these, and the tests compare the literal JSON, so a change here fails a test.
@@ -43,6 +44,11 @@ func classify(reqCtx context.Context, err error) outcome {
 	var opErr *net.OpError
 	var dnsErr *net.DNSError
 	if (errors.As(err, &opErr) && opErr.Op == "dial") || errors.As(err, &dnsErr) {
+		return outcome{status: http.StatusServiceUnavailable, detail: detailUnavailable, class: classUnavailable}
+	}
+	// The TLS handshake timeout is a connection-phase failure too (analytics never got the
+	// request), but net/http keeps its type unexported: only its text identifies it.
+	if strings.Contains(err.Error(), "TLS handshake timeout") {
 		return outcome{status: http.StatusServiceUnavailable, detail: detailUnavailable, class: classUnavailable}
 	}
 	var netErr net.Error

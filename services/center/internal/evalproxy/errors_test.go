@@ -48,6 +48,13 @@ func (timeoutErr) Error() string   { return "net/http: timeout awaiting response
 func (timeoutErr) Timeout() bool   { return true }
 func (timeoutErr) Temporary() bool { return true }
 
+// tlsTimeoutErr mimics net/http's unexported TLS handshake timeout error.
+type tlsTimeoutErr struct{}
+
+func (tlsTimeoutErr) Error() string   { return "net/http: TLS handshake timeout" }
+func (tlsTimeoutErr) Timeout() bool   { return true }
+func (tlsTimeoutErr) Temporary() bool { return true }
+
 // P8: connection-phase failures are 503 even when they time out; only the header wait is 504.
 func TestClassify(t *testing.T) {
 	refused := &net.OpError{Op: "dial", Net: "tcp", Err: os.NewSyscallError("connect", syscall.ECONNREFUSED)}
@@ -64,6 +71,7 @@ func TestClassify(t *testing.T) {
 		{"dns not found", &net.OpError{Op: "dial", Net: "tcp", Err: &net.DNSError{Err: "no such host", Name: "analytics", IsNotFound: true}}, 503, detailUnavailable, classUnavailable},
 		{"bare dns timeout", &net.DNSError{Err: "i/o timeout", Name: "analytics", IsTimeout: true}, 503, detailUnavailable, classUnavailable},
 		{"header timeout", timeoutErr{}, 504, detailTimedOut, classTimeout},
+		{"tls handshake timeout", tlsTimeoutErr{}, 503, detailUnavailable, classUnavailable},
 		{"read reset after dial", &net.OpError{Op: "read", Net: "tcp", Err: syscall.ECONNRESET}, 503, detailUnavailable, classUnavailable},
 		{"unexpected EOF", io.ErrUnexpectedEOF, 503, detailUnavailable, classUnavailable},
 	}

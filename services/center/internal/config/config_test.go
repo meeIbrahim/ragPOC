@@ -683,3 +683,16 @@ func TestAnalyticsRejectsInvalid(t *testing.T) {
 		t.Fatalf("userinfo url: err = %v", err)
 	}
 }
+
+// config.recipe-b.toml mirrors compose outside the recipe keys (analytics test R1), so its center
+// proxy settings match compose too.
+func TestRecipeBConfigAnalytics(t *testing.T) {
+	cfg, err := Load(filepath.Join("..", "..", "..", "..", "deploy", "config.recipe-b.toml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := AnalyticsConfig{URL: "http://analytics:8090", Timeout: Duration(15 * time.Second)}
+	if cfg.Go.Analytics != want {
+		t.Errorf("go.analytics = %+v; want %+v", cfg.Go.Analytics, want)
+	}
+}
