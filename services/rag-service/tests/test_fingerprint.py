@@ -22,6 +22,7 @@ PINNED_PACKAGES = ("pypdf", "langchain-text-splitters")
 # T1's expected values are written by hand, not printed by the code under test. The digest comes
 # from `shasum -a 256` over CANONICAL_JSON.
 PINNED_FINGERPRINT = "c988179ffe06"
+RECIPE_B_FINGERPRINT = "18285e2cd920"  # deploy/config.recipe-b.toml (epic 3 #10)
 CANONICAL_JSON = (
     '{"chunk_overlap":150,"chunk_size":1000,"chunker_version":1,"embedding_dim":2560,'
     '"embedding_model":"qwen3-embedding:4b",'
@@ -144,11 +145,14 @@ def test_t5_inputs_have_exactly_the_seven_keys():
 
 
 def test_t6_every_config_file_gives_the_pinned_fingerprint():
-    paths = sorted((REPO_DIR / "deploy").glob("*.toml")) + [REPO_DIR / "config.toml"]
+    # config.*.toml only: deploy/ also holds the analytics service's own analytics.compose.toml.
+    paths = sorted((REPO_DIR / "deploy").glob("config.*.toml")) + [REPO_DIR / "config.toml"]
     assert len(paths) >= 5
     for path in paths:
         rag = config_reader.load(path).rag
-        assert fingerprint.config_fingerprint(rag) == PINNED_FINGERPRINT, path.name
+        # Recipe B is a different recipe (its own chunker settings), so it pins its own value.
+        want = RECIPE_B_FINGERPRINT if path.name == "config.recipe-b.toml" else PINNED_FINGERPRINT
+        assert fingerprint.config_fingerprint(rag) == want, path.name
 
 
 def test_t7_recipes_that_differ_only_in_chunk_size_get_different_fingerprints():

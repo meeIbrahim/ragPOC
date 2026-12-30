@@ -14,6 +14,8 @@ export default defineConfig({
       "/upload": api,
       "/documents": api,
       "/ask": api,
+      // The analytics API through center, like the built UI (eval-proxy A7).
+      "/eval": api,
     },
   },
   test: {

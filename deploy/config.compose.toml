@@ -128,3 +128,9 @@ recovery_interval="1m"
 # Must exceed job_timeout, so a live claim is never recovered
 stale_threshold="30m"
 schema_version=1
+
+[go.analytics]
+# Analytics API behind /eval/*, by compose service name. Empty url = not configured (503).
+url="http://analytics:8090"
+# Wait for analytics' response headers; then /eval/* answers 504.
+timeout="15s"

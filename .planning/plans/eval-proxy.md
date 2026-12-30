@@ -194,4 +194,28 @@ No data-layer tests (no database) and no UI tests (the UI is #3 onward). The Vit
 
 ## Build notes
 
-(filled during `/spartan:build eval-proxy`)
+Built 2026-12-30 in `.worktrees/eval-proxy`. Planning docs committed on `rag_eval` first (`95f6648`).
+
+**Commits:** `f976102` config, `edbb952` evalproxy, `a75cdfd` router + main + Vite, `ee77ad7` e2e + docs, `50bf277` trunk test fix, `fd10684` recipe-b config, `92bf5a6` review round 1.
+
+**Deviations (reviewer accepted all):**
+- `evalproxy.New` returns `(http.Handler, error)` (A1 said `http.Handler`): main fails at startup instead of panicking.
+- Spec edge 7 was wrong. With only `/eval/` registered, ServeMux 307-redirects a bare `/eval` into the proxy, so `routes.go` registers exact `/eval` to the static handler (404 without a UI).
+- The C5 host-config check went into `config_test.go` `TestLoadRealConfig`, not `cmd/api/main_test.go`.
+- Missed in the plan: `scripts/e2e.sh` lists scenarios explicitly (`indexed eval_proxy_down` added); `deploy/config.recipe-b.toml` must mirror compose (analytics test R1), so it got `[go.analytics]` too, plus `TestRecipeBConfigAnalytics`.
+
+**Trunk was red before this branch** (since epic 3 #9/#10): center `TestLoadEveryDeployConfig` and rag-service `test_config_reader`, `test_config_hardening`, `test_fingerprint` T6 globbed `deploy/*.toml` and hit `analytics.compose.toml`; T6 also pinned recipe A's fingerprint for `config.recipe-b.toml`. Fixed: globs narrowed to `config.*.toml`, T6 pins `RECIPE_B_FINGERPRINT = "18285e2cd920"`.
+
+**Gates:**
+- Mutation checks on evalproxy (RawPath strip, client-gone, dial branch): each caught.
+- `make test` green (center Go, rag-service 1009, analytics 1323, web 240).
+- `make e2e`: 14/14 before E1 existed; `make e2e SCENARIOS=eval_proxy_down` PASS.
+- Review (phase-reviewer) round 1: PASS, 0 HIGH/MEDIUM. LOW fixes in `92bf5a6`: TLS handshake timeout classed 503, checked `DefaultTransport` assertion, `errors.New`, recipe-b test, two doc sentences.
+
+**Live acceptance (2026-12-30, stack `eval-proxy`; the stale `eval-compare` stack, whose worktree folder was already gone, was brought down first with the owner's OK):**
+- L1 PASS: `:8080/eval/recipes` and `:8090/recipes` both 200 with identical bodies (494 bytes; A reachable, B not started); `/eval/healthz` 200 `{"status":"ok"}`; `/eval/runs/999999` 404 passes analytics' body through; bare `/eval` 404.
+- L2 PASS: `docker compose stop analytics` gives 503 `{"detail":"evaluation service unavailable"}` with `application/json` and `no-store`; `/documents` 200, `/` 200, Ask streamed to `done`. After `start analytics`, 200 on the second poll; center RestartCount 0.
+
+**Observations for #3 (not fixed):**
+- Inside compose a stopped `analytics` fails DNS ("server misbehaving") only after about 8 s, so the 503 takes about 8 s (E1 took 8 s too). The SPA's first "unavailable" state appears after about 8 s. Classification is correct.
+- The warn log's `path` is the upstream path (`/recipes`), because ReverseProxy hands ErrorHandler the outbound request.
