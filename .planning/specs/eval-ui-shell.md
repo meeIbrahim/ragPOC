@@ -1,7 +1,7 @@
 # Spec: SPA shell and eval API client
 
 **Created**: 2026-12-30
-**Status**: draft
+**Status**: done (merge 63a54dd)
 **Author**: Muhammad Ibrahim
 **Epic**: `rag-eval-ui`, feature 3
 **Source**: epic brief #3; `.planning/design/screens/rag-eval-ui.md` §2 (header, tabs, layout, URL), §3.3 (`503` and "Can't refresh" states), §3 and §4 (poll cadence), §7 (Tabs), §8 (tab fade), §9 (tabs a11y); `specs/eval-proxy.md` (D1 `{"detail"}` errors, D3 `504`); `specs/eval-ui-api.md` (wire fields)
