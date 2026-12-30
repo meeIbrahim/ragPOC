@@ -34,7 +34,7 @@ Across the epic:
 |---|---------|--------|------|------|------------|--------|
 | 0 | Design pass for S1–S4 | done (Design Gate passed 2026-12-30) | `design/screens/rag-eval-ui.md` | — | — | M |
 | 1 | Center `/eval/*` reverse proxy | done (merge 4cc9efc) | `specs/eval-proxy.md` | `plans/eval-proxy.md` | — | S |
-| 2 | Analytics API additions for the UI | todo | — | — | #0 | S–M |
+| 2 | Analytics API additions for the UI | planned | `specs/eval-ui-api.md` | `plans/eval-ui-api.md` | #0 | S–M |
 | 3 | SPA shell and eval API client | todo | — | — | #0, #1 | S |
 | 4 | S1 Recipes list | todo | — | — | #2, #3 | S |
 | 5 | S2 Recipe detail and run control | todo | — | — | #4 | M |
