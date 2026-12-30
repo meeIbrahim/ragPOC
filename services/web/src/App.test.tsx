@@ -10,6 +10,7 @@ import { FakeXhr, installFakeXhr } from "./test/fakeXhr";
 import { listBody, setVisibility, T0, wireDoc } from "./test/fixtures";
 
 let docs: WireDocument[];
+let fetchCalls: FetchCall[];
 let listFails: boolean;
 
 function routes(call: FetchCall): Response {
@@ -45,12 +46,13 @@ beforeEach(() => {
   installFakeXhr();
   docs = [];
   listFails = false;
-  fakeFetch(routes);
+  fetchCalls = fakeFetch(routes).calls;
   setVisibility("visible");
 });
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  history.replaceState(null, "", "/");
 });
 
 describe("page (design 2)", () => {
@@ -167,5 +169,126 @@ describe("the normal flow", () => {
     expect(screen.getByText("Searching 100 documents")).toBeInTheDocument();
     await user.click(screen.getByRole("option", { name: /^d0\.md,/ }));
     expect(screen.queryByText("You can select up to 100 documents.")).not.toBeInTheDocument();
+  });
+});
+
+describe("Ask / Evaluation tabs (eval-ui-shell)", () => {
+  const askTab = () => screen.getByRole("tab", { name: "Ask" });
+  const evalTab = () => screen.getByRole("tab", { name: "Evaluation" });
+  // A hidden panel has no computed accessible name in dom-testing-library, so look it up by id and
+  // check its labelling separately (T1).
+  const panel = (name: "Ask" | "Evaluation") => {
+    const el = document.getElementById(name === "Ask" ? "panel-ask" : "panel-eval");
+    expect(el).not.toBeNull();
+    return el as HTMLElement;
+  };
+
+  test("T1 the header has a Views tablist with Ask selected by default", async () => {
+    setup();
+    await tick();
+    const list = screen.getByRole("tablist", { name: "Views" });
+    expect(within(list).getAllByRole("tab").map((t) => t.textContent)).toEqual(["Ask", "Evaluation"]);
+    expect(askTab()).toHaveAttribute("aria-selected", "true");
+    expect(evalTab()).toHaveAttribute("aria-selected", "false");
+    expect(screen.getByRole("tabpanel", { name: "Ask" })).toBe(panel("Ask"));
+    expect(panel("Ask")).toHaveAttribute("aria-labelledby", askTab().id);
+    expect(askTab()).toHaveAttribute("aria-controls", "panel-ask");
+    expect(panel("Evaluation")).toHaveAttribute("role", "tabpanel");
+    expect(panel("Evaluation")).toHaveAttribute("aria-labelledby", evalTab().id);
+    expect(evalTab()).toHaveAttribute("aria-controls", "panel-eval");
+    expect(panel("Ask")).not.toHaveAttribute("hidden");
+    expect(panel("Evaluation")).toHaveAttribute("hidden");
+    expect(screen.getByText("Ask questions across your uploaded files. Answers cite their sources.")).toHaveAttribute(
+      "title",
+      "Ask questions across your uploaded files. Answers cite their sources.",
+    );
+  });
+
+  test("T2 Right from Ask selects Evaluation and focuses it; Right again wraps to Ask", async () => {
+    const { user } = setup();
+    await tick();
+    act(() => askTab().focus());
+    await user.keyboard("{ArrowRight}");
+    expect(evalTab()).toHaveFocus();
+    expect(evalTab()).toHaveAttribute("aria-selected", "true");
+    expect(location.search).toBe("?tab=eval");
+    await user.keyboard("{ArrowRight}");
+    expect(askTab()).toHaveFocus();
+    expect(location.search).toBe("");
+  });
+
+  test("T3 Evaluation shows the Recipes frame; the Ask panel is hidden, not removed", async () => {
+    const { user } = setup();
+    await tick();
+    await user.click(evalTab());
+    const ev = panel("Evaluation");
+    expect(ev).not.toHaveAttribute("hidden");
+    expect(within(ev).getByRole("heading", { level: 2, name: "Recipes" })).toBeInTheDocument();
+    expect(within(ev).getByText("Select a recipe to see its runs.")).toBeInTheDocument();
+    expect(within(ev).getByRole("region", { name: "Recipes" })).toHaveAttribute("data-active", "true");
+    const ask = panel("Ask");
+    expect(ask).toHaveAttribute("hidden");
+    expect(within(ask).getByLabelText("Question", { selector: "textarea" })).toBeInTheDocument();
+  });
+
+  test("T4 an Ask stream keeps going across a switch to Evaluation and back", async () => {
+    docs = [wireDoc({ id: "a" })];
+    const { s, user } = setup();
+    await tick();
+    await user.type(screen.getByLabelText("Question"), "What is a pod?{Enter}");
+    await s.push(
+      { type: "sources", sources: [{ filename: "a.md", snippet: "A pod is…", score: 0.8 }] },
+      { type: "delta", text: "A pod is " },
+    );
+    await user.click(evalTab());
+    await s.push({ type: "delta", text: "the smallest unit [1]." }, { type: "done" });
+    await user.click(askTab());
+    expect(screen.getByText(/^Answered from 1 source · \d+\.\d s$/)).toBeInTheDocument();
+    expect(panel("Ask")).toHaveTextContent("A pod is the smallest unit");
+    expect(s.calls).toHaveLength(1);
+  });
+
+  test("T5 /?tab=eval opens Evaluation; ?tab=foo opens Ask", async () => {
+    history.replaceState(null, "", "/?tab=eval");
+    const first = render(<App stream={controlled().fn} />);
+    await tick();
+    expect(evalTab()).toHaveAttribute("aria-selected", "true");
+    expect(panel("Evaluation")).not.toHaveAttribute("hidden");
+    first.unmount();
+
+    history.replaceState(null, "", "/?tab=foo");
+    render(<App stream={controlled().fn} />);
+    await tick();
+    expect(askTab()).toHaveAttribute("aria-selected", "true");
+    expect(panel("Ask")).not.toHaveAttribute("hidden");
+  });
+
+  test("T6 a tab change pushes history and keeps other params; popstate back restores Ask", async () => {
+    history.replaceState(null, "", "/?recipe=baseline");
+    const { user } = setup();
+    await tick();
+    const start = history.length;
+    await user.click(evalTab());
+    expect(history.length).toBe(start + 1);
+    expect(new URLSearchParams(location.search).get("recipe")).toBe("baseline");
+    expect(new URLSearchParams(location.search).get("tab")).toBe("eval");
+    await user.click(evalTab());
+    expect(history.length, "re-selecting the selected tab writes nothing").toBe(start + 1);
+
+    act(() => {
+      history.replaceState(null, "", "/?recipe=baseline");
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    expect(askTab()).toHaveAttribute("aria-selected", "true");
+    expect(panel("Ask")).not.toHaveAttribute("hidden");
+    expect(panel("Evaluation")).toHaveAttribute("hidden");
+  });
+
+  test("T7 the Evaluation tab makes no /eval/* request", async () => {
+    const { user } = setup();
+    await tick();
+    await user.click(evalTab());
+    await tick(POLL_INTERVAL_MS * 10);
+    expect(fetchCalls.filter((c) => c.url.startsWith("/eval"))).toEqual([]);
   });
 });
