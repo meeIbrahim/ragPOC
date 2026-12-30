@@ -33,6 +33,7 @@ func TestPhase0(t *testing.T) {
 	t.Run("documents_list", testDocumentsList)
 	t.Run("ui_served", testUIServed)
 	t.Run("eval_namespace", testEvalNamespace)
+	t.Run("eval_proxy_down", testEvalProxyDown)
 }
 
 // stub mode: indexed

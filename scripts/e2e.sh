@@ -44,6 +44,7 @@ SCENARIOS=(
   "indexed documents_list"
   "indexed ui_served"
   "indexed eval_namespace"
+  "indexed eval_proxy_down"
 )
 # crash and hang must restart the consumer container exactly this many times: 3 starts die, the
 # 4th reports the poison entry and keeps running.
