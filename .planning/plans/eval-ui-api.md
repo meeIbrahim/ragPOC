@@ -194,3 +194,8 @@ Data layer: no store change (PD1), so there are no new store tests. Existing sto
 - Tasks 1–8 done: `a322fa6` (spans, sanitiser), sanitise wiring, `70656fa` (endpoints), `2c37138` (README). `make test` green; analytics 1393 passed.
 - Review round 1 (`phase-reviewer`): NEEDS CHANGES. Fixed: URL-encoded IPv6 leak; error `detail` mislabelled between recipes on one port (compose has `rag-server:50051` and `rag-server-b:50051`); bare host in DNS errors; port-less endpoint boundaries; `normalize_spans` self-check failure now costs one highlight, not a 500; tests for each. Owner: sanitise per-question `error` too; keep the `/recipes` 500 on corrupt scores (spec D5).
 - Gotcha: the `:` in a shared lookbehind blocked gRPC's `dns:host:port` target form; `ipv4:`/`ipv6:` are handled by earlier alternatives instead.
+- Review round 2: PASS. Open LOW items, accepted for now:
+  - (1) a port-less dotted name like `rag-a.internal` is not replaced, a consequence of the prefix guard; compose hosts have no domain suffix.
+  - (2) with an IP endpoint, `ipv4:127.0.0.1:50051` becomes `ipv4:A` (cosmetic, nothing leaks).
+  - (3) `ipv4:`/`ipv6:` forms have no left boundary (harmless).
+  - (4) `question_entry` skips sanitising `error` when `recipe` is None; its only caller always passes it.
