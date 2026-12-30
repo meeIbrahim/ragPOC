@@ -101,20 +101,21 @@ async function request(path: string, init: RequestInit, signal?: AbortSignal): P
   try {
     res = await fetch(path, signal ? { ...init, signal } : init);
   } catch (e) {
-    if (e instanceof DOMException && e.name === "AbortError") {
+    // signal.aborted first: an abort with a custom reason rejects with that reason, not a DOMException.
+    if (signal?.aborted || (e instanceof DOMException && e.name === "AbortError")) {
       throw new EvalError("aborted", "request aborted");
     }
     throw new EvalError("network", UNREACHABLE);
   }
   // The body is read once; a cut-off or non-JSON body never throws past here.
   const body = parse(await readText(res));
+  if (signal?.aborted) {
+    throw new EvalError("aborted", "request aborted");
+  }
   if (!res.ok) {
     throw new EvalError(kindFor(res.status), messageFor(body.ok ? body.value : undefined, res.status), res.status);
   }
   if (!body.ok) {
-    if (signal?.aborted) {
-      throw new EvalError("aborted", "request aborted");
-    }
     throw new EvalError("network", UNREACHABLE, res.status);
   }
   return body.value;

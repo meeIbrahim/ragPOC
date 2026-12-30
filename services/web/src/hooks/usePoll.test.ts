@@ -227,6 +227,25 @@ describe("usePoll", () => {
     expect(result.current.error, "aborted errors are never stored").toBeUndefined();
   });
 
+  test("P8 returning to a key whose new request never settled shows nothing stale", async () => {
+    const { calls, make } = manual();
+    const { result, rerender } = setup({ fetcher: make("a"), key: "a" });
+    await tick(0);
+    calls[0]?.resolve(1);
+    await tick(0);
+    expect(result.current.data).toBe(1);
+    rerender({ fetcher: make("b"), key: "b" });
+    await tick(0);
+    rerender({ fetcher: make("a"), key: "a" });
+    expect(result.current.data, "A's old data must not come back").toBeUndefined();
+    expect(result.current.lastOkAt).toBeUndefined();
+    await tick(0);
+    expect(calls.at(-1)?.key).toBe("a");
+    calls.at(-1)?.resolve(2);
+    await tick(0);
+    expect(result.current.data).toBe(2);
+  });
+
   test("P8 key=null makes no requests, and refresh() does nothing", async () => {
     const fetcher = counting();
     const { result } = setup({ fetcher, key: null });

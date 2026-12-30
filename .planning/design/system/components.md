@@ -56,7 +56,7 @@ Built in #3 (`eval-ui-shell`), in `components/ui`:
 
 | Component | Props | Notes |
 |---|---|---|
-| Tabs | `label`, `tabs: {id, label}[]`, `selected`, `onSelect` | Tab ids `tab-<id>`, panel ids `panel-<id>` (`tabId`, `panelId`); the caller renders the `tabpanel`s. Underline `--border-tab` `--color-text` |
+| Tabs | `label`, `tabs: {id, label}[]`, `selected`, `onSelect` | Tab ids `tab-<id>`, panel ids `panel-<id>` (`tabId`, `panelId`); the caller renders every `tabpanel` at all times and sets `hidden` on the unselected ones, so `aria-controls` always resolves. Underline `--border-tab` `--color-text` |
 | ServiceUnavailable | `onRetry`, `retrying?` | First-load `503` card (screen §3.3) |
 | RefreshStatus | `reason: "unavailable" \| "retrying"` | "Can't refresh" line (screen §3.3); `refreshReason(error)` in `lib/evalErrors` picks the reason |
 

@@ -212,6 +212,41 @@ describe("C5 aborted", () => {
   });
 });
 
+describe("C5 aborted, whatever fetch rejects with", () => {
+  test("a custom abort reason still gives aborted", async () => {
+    const ctrl = new AbortController();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        (_url: string, init?: RequestInit) =>
+          new Promise<Response>((_resolve, reject) => {
+            init?.signal?.addEventListener("abort", () => reject(init.signal?.reason));
+          }),
+      ),
+    );
+    const p = getRun(7, ctrl.signal);
+    ctrl.abort(new Error("navigated away"));
+    expect((await caught(p)).kind).toBe("aborted");
+  });
+
+  test("an abort during a non-2xx body read gives aborted", async () => {
+    const ctrl = new AbortController();
+    const body = new ReadableStream<Uint8Array>({
+      start(c) {
+        ctrl.signal.addEventListener("abort", () => c.error(new DOMException("aborted", "AbortError")));
+      },
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(body, { status: 503 })),
+    );
+    const p = getRun(7, ctrl.signal);
+    await Promise.resolve();
+    ctrl.abort();
+    expect((await caught(p)).kind).toBe("aborted");
+  });
+});
+
 describe("C6 cancelRun", () => {
   test("resolves on 200 {id, cancelled}", async () => {
     fakeFetch(() => json(200, { id: 7, cancelled: true }));

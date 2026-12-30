@@ -45,6 +45,14 @@ export function usePoll<T>(fetcher: (signal: AbortSignal) => Promise<T>, options
   const [snap, setSnap] = useState<Snapshot<T>>({ key, data: undefined, error: undefined, lastOkAt: undefined });
   const [loading, setLoading] = useState(false);
 
+  // A new key drops everything from the old one during render, before any frame shows it. Comparing
+  // snap.key alone isn't enough: going A → B → A before B settles would bring A's old data back.
+  const [renderedKey, setRenderedKey] = useState(key);
+  if (renderedKey !== key) {
+    setRenderedKey(key);
+    setSnap({ key, data: undefined, error: undefined, lastOkAt: undefined });
+  }
+
   // fetcher and isDone may change identity every render; the loop reads the latest through refs.
   const fetcherRef = useRef(fetcher);
   const isDoneRef = useRef(isDone);
@@ -145,13 +153,5 @@ export function usePoll<T>(fetcher: (signal: AbortSignal) => Promise<T>, options
 
   const refresh = useCallback(() => run(), [run]);
 
-  // A new key shows nothing from the old one, even for the render before the effect runs.
-  const current = snap.key === key ? snap : undefined;
-  return {
-    data: current?.data,
-    error: current?.error,
-    loading,
-    lastOkAt: current?.lastOkAt,
-    refresh,
-  };
+  return { data: snap.data, error: snap.error, loading, lastOkAt: snap.lastOkAt, refresh };
 }
