@@ -1,7 +1,7 @@
 # Spec: S1 Recipes list
 
 **Created**: 2026-12-30
-**Status**: draft
+**Status**: done (merge 7dffb81)
 **Author**: Muhammad Ibrahim
 **Epic**: `rag-eval-ui`, feature 4
 **Source**: epic brief #4; `.planning/design/screens/rag-eval-ui.md` §2.2 (URL, first selection), §3 (S1: rows, row states, panel states), §4.5 row 1 (nothing selected), §7 (RecipeRow, StatusBadge extended), §9 (listbox a11y); `specs/eval-ui-shell.md` (A5 `usePoll`, A6 `urlState`, A8 shared states); `specs/eval-ui-api.md` (`/recipes` fields)

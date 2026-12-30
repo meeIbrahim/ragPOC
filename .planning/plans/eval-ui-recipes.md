@@ -3,7 +3,7 @@
 **Spec**: `.planning/specs/eval-ui-recipes.md`
 **Epic**: `rag-eval-ui`, feature 4
 **Created**: 2026-12-30
-**Status**: draft
+**Status**: done (merge 7dffb81)
 
 ---
 
