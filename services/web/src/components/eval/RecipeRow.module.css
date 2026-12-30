@@ -36,7 +36,7 @@
   min-width: 0;
 }
 
-.line > span:last-child:not(:first-child) {
+.trailing {
   flex: none;
 }
 

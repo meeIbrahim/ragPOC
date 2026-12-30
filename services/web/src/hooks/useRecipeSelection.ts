@@ -8,9 +8,14 @@ const PARAM = "recipe";
  * The selected recipe lives in `?recipe=` (eval-ui-recipes A5, PD6). It is derived on render: the
  * param when it names a listed recipe, else the first configured recipe, else none. Before the
  * first load the raw param is kept, so a deep link survives a slow or failed first fetch. The URL
- * follows by replaceState (only tab changes and opening S4 push, design §2.2).
+ * follows by replaceState (only tab changes and opening S4 push, design §2.2), and only while the
+ * Evaluation tab is selected: the view stays mounted on Ask, and Back to Ask must not regain the
+ * param (review round 1).
  */
-export function useRecipeSelection(recipes: Recipe[] | undefined): { selected: string | null; select: (name: string) => void } {
+export function useRecipeSelection(
+  recipes: Recipe[] | undefined,
+  active: boolean,
+): { selected: string | null; select: (name: string) => void } {
   const param = useUrlParam(PARAM);
 
   let selected: string | null = param;
@@ -20,10 +25,10 @@ export function useRecipeSelection(recipes: Recipe[] | undefined): { selected: s
   }
 
   useEffect(() => {
-    if (recipes && selected !== param) {
+    if (active && recipes && selected !== param) {
       writeParams({ [PARAM]: selected }, "replace");
     }
-  }, [recipes, selected, param]);
+  }, [active, recipes, selected, param]);
 
   const select = useCallback((name: string) => writeParams({ [PARAM]: name }, "replace"), []);
   return { selected, select };

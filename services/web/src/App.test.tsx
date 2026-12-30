@@ -218,7 +218,8 @@ describe("Ask / Evaluation tabs (eval-ui-shell)", () => {
     expect(new URLSearchParams(location.search).get("tab")).toBe("eval");
     await user.keyboard("{ArrowRight}");
     expect(askTab()).toHaveFocus();
-    // Evaluation selected recipe-a meanwhile (eval-ui-recipes A5); a tab change keeps other params.
+    // Evaluation may have written recipe= (eval-ui-recipes A5) and a tab change keeps other params,
+    // so only the tab param is checked.
     expect(new URLSearchParams(location.search).get("tab")).toBeNull();
   });
 

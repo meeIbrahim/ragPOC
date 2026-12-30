@@ -10,13 +10,13 @@ import styles from "./EvalView.module.css";
  */
 export function EvalView({ active }: { active: boolean }) {
   const recipes = useRecipes(active);
-  const { selected, select } = useRecipeSelection(recipes.data?.recipes);
+  const { selected, select } = useRecipeSelection(recipes.data?.recipes, active);
   // A deep-linked name with no data yet (slow or failed first load) shows nothing selected (PD10).
   const shown = recipes.data ? selected : null;
 
   return (
     <TwoPanelLayout
-      left={<RecipesPanel recipes={recipes} selected={selected} onSelect={select} />}
+      left={<RecipesPanel recipes={recipes} active={active} selected={selected} onSelect={select} />}
       right={
         <section className={styles.panel} aria-label="Recipe details">
           {shown === null ? (

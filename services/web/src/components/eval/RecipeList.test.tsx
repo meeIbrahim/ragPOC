@@ -67,21 +67,40 @@ describe("RecipeList (eval-ui-recipes A6)", () => {
     expect(list).toHaveAttribute("aria-activedescendant", selected.id);
   });
 
-  test("L3 a Not configured divider before the first history-only row, skipped by the arrows", async () => {
+  test("L3 history-only rows sit in a group labelled Not configured; arrows walk into it", async () => {
     const { user } = setup();
     const list = listbox();
-    const items = Array.from(list.children);
-    const divider = items[2]!;
-    expect(divider).toHaveAttribute("role", "presentation");
-    expect(divider).toHaveTextContent("Not configured");
-    expect(items[3]).toHaveAttribute("role", "option");
+    const group = within(list).getByRole("group", { name: "Not configured" });
+    expect(group.parentElement).toHaveAttribute("role", "presentation");
+    expect(group.parentElement?.parentElement).toBe(list);
+    const inGroup = within(group).getAllByRole("option");
+    expect(inGroup.map((o) => o.getAttribute("aria-label"))).toEqual([rows[2]?.accessibleName]);
     list.focus();
     await user.keyboard("{ArrowDown}{ArrowDown}");
-    expect(list).toHaveAttribute("aria-activedescendant", items[3]!.id);
+    expect(list).toHaveAttribute("aria-activedescendant", inGroup[0]?.id);
+  });
+
+  test("L4 the active row follows its name when a refresh reorders rows (PD7)", async () => {
+    const onSelect = vi.fn();
+    const user = userEvent.setup();
+    const { rerender } = render(<RecipeList rows={rows} selected="recipe-a" onSelect={onSelect} />);
+    const list = listbox();
+    list.focus();
+    await user.keyboard("{ArrowDown}");
+    expect(screen.getByRole("option", { name: /^recipe-b,/ }).id).toBe(list.getAttribute("aria-activedescendant"));
+    const [a, b, old] = rows;
+    if (!a || !b || !old) {
+      throw new Error("fixture rows missing");
+    }
+    rerender(<RecipeList rows={[b, a, old]} selected="recipe-a" onSelect={onSelect} />);
+    expect(screen.getByRole("option", { name: /^recipe-b,/ }).id).toBe(list.getAttribute("aria-activedescendant"));
+    await user.keyboard("{Enter}");
+    expect(onSelect).toHaveBeenLastCalledWith("recipe-b");
   });
 
   test("L3b no divider when every recipe is configured", () => {
     render(<RecipeList rows={rows.slice(0, 2)} selected={null} onSelect={() => {}} />);
     expect(Array.from(listbox().children).every((li) => li.getAttribute("role") === "option")).toBe(true);
+    expect(screen.queryByRole("group")).toBeNull();
   });
 });

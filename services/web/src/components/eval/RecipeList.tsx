@@ -1,4 +1,4 @@
-import { Fragment, useState, type KeyboardEvent } from "react";
+import { useState, type KeyboardEvent } from "react";
 import { RecipeRow } from "./RecipeRow";
 import type { RecipeRowModel } from "./recipeRowModel";
 import styles from "./RecipeList.module.css";
@@ -52,7 +52,25 @@ export function RecipeList({ rows, selected, onSelect }: Props) {
     }
   };
 
-  const firstHistory = rows.findIndex((r) => !r.configured);
+  const row = (r: RecipeRowModel, i: number) => (
+    <RecipeRow
+      key={r.name}
+      id={optionId(i)}
+      row={r}
+      selected={r.name === selected}
+      active={focused && i === current}
+      onActivate={() => {
+        setActiveName(r.name);
+        onSelect(r.name);
+      }}
+    />
+  );
+
+  // API order puts history-only recipes last (configured first, in config order). They go in a
+  // group, the only non-option child a listbox allows (review round 1); indexes stay global.
+  const split = rows.findIndex((r) => !r.configured);
+  const configured = split < 0 ? rows : rows.slice(0, split);
+  const history = split < 0 ? [] : rows.slice(split);
 
   return (
     <ul
@@ -65,25 +83,17 @@ export function RecipeList({ rows, selected, onSelect }: Props) {
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(false)}
     >
-      {rows.map((row, i) => (
-        <Fragment key={row.name}>
-          {i === firstHistory && (
-            <li role="presentation" className={styles.divider}>
-              Not configured
-            </li>
-          )}
-          <RecipeRow
-            id={optionId(i)}
-            row={row}
-            selected={row.name === selected}
-            active={focused && i === current}
-            onActivate={() => {
-              setActiveName(row.name);
-              onSelect(row.name);
-            }}
-          />
-        </Fragment>
-      ))}
+      {configured.map((r, i) => row(r, i))}
+      {history.length > 0 && (
+        <li role="presentation">
+          <div aria-hidden="true" className={styles.divider}>
+            Not configured
+          </div>
+          <ul role="group" aria-label="Not configured" className={styles.list}>
+            {history.map((r, i) => row(r, split + i))}
+          </ul>
+        </li>
+      )}
     </ul>
   );
 }

@@ -19,13 +19,21 @@ export function RecipeRow({ id, row, selected, active, onActivate }: Props) {
         <span className={styles.name} dir="auto">
           {row.name}
         </span>
-        {row.reachability && <StatusBadge status={row.reachability} />}
+        {row.reachability && (
+          <span className={styles.trailing}>
+            <StatusBadge status={row.reachability} />
+          </span>
+        )}
       </span>
       <span className={styles.line}>
         <span className={styles.meta}>
           {row.fingerprintShort} · {row.runText}
         </span>
-        {row.activity && <StatusBadge status={row.activity.status} label={row.activity.label} />}
+        {row.activity && (
+          <span className={styles.trailing}>
+            <StatusBadge status={row.activity.status} label={row.activity.label} />
+          </span>
+        )}
       </span>
       {(row.metrics || row.staleText) && (
         <span className={styles.line}>
@@ -37,7 +45,11 @@ export function RecipeRow({ id, row, selected, active, onActivate }: Props) {
           ) : (
             <span className={styles.stale}>{row.staleText}</span>
           )}
-          {row.goldenOld && <StatusBadge status="golden-old" label={row.goldenOld} />}
+          {row.goldenOld && (
+            <span className={styles.trailing}>
+              <StatusBadge status="golden-old" label={row.goldenOld} />
+            </span>
+          )}
         </span>
       )}
     </li>

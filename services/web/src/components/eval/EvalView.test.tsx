@@ -1,4 +1,5 @@
 import { act, render, screen, within } from "@testing-library/react";
+import { StrictMode } from "react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { WireRecipe } from "../../api/evalTypes";
@@ -61,7 +62,7 @@ describe("S1 panel states (eval-ui-recipes A4)", () => {
     reply = pending;
     setup();
     await tick();
-    expect(recipesPanel().querySelectorAll("[aria-hidden='true'][class*='skeleton']")).toHaveLength(2);
+    expect(within(recipesPanel()).getByTestId("recipes-loading").children).toHaveLength(2);
     expect(within(detailPanel()).getByText("Select a recipe to see its runs.")).toBeInTheDocument();
   });
 
@@ -129,6 +130,36 @@ describe("S1 selection and URL (eval-ui-recipes A5)", () => {
     expect(history.length, "replace, not push").toBe(start);
     expect(within(detailPanel()).getByRole("heading", { name: "recipe-a" })).toBeInTheDocument();
     expect(screen.getByRole("option", { name: /^recipe-a,/ })).toHaveAttribute("aria-selected", "true");
+  });
+
+  test("P6b under StrictMode the URL is written once", async () => {
+    const replace = vi.spyOn(history, "replaceState");
+    render(
+      <StrictMode>
+        <EvalView active />
+      </StrictMode>,
+    );
+    await tick();
+    const writes = replace.mock.calls.filter(([, , url]) => String(url).includes("recipe="));
+    expect(writes).toHaveLength(1);
+    expect(param()).toBe("recipe-a");
+    replace.mockRestore();
+  });
+
+  test("P6c no URL write while the tab is inactive (review round 1 #2)", async () => {
+    const { view } = setup();
+    await tick();
+    expect(param()).toBe("recipe-a");
+    view.rerender(<EvalView active={false} />);
+    act(() => {
+      history.replaceState(null, "", "/");
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    await tick(EVAL_RECIPES_POLL_MS);
+    expect(location.search, "Back to Ask leaves the Ask URL alone").toBe("");
+    view.rerender(<EvalView active />);
+    await tick();
+    expect(param()).toBe("recipe-a");
   });
 
   test("P7 deep link kept; unknown name replaced; only history-only recipes select nothing", async () => {
