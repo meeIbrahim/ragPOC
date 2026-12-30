@@ -36,7 +36,7 @@ Across the epic:
 | 1 | Center `/eval/*` reverse proxy | done (merge 4cc9efc) | `specs/eval-proxy.md` | `plans/eval-proxy.md` | — | S |
 | 2 | Analytics API additions for the UI | done (merge ef53695) | `specs/eval-ui-api.md` | `plans/eval-ui-api.md` | #0 | S–M |
 | 3 | SPA shell and eval API client | done (merge 63a54dd) | `specs/eval-ui-shell.md` | `plans/eval-ui-shell.md` | #0, #1 | S |
-| 4 | S1 Recipes list | todo | — | — | #2, #3 | S |
+| 4 | S1 Recipes list | planned | `specs/eval-ui-recipes.md` | `plans/eval-ui-recipes.md` | #2, #3 | S |
 | 5 | S2 Recipe detail and run control | todo | — | — | #4 | M |
 | 6 | S3 Question drawer | todo | — | — | #2, #5 | M |
 | 7 | S4 Compare | todo | — | — | #5 | S–M |
@@ -67,7 +67,7 @@ Additive fields only; existing acceptance scripts keep passing. Also add any fie
 Add Ask / Evaluation tabs to `services/web` (Ask view unchanged), a typed eval API client on `/eval/*` with the project's error-body handling, and a shared `503` "analytics unavailable" state. Add a polling hook (fixed interval while a run is non-terminal, stops at `COMPLETE` / `INCOMPLETE` / `FAILED` or when unmounted). Owner chose polling over SSE.
 
 ### Feature 4: S1 Recipes list
-Table of recipes: name, short fingerprint, reachability, latest `COMPLETE` metrics, stale golden version badge, offline-with-results rows. States: loading, empty, analytics down. Selecting a recipe opens S2; selecting two runs opens S4.
+Table of recipes: name, short fingerprint, reachability, latest `COMPLETE` metrics, stale golden version badge, offline-with-results rows. States: loading, empty, analytics down. Selecting a recipe opens S2. (Owner 2026-12-30: the Compare runs button that opens S4 belongs to #7, not #4.)
 
 ### Feature 5: S2 Recipe detail and run control
 Metrics card with run identity (golden version, corpus hash, `k`, analytics sha), progress through the run states, `failure_reason`, run history. "Run evaluation" posts `POST /runs`; while another run is active it shows "Queued, position N" with a cancel action. The button is disabled only while this recipe already has a queued or active run. Progress uses the #3 polling hook.
