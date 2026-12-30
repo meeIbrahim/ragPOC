@@ -43,7 +43,7 @@ Kept small on purpose: few moving parts (epic constraint). No modal, sidebar nav
 | Component | Notes |
 |---|---|
 | AppHeader | Product name, one-line description, small "Demo: public documents only" note (PRD 5.4 data handling) |
-| TwoPanelLayout | Documents 360px + ask panel flex, `min-w-app` 1280px |
+| TwoPanelLayout | `components/ui/TwoPanelLayout`: `left`, `right`, `className?`. Grid only: `--size-docs-panel` + `minmax(0, 1fr)`, `--space-8` gap and padding; panels own their card styles. Used by Ask (Documents + Ask) and Evaluation; page min width `--size-app-min` |
 
 ## Evaluation tab (added 2026-12-30, epic `rag-eval-ui`)
 
@@ -51,5 +51,13 @@ Second view behind header tabs. Full specs (props, states, roles) in `.planning/
 
 New: Tabs, RecipeRow, RunStepper, ProgressBar, MetricsGrid, RunDetails, QuestionRow, QuestionDrawer, ChunkCard, RunPicker, DeltaTable, McNemarCard, FlipList.
 Extended: StatusBadge (`reachable`, `unreachable`, `not-configured`, `queued`, `running`, `complete`, `incomplete`, `failed`, `golden-old`); Button (icon-only ghost size).
+
+Built in #3 (`eval-ui-shell`), in `components/ui`:
+
+| Component | Props | Notes |
+|---|---|---|
+| Tabs | `label`, `tabs: {id, label}[]`, `selected`, `onSelect` | Tab ids `tab-<id>`, panel ids `panel-<id>` (`tabId`, `panelId`); the caller renders the `tabpanel`s. Underline `--border-tab` `--color-text` |
+| ServiceUnavailable | `onRetry`, `retrying?` | First-load `503` card (screen §3.3) |
+| RefreshStatus | `reason: "unavailable" \| "retrying"` | "Can't refresh" line (screen §3.3); `refreshReason(error)` in `lib/evalErrors` picks the reason |
 
 This lifts the earlier "no tabs, tables or charts" limit for the Evaluation view only. The Ask view keeps it.
