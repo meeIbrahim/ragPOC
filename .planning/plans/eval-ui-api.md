@@ -3,7 +3,7 @@
 **Spec**: `.planning/specs/eval-ui-api.md`
 **Epic**: `rag-eval-ui`, feature 2
 **Created**: 2026-12-30
-**Status**: planned (Gate 2 passed 2026-12-30)
+**Status**: done (merge ef53695)
 
 ---
 

@@ -1,7 +1,7 @@
 # Spec: Analytics API additions for the UI
 
 **Created**: 2026-12-30
-**Status**: specced (Gate 1 passed 2026-12-30)
+**Status**: done (merge ef53695)
 **Author**: Muhammad Ibrahim
 **Epic**: `rag-eval-ui`, feature 2
 **Source**: epic brief #2 (a)–(e); `.planning/design/screens/rag-eval-ui.md` section 4.6 and section 10; epic 3 `specs/eval-api.md` (D1, D3, A5, A7–A9); Decision 8 (current scorer version only)
