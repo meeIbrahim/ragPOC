@@ -199,3 +199,9 @@ Data layer: no store change (PD1), so there are no new store tests. Existing sto
   - (2) with an IP endpoint, `ipv4:127.0.0.1:50051` becomes `ipv4:A` (cosmetic, nothing leaks).
   - (3) `ipv4:`/`ipv6:` forms have no left boundary (harmless).
   - (4) `question_entry` skips sanitising `error` when `recipe` is None; its only caller always passes it.
+- Live G2 (2026-12-30, `make stack-b` in the worktree, analytics sha `ac4265f`). The first attempt stopped at setup (exit 2): `GROQ_API_KEY` was not in the agent's shell, so the rag servers crash-looped. The owner restarted with `GROQ_API_KEY="$GROQ" make stack-b`. Results:
+  - `slice_1b` PASS (run 1 `time_to_index_s` 380.9, scored 21, MRR 0.617; identical metrics; queue and cancel).
+  - `recipe_b` PASS (run 5, `time_to_index_s` 465.8, MRR 0.466; no point overwrites).
+  - `slice_1c` PASS (McNemar Hit@5 p = 1.0, n = 21).
+  - Spot-checks: `/recipes` has `current_golden_version` and per-recipe `active_run` null; `latest_complete_run` is `current` with R@5 0.857 (A MRR 0.617, B 0.466). Every `/runs` item has `headline_metrics`. `/runs/5/questions`: 25 questions, 4 `excluded: true` (the unanswerable items), all 250 contexts have a title, 65 have spans, 40 null (the unanswerable items' contexts). A sample span covers the evidence text in "Kubernetes documentation: Pods". While the servers were down, probe errors read `last error: UNKNOWN: A: Failed to connect…` with no IP.
+- Gotcha: a hand-made worktree has no `GROQ_API_KEY`. The live stack must be started by the owner with the key.
