@@ -1,9 +1,9 @@
 import type { Recipe } from "../../api/evalTypes";
+import { shortId } from "../../lib/shortId";
 import { formatRelative } from "../../lib/time";
 
 /** Headline k for S1 and S2 (design §3.1). */
 const HEADLINE_K = "5";
-const FINGERPRINT_CHARS = 8;
 const DASH = "—";
 
 export const STALE_SCORES_TEXT = "Scores stale · rescored when analytics restarts";
@@ -42,7 +42,7 @@ export function toRecipeRow(recipe: Recipe, currentGoldenVersion: string | null,
         : "unreachable";
 
   const fingerprint = recipe.configured ? recipe.fingerprint : (latest?.fingerprint ?? null);
-  const fingerprintShort = fingerprint ? fingerprint.slice(0, FINGERPRINT_CHARS) : DASH;
+  const fingerprintShort = fingerprint ? shortId(fingerprint) : DASH;
 
   // A non-null active_run is non-terminal on the server, so anything but QUEUED reads as running.
   const activity: RecipeRowModel["activity"] = !active
@@ -65,7 +65,8 @@ export function toRecipeRow(recipe: Recipe, currentGoldenVersion: string | null,
 
   const runGolden = latest?.goldenVersion ?? null;
   const isOld = runGolden !== null && currentGoldenVersion !== null && runGolden !== currentGoldenVersion;
-  const goldenOld = isOld ? `Golden ${runGolden} · old` : null;
+  const goldenShort = runGolden === null ? "" : shortId(runGolden);
+  const goldenOld = isOld ? `Golden ${goldenShort} · old` : null;
 
   const parts: string[] = [recipe.name];
   if (reachability) {
@@ -87,7 +88,7 @@ export function toRecipeRow(recipe: Recipe, currentGoldenVersion: string | null,
     parts.push("scores stale");
   }
   if (isOld) {
-    parts.push(`golden ${runGolden}, old`);
+    parts.push(`golden ${goldenShort}, old`);
   }
 
   return {

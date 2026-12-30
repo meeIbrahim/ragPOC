@@ -184,3 +184,5 @@ No data layer, business logic or API tests apply: the feature is UI-only and the
 - **Gotchas:**
   - Run vitest from `services/web`. Run from `services/`, it fails with "document is not defined" and leaves a vitest cache in `services/node_modules/`.
   - `prettier` is not a project tool, and untouched files fail it too.
+- **Owner visual check (2026-12-30), headless Playwright 1.62 at 1440px and 1280px on stack `eval-ui-recipes`.** The stack had A reachable and B unreachable, both never run. Rows, badges, selected bar, right-panel stub and URL behaviour all matched; Back from Ask returned to `?tab=eval&recipe=B`.
+- **Finding: live golden versions are 64-char hashes, not `v1`.** The old-golden badge never truncates, so a full hash would overflow the row. Owner chose 8 chars: new `lib/shortId.ts`, used for the fingerprint and the golden version. The badge reads "Golden 8aee0f40 · old". Tests: an R6 hash case and `shortId.test.ts`, for 29 files and 362 tests. #5 and #7 should reuse `shortId` for the S2 golden note, the corpus hash and the S4 picker. This small fix was not sent through another review round.

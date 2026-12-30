@@ -86,6 +86,12 @@ describe("toRecipeRow (eval-ui-recipes A3)", () => {
     expect(old.accessibleName.endsWith("golden v0, old")).toBe(true);
     expect(row(wireRecipe(), "v1").goldenOld).toBeNull();
     expect(row(wireRecipe({ latest_complete_run: wireLatest({ golden_version: "v0" }) }), null).goldenOld).toBeNull();
+    // Live golden versions are 64-char hashes; the badge never truncates, so it shows 8 chars.
+    const hashOld = "0123456789abcdef".repeat(4);
+    const hashNow = "8aee0f40".padEnd(64, "0");
+    const live = row(wireRecipe({ latest_complete_run: wireLatest({ golden_version: hashOld }) }), hashNow);
+    expect(live.goldenOld).toBe("Golden 01234567 · old");
+    expect(live.accessibleName.endsWith("golden 01234567, old")).toBe(true);
   });
 
   test("R7 stale scores, k < 5 and null MRR", () => {
