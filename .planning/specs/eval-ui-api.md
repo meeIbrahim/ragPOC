@@ -43,6 +43,8 @@ Separately, `failure_reason`, `probe_error` and error `detail` can contain an in
 - **D3: S1 always shows the latest `COMPLETE` run (option A).** `latest_complete_run` gains `metrics_status` with the rule from `GET /runs/{id}` (eval-api D3). `metrics` is null unless the status is `current`. It never falls back to an older run with current scores (Decision 8).
 - **D4: `current_golden_version` is a top-level key on `/recipes` (option A, revised during planning).** `GET /recipes` already returns `{"recipes": [...]}`, so a sibling key is additive and the acceptance scripts (`scripts/acceptance/slice_1b.py`, `recipe_b.py`) are untouched. This matches design section 10. (The first answer, one copy per entry, rested on the wrong belief that the response was a bare list.)
 
+- **D5: Review round 1 (2026-12-30).** (a) The per-question `error` on `GET /runs/{id}/questions` is sanitised with the run's recipe name and stored endpoint, like `failure_reason`. (b) Edge case 11 covers `/recipes` too: one unreadable stored score row makes `GET /recipes` return the existing `500`, the same as `/runs` and `/runs/{id}`. (c) The sanitiser also replaces the endpoint's bare host name (when it is a name, not an IP) and the URL-encoded IPv6 form (`ipv6:%5B…%5D:port`). In an error `detail`, literal endpoints and hosts are replaced first; an address on a port that several configured recipes share becomes `recipe endpoint`, and a host shared by several recipes is left alone.
+
 ## Agent defaults (owner may veto)
 
 - **A1: Full metrics on S1.** `latest_complete_run.metrics` uses the existing `metrics_view` shape, the same one as `GET /runs/{id}`, not only Recall@5 and MRR. It also gets `golden_version`, `corpus_hash` and `k`.
@@ -187,7 +189,7 @@ None in this feature. #3–#7 consume these fields (design sections 3–6).
 8. **Errored question, or scores not current.** `excluded` is false or null. Spans are still computed when the golden set is available.
 9. **Sanitiser sees no address, or a timestamp.** The text is unchanged.
 10. **Overlapping or adjacent 3-gram matches.** They are merged into sorted, non-overlapping ranges. Hyphen-joined tokens and ligatures cover their full original span.
-11. **Unreadable stored scores while building headlines.** The existing `500 "stored scores unreadable…"` is returned, with no partial list.
+11. **Unreadable stored scores while building headlines or `/recipes` metrics.** The existing `500 "stored scores unreadable…"` is returned, with no partial list (D5b).
 12. **Existing acceptance scripts and API tests.** They pass, apart from exact reason-text assertions that held an address, which are updated.
 
 ## Testing Criteria

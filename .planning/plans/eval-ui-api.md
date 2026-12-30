@@ -190,4 +190,18 @@ Data layer: no store change (PD1), so there are no new store tests. Existing sto
 
 ## Build notes
 
-(filled during `/spartan:build`)
+- 2026-12-30: worktree `.worktrees/eval-ui-api`, branch `feature/eval-ui-api` from `540a95e` (planning docs on `rag_eval`). Baseline analytics suite 1323 passed.
+- Tasks 1–8 done: `a322fa6` (spans, sanitiser), sanitise wiring, `70656fa` (endpoints), `2c37138` (README). `make test` green; analytics 1393 passed.
+- Review round 1 (`phase-reviewer`): NEEDS CHANGES. Fixed: URL-encoded IPv6 leak; error `detail` mislabelled between recipes on one port (compose has `rag-server:50051` and `rag-server-b:50051`); bare host in DNS errors; port-less endpoint boundaries; `normalize_spans` self-check failure now costs one highlight, not a 500; tests for each. Owner: sanitise per-question `error` too; keep the `/recipes` 500 on corrupt scores (spec D5).
+- Gotcha: the `:` in a shared lookbehind blocked gRPC's `dns:host:port` target form; `ipv4:`/`ipv6:` are handled by earlier alternatives instead.
+- Review round 2: PASS. Open LOW items, accepted for now:
+  - (1) a port-less dotted name like `rag-a.internal` is not replaced, a consequence of the prefix guard; compose hosts have no domain suffix.
+  - (2) with an IP endpoint, `ipv4:127.0.0.1:50051` becomes `ipv4:A` (cosmetic, nothing leaks).
+  - (3) `ipv4:`/`ipv6:` forms have no left boundary (harmless).
+  - (4) `question_entry` skips sanitising `error` when `recipe` is None; its only caller always passes it.
+- Live G2 (2026-12-30, `make stack-b` in the worktree, analytics sha `ac4265f`). The first attempt stopped at setup (exit 2): `GROQ_API_KEY` was not in the agent's shell, so the rag servers crash-looped. The owner restarted with `GROQ_API_KEY="$GROQ" make stack-b`. Results:
+  - `slice_1b` PASS (run 1 `time_to_index_s` 380.9, scored 21, MRR 0.617; identical metrics; queue and cancel).
+  - `recipe_b` PASS (run 5, `time_to_index_s` 465.8, MRR 0.466; no point overwrites).
+  - `slice_1c` PASS (McNemar Hit@5 p = 1.0, n = 21).
+  - Spot-checks: `/recipes` has `current_golden_version` and per-recipe `active_run` null; `latest_complete_run` is `current` with R@5 0.857 (A MRR 0.617, B 0.466). Every `/runs` item has `headline_metrics`. `/runs/5/questions`: 25 questions, 4 `excluded: true` (the unanswerable items), all 250 contexts have a title, 65 have spans, 40 null (the unanswerable items' contexts). A sample span covers the evidence text in "Kubernetes documentation: Pods". While the servers were down, probe errors read `last error: UNKNOWN: A: Failed to connect…` with no IP.
+- Gotcha: a hand-made worktree has no `GROQ_API_KEY`. The live stack must be started by the owner with the key.

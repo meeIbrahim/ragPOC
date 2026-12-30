@@ -192,16 +192,21 @@ stop; a run still in a stage resumes on the next start. The API is unauthenticat
 |---|---|
 | `POST /runs {"recipe": "A"}` | `202` run view plus `created`: `PREPARING` when nothing is active, else `QUEUED` with `queue_position`; a recipe with a queued run gets that run back (`created: false`). `404` for a recipe not in the config; `409` when the golden set does not load, the drafts file holds items, or the manifest does not load |
 | `POST /runs/{id}/cancel` | `200 {"id", "cancelled": true}` for a `QUEUED` run (the row is deleted); `409` for any other status; `404` for an unknown or already cancelled run |
-| `GET /recipes` | configured recipes (live probe, in parallel: `reachable`, `fingerprint`, `probe_error`) and recipes only in run history (`configured: false`), each with its latest `COMPLETE` run |
-| `GET /runs?recipe=` | run history, newest first, no metrics |
+| `GET /recipes` | `current_golden_version` (null when the golden file does not load) and `recipes`: configured recipes (live probe, in parallel: `reachable`, `fingerprint`, `probe_error`) and recipes only in run history (`configured: false`). Each has `active_run` (`{id, status, queue_position}` of its `PREPARING`/`COLLECTING`/`SCORING` run, else its `QUEUED` run, else null) and its latest `COMPLETE` run with `golden_version`, `corpus_hash`, `k`, `metrics_status` and `metrics` (only when `current`; never an older run's) |
+| `GET /runs?recipe=` | run history, newest first; `headline_metrics` `{"recall_at": {"5": …}, "mrr": …}` for `COMPLETE` runs with `current` scores, else null (`recall_at` is `{}` when `k < 5`) |
 | `GET /runs/{id}` | run view plus `scorer_version`, `metrics_status` (`current`, `stale`: rows only under older versions, `none`) and `metrics` (only when `current`) |
-| `GET /runs/{id}/questions` | one entry per record: contexts, error, latency, per-k hit and coverage (when `current`); question text only when the golden set on disk is the run's version |
+| `GET /runs/{id}/questions` | one entry per record: contexts, error, latency, per-k hit and coverage (when `current`); question text only when the golden set on disk is the run's version. `excluded` is true for an item with no error and no score row (unanswerable), null unless scores are `current`. Each context gets `title` (from the on-disk manifest by `doc_hash`, else null) and `matched_spans`: `[start, end)` character ranges in `text` that share a 3-gram with the item's evidence, computed on read; null when the golden set is not the run's version or the item has no evidence |
 | `GET /compare?a=&b=` | two `COMPLETE` runs side by side: values and `b − a` deltas, per-k flips, exact McNemar on Hit@5; see "Comparing two runs" |
 | `GET /healthz` | `200 {"status": "ok"}` once start-up is done |
 | `GET /docs`, `/openapi.json` | FastAPI's OpenAPI document |
 
-Errors are `{"detail": "..."}`. `failure_reason` is returned as stored and can name an internal
-`host:port`.
+Errors are `{"detail": "..."}`. The UI shows reasons verbatim in demos, so `failure_reason`,
+`probe_error`, per-question `error` and error `detail` have the recipe's address replaced with its
+name: the literal endpoint, its bare host name, and any `host:port`, `ipv4:…:port` or
+`ipv6:[…]:port` (also `%5B…%5D`) on the recipe's port. A `detail` is checked against every
+configured recipe; an address on a port several recipes share there becomes `recipe endpoint`.
+The stored text and the server log keep the full address.
+FastAPI's `422` validation bodies echo the request and are not changed.
 
 On the host, `make run_analytics` (repo root) does the same with the compose dev MinIO
 credentials as defaults; values already in the shell win.

@@ -33,7 +33,7 @@ from analytics.score import (
     scorer_version,
     summarize,
 )
-from analytics.store import CancelResult, Run, RunIdentity, RunStatus, Store
+from analytics.store import ACTIVE, CancelResult, Run, RunIdentity, RunStatus, Store
 
 logger = logging.getLogger(__name__)
 
@@ -67,6 +67,7 @@ class TriggerResult:
 class RunListItem:
     run: Run
     queue_position: int | None
+    headline: RunMetrics | None = None
 
 
 @dataclass(frozen=True)
@@ -76,6 +77,12 @@ class RunDetail:
     scorer_version: str
     metrics_status: MetricsStatus
     metrics: RunMetrics | None
+
+
+@dataclass(frozen=True)
+class RecipesView:
+    current_golden_version: str | None
+    entries: list[dict[str, Any]]
 
 
 @dataclass(frozen=True)
@@ -169,26 +176,22 @@ class EvalService:
         }
 
     def list_runs(self, recipe: str | None) -> list[RunListItem]:
+        """Epic 4 #2 A4 / PD5: COMPLETE runs with current scores carry their metrics for the S2
+        history headline. History is tens of runs, so summarizing each on read is fine."""
         positions = self.queue_positions()
-        return [
-            RunListItem(run, positions.get(run.id))
-            for run in self._store.list_runs(recipe)
-        ]
+        version = self._scorer_version()
+        items = []
+        for run in self._store.list_runs(recipe):
+            headline = None
+            if run.status is RunStatus.COMPLETE:
+                _, headline = self._current_metrics(run, version)
+            items.append(RunListItem(run, positions.get(run.id), headline))
+        return items
 
     def run_detail(self, run_id: int) -> RunDetail:
         run = self._run(run_id)
         version = self._scorer_version()
-        status = self._metrics_status(run, version)
-        metrics = None
-        if status == "current":
-            try:
-                metrics = summarize(
-                    run,
-                    self._store.scores(run.id, version),
-                    self._store.records(run.id),
-                )
-            except ScoreDataError as error:
-                raise _unreadable_scores(run.id, error) from error
+        status, metrics = self._current_metrics(run, version)
         return RunDetail(
             run, self.queue_positions().get(run.id), version, status, metrics
         )
@@ -213,6 +216,7 @@ class EvalService:
                     record.question_id,
                 )
             )
+        titles = self._manifest_titles()
         entries = []
         for record in records:
             row = rows.get(record.question_id)
@@ -221,13 +225,28 @@ class EvalService:
             except ScoreDataError as error:
                 raise _unreadable_scores(run.id, error) from error
             item = None if items is None else items.get(record.question_id)
-            entries.append(question_entry(run.id, record, item, scores))
+            entries.append(
+                question_entry(
+                    run.id,
+                    record,
+                    item,
+                    scores,
+                    titles=titles,
+                    excluded=_excluded(status, record.error, row is not None),
+                    recipe=run.recipe_name,
+                    endpoint=run.endpoint,
+                )
+            )
         return QuestionsView(run.id, version, status, items is not None, entries)
 
-    def recipes(self, probers: Mapping[str, Prober]) -> list[dict[str, Any]]:
+    def recipes(self, probers: Mapping[str, Prober]) -> RecipesView:
         """Configured recipes in config order, probed concurrently (D4), then recipes that only
-        exist in run history, by name (S20)."""
+        exist in run history, by name (S20). Epic 4 #2: the current golden version, each recipe's
+        active or queued run (PD1) and its latest COMPLETE run's metrics (D3, A1)."""
         latest = self._store.latest_complete_by_recipe()
+        active = self._active_by_recipe()
+        positions = self.queue_positions()
+        version = self._scorer_version()
         configured = self._config.recipes
         with ThreadPoolExecutor(
             max_workers=max(1, len(configured)), thread_name_prefix="probe"
@@ -235,17 +254,33 @@ class EvalService:
             probes = list(
                 pool.map(lambda recipe: _probe(probers[recipe.name]), configured)
             )
+
+        def entry(name: str, endpoint: str | None, probe: ProbeResult | None) -> dict[str, Any]:
+            run = latest.get(name)
+            status, metrics = ("none", None) if run is None else self._current_metrics(run, version)
+            running = active.get(name)
+            return recipe_entry(
+                name,
+                endpoint,
+                probe,
+                run,
+                latest_metrics_status=status,
+                latest_metrics=metrics,
+                active=running,
+                active_position=None if running is None else positions.get(running.id),
+            )
+
         entries = [
-            recipe_entry(recipe.name, recipe.endpoint, probe, latest.get(recipe.name))
+            entry(recipe.name, recipe.endpoint, probe)
             for recipe, probe in zip(configured, probes, strict=True)
         ]
         names = {recipe.name for recipe in configured}
         entries.extend(
-            recipe_entry(name, None, None, latest.get(name))
+            entry(name, None, None)
             for name in self._store.recipe_names_in_history()
             if name not in names
         )
-        return entries
+        return RecipesView(self._current_golden_version(), entries)
 
     def compare(self, a_id: int, b_id: int) -> dict[str, Any]:
         """Spec A5, plan PD6: the checks run in this order, `a` before `b` at each step."""
@@ -307,6 +342,45 @@ class EvalService:
             return "current"
         return "stale" if versions else "none"
 
+    def _active_by_recipe(self) -> dict[str, Run]:
+        """Plan PD1: per recipe, its PREPARING / COLLECTING / SCORING run, else its QUEUED one
+        (at most one per recipe: triggers are idempotent)."""
+        result: dict[str, Run] = {}
+        for run in self._store.runs_in_status(*ACTIVE, RunStatus.QUEUED):  # oldest first
+            held = result.get(run.recipe_name)
+            if held is None or (held.status is RunStatus.QUEUED and run.status in ACTIVE):
+                result[run.recipe_name] = run
+        return result
+
+    def _manifest_titles(self) -> dict[str, str]:
+        """doc_hash -> title from the on-disk manifest (spec A5). An unreadable manifest, or a
+        corpus changed since the run, only costs titles: the UI falls back to the hash."""
+        try:
+            manifest = load_manifest(self._paths.manifest)
+        except SetupError:
+            return {}
+        return {doc_hash: doc.title for doc_hash, doc in manifest.by_hash().items()}
+
+    def _current_golden_version(self) -> str | None:
+        try:
+            return load_golden(self._paths.golden).golden_version
+        except SetupError:
+            return None
+
+    def _current_metrics(
+        self, run: Run, version: str
+    ) -> tuple[MetricsStatus, RunMetrics | None]:
+        """Spec D3 in one place (epic 4 #2 PD6): metrics only under the current scorer version."""
+        status = self._metrics_status(run, version)
+        if status != "current":
+            return status, None
+        try:
+            return status, summarize(
+                run, self._store.scores(run.id, version), self._store.records(run.id)
+            )
+        except ScoreDataError as error:
+            raise _unreadable_scores(run.id, error) from error
+
     def _golden_items_for(self, run: Run) -> dict[str, GoldenItem] | None:
         """The on-disk golden items in file order, or None when they are not the run's version."""
         try:
@@ -343,6 +417,14 @@ def _draft_count(path: Path) -> int:
     except FileNotFoundError:
         return 0
     return sum(1 for line in text.splitlines() if line.strip())
+
+
+def _excluded(status: MetricsStatus, error: str | None, scored: bool) -> bool | None:
+    """Spec A7: scoring writes a row for every answerable item without an error, so only an
+    excluded (unanswerable) item has neither. Unknown unless the scores are current."""
+    if status != "current":
+        return None
+    return error is None and not scored
 
 
 def _probe(prober: Prober) -> ProbeResult:

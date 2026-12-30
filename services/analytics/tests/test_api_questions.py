@@ -1,9 +1,11 @@
-"""epic 3 #8 over HTTP: GET /runs/{id}/questions (spec P1-P5, A9)."""
+"""GET /runs/{id}/questions over HTTP: epic 3 #8 (spec P1-P5, A9) and epic 4 #2 (eval-ui-api
+spec Q1-Q5: titles, matched spans, excluded)."""
 
+import json
 import logging
 
 from api_fakes import client_for, drive, make_deps
-from executor_fakes import make_env, write_golden
+from executor_fakes import make_env, manifest_documents, write_golden
 from store.store_helpers import raw
 
 from analytics.score import Scorer
@@ -47,7 +49,8 @@ def test_p1_complete_run_in_golden_order_with_contexts_and_scores(tmp_path):
     assert first["question"] == "question q-001?"
     assert first["type"] == "single_fact"
     assert first["contexts"] == [
-        {"rank": 1, "text": "chunk", "doc_hash": "ab", "score": 0.71}
+        # epic 4 #2: "ab" is not in the manifest, and "chunk" shares no 3-gram with the evidence
+        {"rank": 1, "text": "chunk", "doc_hash": "ab", "score": 0.71, "title": None, "matched_spans": []}
     ]
     assert set(first["scores"]["hit"]) == {"1", "3", "5", "10"}
     assert set(first["scores"]["coverage"]) == {"1", "3", "5", "10"}
@@ -118,3 +121,145 @@ def test_malformed_stored_contexts_are_500_and_logged(tmp_path, caplog):
         r.levelno == logging.ERROR and f"run {run.id}" in r.getMessage()
         for r in caplog.records
     )
+
+
+# --- epic 4 #2 (eval-ui-api spec Q1-Q5) ---
+
+# golden_helpers.item's evidence text for every answerable item
+EVIDENCE = "containers are terminated"
+DOC0 = manifest_documents(2)[0]
+MATCHING = "When the Pod is deleted, its containers are terminated after a grace period."
+OTHER = "Nothing in this chunk is shared with the evidence."
+
+
+def contexts_json(*contexts: tuple[str, str]) -> str:
+    return json.dumps(
+        [
+            {"rank": rank, "text": text, "doc_hash": doc_hash, "score": 0.5}
+            for rank, (text, doc_hash) in enumerate(contexts, start=1)
+        ]
+    )
+
+
+def run_with_contexts(env, contexts: dict[str, str], status=RunStatus.COMPLETE, errors=()):
+    """A run with the given records' contexts replaced, scored, then taken to `status`."""
+    run = drive(env, RunStatus.COLLECTING, errors=errors)
+    conn = raw(env.store)
+    for question_id, stored in contexts.items():
+        conn.execute(
+            "UPDATE record SET contexts_json = ? WHERE run_id = ? AND question_id = ?",
+            (stored, run.id, question_id),
+        )
+    conn.close()
+    assert env.store.transition(run.id, RunStatus.COLLECTING, RunStatus.SCORING)
+    Scorer(env.store, env.config.matcher.tau).score(env.store.get_run(run.id), env.golden.items)
+    assert env.store.transition(
+        run.id, RunStatus.SCORING, status, failure_reason=None if status is RunStatus.COMPLETE else "x"
+    )
+    return run
+
+
+def entries(env, run_id):
+    response = questions(env, run_id)
+    assert response.status_code == 200
+    return {q["id"]: q for q in response.json()["questions"]}
+
+
+def test_q1_contexts_carry_titles_and_matched_spans(tmp_path):
+    env = make_env(tmp_path)
+    run = run_with_contexts(
+        env, {env.ids[0]: contexts_json((MATCHING, DOC0.doc_hash), (OTHER, "ff" * 32))}
+    )
+    first, second = entries(env, run.id)[env.ids[0]]["contexts"]
+    start = MATCHING.index(EVIDENCE)
+    assert (first["title"], first["matched_spans"]) == (DOC0.title, [[start, start + len(EVIDENCE)]])
+    assert (second["title"], second["matched_spans"]) == (None, [])
+    assert {"rank", "text", "doc_hash", "score"} <= set(first)
+
+
+def test_q2_golden_set_changed_gives_null_spans_but_keeps_titles(tmp_path):
+    env = make_env(tmp_path)
+    run = run_with_contexts(env, {env.ids[0]: contexts_json((MATCHING, DOC0.doc_hash))})
+    write_golden(env.paths.golden, env.ids, tag=" v2")
+    body = questions(env, run.id).json()
+    assert body["golden_available"] is False
+    (context,) = next(q for q in body["questions"] if q["id"] == env.ids[0])["contexts"]
+    assert (context["title"], context["matched_spans"]) == (DOC0.title, None)
+
+
+def test_q3_unreadable_manifest_gives_null_titles(tmp_path):
+    env = make_env(tmp_path)
+    run = run_with_contexts(env, {env.ids[0]: contexts_json((MATCHING, DOC0.doc_hash))})
+    env.paths.manifest.write_text("{not json", encoding="utf-8")
+    (context,) = entries(env, run.id)[env.ids[0]]["contexts"]
+    assert context["title"] is None
+    assert context["matched_spans"]  # spans need only the golden set
+
+
+def test_q4_excluded_when_scores_are_current(tmp_path):
+    env = make_env(tmp_path, n_items=3, unanswerable=["q-003"])
+    run = run_with_contexts(env, {}, status=RunStatus.INCOMPLETE, errors=["q-002"])
+    got = entries(env, run.id)
+    assert (got["q-001"]["excluded"], got["q-002"]["excluded"], got["q-003"]["excluded"]) == (
+        False,  # scored
+        False,  # errored
+        True,  # unanswerable: no error and no score row
+    )
+
+
+def test_q4_excluded_is_null_when_scores_are_not_current(tmp_path):
+    env = make_env(tmp_path, n_items=3, unanswerable=["q-003"])
+    stale = drive(env, RunStatus.INCOMPLETE, errors=["q-002"], score=False)
+    conn = raw(env.store)
+    conn.execute(
+        "INSERT INTO score (run_id, scorer_version, question_id, metrics_json, created_at) VALUES (?, ?, ?, ?, ?)",
+        (stale.id, "s1-m1-tau0.7", "q-001", "{}", "2026-12-29T00:00:00.000000Z"),
+    )
+    conn.close()
+    assert {q["excluded"] for q in entries(env, stale.id).values()} == {None}
+    unscored = drive(env, RunStatus.COMPLETE, score=False)
+    assert {q["excluded"] for q in entries(env, unscored.id).values()} == {None}
+
+
+def test_q4_excluded_needs_no_golden_set(tmp_path):
+    env = make_env(tmp_path, n_items=3, unanswerable=["q-003"])
+    run = run_with_contexts(env, {})
+    env.paths.golden.write_text("{broken\n", encoding="utf-8")
+    assert entries(env, run.id)["q-003"]["excluded"] is True
+
+
+def test_q5_unanswerable_item_has_null_spans_on_every_context(tmp_path):
+    env = make_env(tmp_path, n_items=3, unanswerable=["q-003"])
+    run = run_with_contexts(
+        env, {"q-003": contexts_json((MATCHING, DOC0.doc_hash), (OTHER, DOC0.doc_hash))}
+    )
+    contexts = entries(env, run.id)["q-003"]["contexts"]
+    assert [c["matched_spans"] for c in contexts] == [None, None]
+    assert [c["title"] for c in contexts] == [DOC0.title, DOC0.title]
+
+
+def test_context_without_string_text_gets_null_spans(tmp_path):
+    env = make_env(tmp_path)
+    stored = json.dumps([{"rank": 1, "text": None, "doc_hash": DOC0.doc_hash, "score": 0.5}])
+    run = drive(env, RunStatus.COLLECTING)
+    conn = raw(env.store)
+    conn.execute(
+        "UPDATE record SET contexts_json = ? WHERE run_id = ? AND question_id = ?",
+        (stored, run.id, env.ids[0]),
+    )
+    conn.close()
+    (context,) = entries(env, run.id)[env.ids[0]]["contexts"]
+    assert context["matched_spans"] is None
+
+
+def test_per_question_error_is_sanitised_with_the_runs_endpoint(tmp_path):
+    # owner decision 2026-12-30, review round 1: make_env's runs store localhost:50051
+    env = make_env(tmp_path)
+    run = drive(env, RunStatus.INCOMPLETE, errors=[env.ids[0]])
+    conn = raw(env.store)
+    conn.execute(
+        "UPDATE record SET error = ? WHERE run_id = ? AND question_id = ?",
+        ("recipe A error: UNAVAILABLE: ipv4:10.0.0.3:50051: refused", run.id, env.ids[0]),
+    )
+    conn.close()
+    assert entries(env, run.id)[env.ids[0]]["error"] == "recipe A error: UNAVAILABLE: A: refused"

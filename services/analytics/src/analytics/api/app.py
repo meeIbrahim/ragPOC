@@ -20,8 +20,9 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from analytics.api.errors import ApiError, Conflict, NotFound, StoredDataUnreadable
+from analytics.api.sanitise import sanitise_all
 from analytics.api.service import EvalService, ExecutorLike, Prober
-from analytics.api.views import metrics_view, run_view
+from analytics.api.views import metrics_view, run_list_view, run_view
 from analytics.config import Config
 from analytics.executor import EvalPaths
 from analytics.store import Store
@@ -83,7 +84,10 @@ def create_app(deps: ApiDeps) -> FastAPI:
         status = _STATUS[type(error)]
         if status >= 500:
             logger.error("%s %s: %s", request.method, request.url.path, error.message)
-        return JSONResponse(status_code=status, content={"detail": error.message})
+        # Spec A8: a detail is not tied to one recipe, so every configured recipe's address goes.
+        # The log above keeps the full text for debugging.
+        detail = sanitise_all(error.message, deps.config.recipes)
+        return JSONResponse(status_code=status, content={"detail": detail})
 
     @app.get("/healthz")
     def healthz() -> dict[str, str]:
@@ -104,13 +108,14 @@ def create_app(deps: ApiDeps) -> FastAPI:
 
     @app.get("/recipes")
     def recipes(request: Request) -> dict[str, Any]:
-        return {"recipes": service.recipes(request.app.state.probers)}
+        view = service.recipes(request.app.state.probers)
+        return {"current_golden_version": view.current_golden_version, "recipes": view.entries}
 
     @app.get("/runs")
     def list_runs(recipe: str | None = None) -> dict[str, Any]:
         return {
             "runs": [
-                run_view(item.run, item.queue_position)
+                run_list_view(item.run, item.queue_position, item.headline)
                 for item in service.list_runs(recipe)
             ]
         }
