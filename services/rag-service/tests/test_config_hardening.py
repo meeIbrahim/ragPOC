@@ -121,7 +121,8 @@ def test_warn_unknown_keys_is_silent_when_there_are_none(tmp_path, caplog):
 
 
 def test_deploy_configs_are_loaded_once_they_exist():
-    deploy = sorted((REPO_ROOT / "deploy").glob("*.toml"))
+    # config.*.toml only: deploy/ also holds the analytics service's own analytics.compose.toml.
+    deploy = sorted((REPO_ROOT / "deploy").glob("config.*.toml"))
     if not deploy:
         pytest.skip("no deploy/*.toml yet (plan task 31 adds config.compose.toml and config.e2e.toml)")
     for path in deploy:

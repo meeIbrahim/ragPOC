@@ -76,7 +76,8 @@ def test_loads_the_repo_config():
 
 
 def test_loads_every_deploy_config_when_present():
-    for path in sorted((REPO_ROOT / "deploy").glob("*.toml")):
+    # config.*.toml only: deploy/ also holds the analytics service's own analytics.compose.toml.
+    for path in sorted((REPO_ROOT / "deploy").glob("config.*.toml")):
         cfg = load(path)  # raises ConfigError if invalid
         assert cfg.unknown_keys == (), f"{path.name}: {cfg.unknown_keys}"
 
