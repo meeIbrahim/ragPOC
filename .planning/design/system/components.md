@@ -44,3 +44,12 @@ Kept small on purpose: few moving parts (epic constraint). No modal, sidebar nav
 |---|---|
 | AppHeader | Product name, one-line description, small "Demo: public documents only" note (PRD 5.4 data handling) |
 | TwoPanelLayout | Documents 360px + ask panel flex, `min-w-app` 1280px |
+
+## Evaluation tab (added 2026-12-30, epic `rag-eval-ui`)
+
+Second view behind header tabs. Full specs (props, states, roles) in `.planning/design/screens/rag-eval-ui.md` section 7. Data sources: center `/eval/*` proxy to the analytics API (`/recipes`, `/runs`, `/runs/{id}`, `/runs/{id}/questions`, `/compare`).
+
+New: Tabs, RecipeRow, RunStepper, ProgressBar, MetricsGrid, RunDetails, QuestionRow, QuestionDrawer, ChunkCard, RunPicker, DeltaTable, McNemarCard, FlipList.
+Extended: StatusBadge (`reachable`, `unreachable`, `not-configured`, `queued`, `running`, `complete`, `incomplete`, `failed`, `golden-old`); Button (icon-only ghost size).
+
+This lifts the earlier "no tabs, tables or charts" limit for the Evaluation view only. The Ask view keeps it.

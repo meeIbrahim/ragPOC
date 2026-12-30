@@ -71,6 +71,7 @@ No warning color: nothing in the UI is a warning, and amber is taken by the acce
 | `--text-body-strong` | 15px / 500 / 1.6 | Selected document name, button labels |
 | `--text-sm` | 13px / 400 / 1.5 | Source snippets, helper text, failure reasons |
 | `--text-caption` | 12px / 500 / 1.4 | Badges, timestamps, scores (mono for numbers) |
+| `--text-metric` | 22px / 500 / 1.3, IBM Plex Mono, tabular nums | Headline metric values (Recall@5, MRR) in the Evaluation run card (added 2026-12-30, `rag-eval-ui`) |
 
 Hierarchy comes from weight and color (`text` vs `text-secondary` vs `text-muted`), not from many sizes.
 
@@ -108,7 +109,7 @@ Dark UI: depth comes from surface steps and borders, not shadows. Only floating 
 | Token | Value | Usage |
 |---|---|---|
 | `--shadow-none` | `none` | Panels and cards |
-| `--shadow-float` | `0 8px 24px rgba(0, 0, 0, 0.5), 0 0 0 1px #2B3039` | Toasts, tooltips |
+| `--shadow-float` | `0 8px 24px rgba(0, 0, 0, 0.5), 0 0 0 1px #2B3039` | Toasts, tooltips, the Evaluation question drawer (added 2026-12-30, `rag-eval-ui`) |
 | `--focus-ring` | `0 0 0 2px #0E1013, 0 0 0 4px #F2B544` | Every focusable element (`:focus-visible`) |
 
 ---
