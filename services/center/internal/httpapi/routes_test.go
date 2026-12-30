@@ -86,3 +86,37 @@ func TestRouterWithStatic(t *testing.T) {
 		{http.MethodDelete, "/upload/abc", http.StatusMethodNotAllowed, ""},
 	})
 }
+
+// R1: /eval/... reaches the eval handler for any method; the other routes keep theirs, and a
+// bare /eval (or /evaluation) is not proxied: it falls to the static handler like any unknown path.
+func TestRouterMountsEval(t *testing.T) {
+	d := deps()
+	d.Static = marker("static")
+	d.Eval = marker("eval")
+	checkRoutes(t, httpapi.NewRouter(d), []routeCase{
+		{http.MethodGet, "/eval/recipes", 299, "eval"},
+		{http.MethodPost, "/eval/runs", 299, "eval"},
+		{http.MethodDelete, "/eval/runs/7", 299, "eval"},
+		{http.MethodGet, "/eval/runs/7/questions?x=1", 299, "eval"},
+		{http.MethodGet, "/eval", 299, "static"},
+		{http.MethodGet, "/evaluation", 299, "static"},
+		{http.MethodGet, "/", 299, "static"},
+		{http.MethodGet, "/documents", 299, "documents"},
+		{http.MethodPost, "/ask", 299, "ask"},
+		{http.MethodPost, "/upload", http.StatusBadRequest, ""},
+		{http.MethodDelete, "/upload/abc", http.StatusMethodNotAllowed, ""},
+	})
+}
+
+// R2: the proxy does not depend on the UI being served, and with no Eval handler there is no route.
+func TestRouterEvalWithoutStatic(t *testing.T) {
+	d := deps()
+	d.Eval = marker("eval")
+	checkRoutes(t, httpapi.NewRouter(d), []routeCase{
+		{http.MethodGet, "/eval/x", 299, "eval"},
+		{http.MethodGet, "/eval", http.StatusNotFound, ""}, // not a redirect into the proxy
+	})
+	checkRoutes(t, httpapi.NewRouter(deps()), []routeCase{
+		{http.MethodGet, "/eval/x", http.StatusNotFound, ""},
+	})
+}

@@ -18,6 +18,7 @@ import (
 	"center-service/internal/ask"
 	"center-service/internal/config"
 	"center-service/internal/documents"
+	"center-service/internal/evalproxy"
 	redisevents "center-service/internal/events/redis"
 	"center-service/internal/hashing"
 	"center-service/internal/httpapi"
@@ -190,6 +191,14 @@ func run() error {
 		static = webui.Handler(cfg.Go.UI.StaticDir)
 		log.Printf("serving the web UI from %s", cfg.Go.UI.StaticDir)
 	}
+	// No startup probe and no compose depends_on: analytics being down only affects /eval/*.
+	eval, err := evalproxy.New(cfg.Go.Analytics, logger)
+	if err != nil {
+		return fmt.Errorf("eval proxy: %w", err)
+	}
+	if cfg.Go.Analytics.URL == "" {
+		log.Printf("go.analytics.url is empty: /eval/* answers 503 (not configured)")
+	}
 	server := newServer(func(askShutdown context.Context) http.Handler {
 		askHandlers := ask.NewHandlers(askSvc, ragClient, askShutdown, logger)
 		return httpapi.NewRouter(httpapi.Deps{
@@ -199,6 +208,7 @@ func run() error {
 			Logger:            logger,
 			AllowedExtensions: cfg.Ingestion.AllowedExtensions,
 			Static:            static,
+			Eval:              eval,
 		})
 	})
 	shutdownDone := make(chan struct{})
