@@ -1,6 +1,6 @@
 import type { DocumentEntry } from "../../api/types";
 import type { LocalRow } from "../../hooks/useUploads";
-import type { BadgeStatus } from "../ui/StatusBadge";
+import type { DocumentBadgeStatus } from "../ui/StatusBadge";
 import { reasonText } from "../../lib/reasons";
 import { formatAbsolute, formatElapsed, formatRelative, isSlow } from "../../lib/time";
 
@@ -11,7 +11,7 @@ export interface RowModel {
   entryId: string | undefined;
   localKey: number | undefined;
   filename: string;
-  badge: BadgeStatus;
+  badge: DocumentBadgeStatus;
   detail: string;
   /** title attribute for the detail (absolute time, or the raw failure code). */
   detailTitle: string | undefined;
@@ -21,7 +21,7 @@ export interface RowModel {
   retryable: boolean;
 }
 
-const badgeLabel: Record<BadgeStatus, string> = {
+const badgeLabel: Record<DocumentBadgeStatus, string> = {
   queued: "Queued",
   uploading: "Uploading",
   processing: "Processing",

@@ -1,0 +1,30 @@
+import { useCallback, useEffect } from "react";
+import type { Recipe } from "../api/evalTypes";
+import { useUrlParam, writeParams } from "../lib/urlState";
+
+const PARAM = "recipe";
+
+/**
+ * The selected recipe lives in `?recipe=` (eval-ui-recipes A5, PD6). It is derived on render: the
+ * param when it names a listed recipe, else the first configured recipe, else none. Before the
+ * first load the raw param is kept, so a deep link survives a slow or failed first fetch. The URL
+ * follows by replaceState (only tab changes and opening S4 push, design §2.2).
+ */
+export function useRecipeSelection(recipes: Recipe[] | undefined): { selected: string | null; select: (name: string) => void } {
+  const param = useUrlParam(PARAM);
+
+  let selected: string | null = param;
+  if (recipes) {
+    const listed = param !== null && recipes.some((r) => r.name === param);
+    selected = listed ? param : (recipes.find((r) => r.configured)?.name ?? null);
+  }
+
+  useEffect(() => {
+    if (recipes && selected !== param) {
+      writeParams({ [PARAM]: selected }, "replace");
+    }
+  }, [recipes, selected, param]);
+
+  const select = useCallback((name: string) => writeParams({ [PARAM]: name }, "replace"), []);
+  return { selected, select };
+}
