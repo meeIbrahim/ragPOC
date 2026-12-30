@@ -70,12 +70,24 @@ def test_run_view_without_progress_and_with_a_queue_position():
     assert view["fingerprint"] is None
 
 
-def test_run_view_failure_reason_is_returned_as_stored():
+def test_run_view_failure_reason_is_sanitised_with_the_runs_endpoint():
+    # epic 4 #2 D2 replaces epic 3 #8 D1 ("as stored"): no internal address reaches the UI.
     reason = "recipe unreachable: A (UNAVAILABLE): failed to connect to all addresses; last error: rag-server:50051"
     view = run_view(
-        make_run(status=RunStatus.FAILED, failure_reason=reason), queue_position=None
+        make_run(status=RunStatus.FAILED, endpoint="rag-server:50051", failure_reason=reason),
+        queue_position=None,
     )
-    assert view["failure_reason"] == reason  # D1
+    assert view["failure_reason"] == (
+        "recipe unreachable: A (UNAVAILABLE): failed to connect to all addresses; last error: A"
+    )
+
+
+def test_run_view_failure_reason_without_an_address_is_unchanged():
+    view = run_view(
+        make_run(status=RunStatus.INCOMPLETE, endpoint="rag-server:50051", failure_reason="2/25 queries errored"),
+        queue_position=None,
+    )
+    assert view["failure_reason"] == "2/25 queries errored"
 
 
 def test_metrics_view_maps_run_metrics_one_to_one():

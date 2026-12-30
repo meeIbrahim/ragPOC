@@ -44,16 +44,17 @@ def test_g2_progress_and_timestamps(tmp_path):
     assert TS.match(body["created_at"]) and TS.match(body["preparing_started_at"])
 
 
-def test_g3_failure_reason_is_returned_as_stored(tmp_path):
+def test_g3_failure_reason_is_sanitised(tmp_path):
+    # epic 4 #2 D2 replaces epic 3 #8 D1: the run's port (50051) marks its own address.
     env = make_env(tmp_path)
     run = drive(env, RunStatus.PREPARING)
     reason = "recipe unreachable: A (UNAVAILABLE): failed to connect to all addresses; last error: rag-server:50051"
     assert env.store.transition(
         run.id, RunStatus.PREPARING, RunStatus.FAILED, failure_reason=reason
     )
-    assert (
-        get(env, f"/runs/{run.id}").json()["failure_reason"] == reason
-    )  # D1, byte for byte
+    assert get(env, f"/runs/{run.id}").json()["failure_reason"] == (
+        "recipe unreachable: A (UNAVAILABLE): failed to connect to all addresses; last error: A"
+    )
 
 
 def test_g4_run_list_is_newest_first_filterable_and_carries_no_metrics(tmp_path):

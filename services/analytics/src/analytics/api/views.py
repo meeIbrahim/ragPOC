@@ -10,6 +10,7 @@ from datetime import datetime
 from typing import Any
 
 from analytics.api.errors import StoredDataUnreadable
+from analytics.api.sanitise import sanitise
 from analytics.golden import GoldenItem
 from analytics.score import RunMetrics
 from analytics.store import Record, Run
@@ -46,8 +47,9 @@ def run_view(run: Run, queue_position: int | None) -> dict[str, Any]:
         "corpus_hash": run.corpus_hash,
         "analytics_sha": run.analytics_sha,
         "k": run.k,
-        # D1: as stored. It can hold an internal host:port; the API is lab-only and unauthenticated.
-        "failure_reason": run.failure_reason,
+        # Epic 4 #2 D2 (replaces epic 3 #8 D1, "as stored"): the UI shows this verbatim in client
+        # demos, so the run's own address becomes its recipe name.
+        "failure_reason": sanitise(run.failure_reason, run.recipe_name, run.endpoint),
         "progress": progress,
         "created_at": _ts(run.created_at),
         "preparing_started_at": _ts(run.preparing_started_at),

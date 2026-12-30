@@ -20,6 +20,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from analytics.api.errors import ApiError, Conflict, NotFound, StoredDataUnreadable
+from analytics.api.sanitise import sanitise_all
 from analytics.api.service import EvalService, ExecutorLike, Prober
 from analytics.api.views import metrics_view, run_view
 from analytics.config import Config
@@ -83,7 +84,10 @@ def create_app(deps: ApiDeps) -> FastAPI:
         status = _STATUS[type(error)]
         if status >= 500:
             logger.error("%s %s: %s", request.method, request.url.path, error.message)
-        return JSONResponse(status_code=status, content={"detail": error.message})
+        # Spec A8: a detail is not tied to one recipe, so every configured recipe's address goes.
+        # The log above keeps the full text for debugging.
+        detail = sanitise_all(error.message, deps.config.recipes)
+        return JSONResponse(status_code=status, content={"detail": detail})
 
     @app.get("/healthz")
     def healthz() -> dict[str, str]:
