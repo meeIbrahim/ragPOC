@@ -215,7 +215,7 @@ Edge case 15 (`dir="auto"`) is checked as an attribute in U1 and U3. No data lay
 
 **Branch** `feature/eval-ui-questions` in `.worktrees/eval-ui-questions`, from `rag_eval` 12debce (planning docs commit).
 
-**Commits**: afeda0c (tokens, icon Button, icons, `fixed`, `splitSpans`, fixtures), 00b74e9 (question model, `useRunQuestions` cache), 6b16863 (`ChunkCard`, `QuestionList`, `QuestionDrawer`), 176f753 (S2 wiring, `q`, k state), 4be47bb (review round 1), 14be4ff (span offsets as code points), a65b394 (explicit drawer role).
+**Commits**: afeda0c (tokens, icon Button, icons, `fixed`, `splitSpans`, fixtures), 00b74e9 (question model, `useRunQuestions` cache), 6b16863 (`ChunkCard`, `QuestionList`, `QuestionDrawer`), 176f753 (S2 wiring, `q`, k state), 4be47bb (review round 1), 14be4ff (span offsets as code points), a65b394 (explicit drawer role), e219b71 (build notes), e3e0808 (0/1 hit flags).
 
 **Results**: web 523 tests (baseline 462), `npm run build` green, `make test` green (on 176f753; web re-run green after the fixes).
 
@@ -234,4 +234,6 @@ Edge case 15 (`dir="auto"`) is checked as an attribute in U1 and U3. No data lay
 - A one-shot focus request passed as a prop must be consumed (ref seeded on mount) or a remounted child replays it.
 - `npx prettier` is not configured in `services/web`; running it reflows existing files.
 
-**Pending owner**: visual check on a stack (task 14), then go for `--no-ff` merge into `rag_eval`, epic row 6 + spec + plan → done.
+**Visual check (task 14, 2026-12-31)**: stack `eval-ui-questions` (`make stack` from this worktree, fresh volumes), run #1 on A COMPLETE (R@5 0.857). Headless Playwright at 1440 and 1280 (`/tmp/eval-ui-questions-shots/`). It found a real bug: analytics `score.py` stores `int(hit)`, so `scores.hit` arrives as 0/1, not booleans, and every row read "not scored". Fixed in the client mapper `fromQuestionScores` (e3e0808, test in `evalTypes.test.ts`, fixtures now send 0/1); the #3 wire type and this spec's API example were wrong. After the fix: 25 rows, 18 hits / 3 misses / 4 excluded at k 5 (matches the API), 1 miss at k 10; k options 1,3,5,10; drawer on a hit (heading focused, 2 marks, `q` written), on a miss ("Miss at k = 5 (first hit at rank 8)", Beyond group), Next, Show more / Show less, Esc (drawer gone, list focused, `q` removed), S2 scrolls; no page errors. Notes: at 1280 the drawer covers the right part of the question rows (overlay by design); long titles show the middle cut plus a CSS ellipsis in the header, with the full title on the caption line; chunk text shows raw markdown (`###`) with line breaks kept.
+
+**Pending owner**: go for `--no-ff` merge into `rag_eval`, epic row 6 + spec + plan → done; stack teardown.
