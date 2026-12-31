@@ -54,6 +54,9 @@ describe("StatusBadge", () => {
     ["run-queued", "Queued #2", "Queued #2", "info"],
     ["running", undefined, "Running", "info"],
     ["golden-old", "Golden v0 · old", "Golden v0 · old", "info"],
+    // U1 (eval-ui-run-control PD18): run outcomes. Run FAILED reuses the document "failed" kind.
+    ["complete", undefined, "Complete", "success"],
+    ["incomplete", undefined, "Incomplete", "error"],
   ] as const)("B1 %s (label %s) shows an icon and %s with tone %s", (status, label, text, tone) => {
     const { container } = render(<StatusBadge status={status} label={label} />);
     const badge = screen.getByText(text);

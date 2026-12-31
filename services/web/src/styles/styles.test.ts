@@ -32,7 +32,7 @@ describe("design tokens are the only source of style values (spec D2)", () => {
 });
 
 test("tokens.css declares every layout width the design names (review N2)", () => {
-  for (const name of ["--size-docs-panel: 360px", "--size-answer-max: 760px", "--size-app-min: 1280px"]) {
+  for (const name of ["--text-metric: 500 22px/1.3 var(--font-mono)", "--size-docs-panel: 360px", "--size-answer-max: 760px", "--size-app-min: 1280px"]) {
     expect(tokensCss).toContain(name);
   }
 });

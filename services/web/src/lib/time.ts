@@ -47,3 +47,13 @@ const MB = 1_048_576;
 export function formatMB(bytes: number): string {
   return `${Math.max(1, Math.ceil(bytes / MB))} MB`;
 }
+
+/** Absolute UTC to the second ("2026-12-30 08:12:03 UTC") for run details (eval-ui-run-control PD12). */
+export function formatUtc(iso: string | null): string {
+  const t = iso === null ? Number.NaN : Date.parse(iso);
+  if (!Number.isFinite(t)) {
+    return "—";
+  }
+  const s = new Date(t).toISOString();
+  return `${s.slice(0, 10)} ${s.slice(11, 19)} UTC`;
+}

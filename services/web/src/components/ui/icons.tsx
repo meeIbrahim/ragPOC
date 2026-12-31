@@ -77,3 +77,11 @@ export const RingIcon = () => (
     <circle cx="8" cy="8" r="3.5" />
   </Svg>
 );
+
+/** Incomplete runs (eval-ui-run-control PD18): a ring with its left half filled. */
+export const HalfCircleIcon = () => (
+  <Svg>
+    <circle cx="8" cy="8" r="5.5" />
+    <path d="M8 2.5a5.5 5.5 0 0 0 0 11z" fill="currentColor" />
+  </Svg>
+);

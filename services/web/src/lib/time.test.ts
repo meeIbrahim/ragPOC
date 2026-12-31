@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { formatElapsed, formatMB, formatRelative, formatSeconds, isSlow } from "./time";
+import { formatElapsed, formatMB, formatRelative, formatSeconds, formatUtc, isSlow } from "./time";
 
 const s = 1000;
 const min = 60 * s;
@@ -55,5 +55,16 @@ describe("formatMB (size error, T1)", () => {
     expect(formatMB(10 * MB + 1)).toBe("11 MB");
     expect(formatMB(1)).toBe("1 MB");
     expect(formatMB(0)).toBe("1 MB");
+  });
+});
+
+describe("formatUtc (run details, eval-ui-run-control PD12)", () => {
+  test("absolute UTC to the second", () => {
+    expect(formatUtc("2026-12-30T08:12:03Z")).toBe("2026-12-30 08:12:03 UTC");
+    expect(formatUtc("2026-12-30T10:12:03.456+02:00")).toBe("2026-12-30 08:12:03 UTC");
+  });
+  test("null or unparsable gives a dash", () => {
+    expect(formatUtc(null)).toBe("—");
+    expect(formatUtc("not a date")).toBe("—");
   });
 });

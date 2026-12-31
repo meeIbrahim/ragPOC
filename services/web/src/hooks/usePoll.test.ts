@@ -255,20 +255,37 @@ describe("usePoll", () => {
     expect(result.current.loading).toBe(false);
   });
 
-  test("P9 refresh() while a request is in flight makes no second request", async () => {
+  // P9 rewritten by eval-ui-run-control PD2 (U6): a refresh asked for mid-request is queued, not
+  // dropped, so a refetch after a trigger or cancel can't be lost. Requests still never overlap.
+  test("P9/U6 refresh() while a request is in flight runs once more after it settles, never overlapping", async () => {
     const { calls, make } = manual();
-    const { result } = setup({ fetcher: make("k") });
+    const { result } = setup({ fetcher: make("k"), isDone: () => true });
     await tick(0);
     expect(calls).toHaveLength(1);
     act(() => result.current.refresh());
     act(() => result.current.refresh());
     await tick(0);
-    expect(calls).toHaveLength(1);
+    expect(calls, "no overlap while in flight").toHaveLength(1);
     calls[0]?.resolve(1);
     await tick(0);
-    act(() => result.current.refresh());
+    expect(calls, "two queued refreshes run as one").toHaveLength(2);
+    calls[1]?.resolve(2);
+    await tick(I * 3);
+    expect(calls, "isDone holds: nothing more").toHaveLength(2);
+    expect(result.current.data).toBe(2);
+  });
+
+  test("U6 a key change drops a queued refresh", async () => {
+    const { calls, make } = manual();
+    const { result, rerender } = setup({ fetcher: make("a"), key: "a", isDone: () => true });
     await tick(0);
-    expect(calls, "settled: refresh fetches").toHaveLength(2);
+    act(() => result.current.refresh());
+    rerender({ fetcher: make("b"), key: "b", isDone: () => true });
+    await tick(0);
+    expect(calls.map((c) => c.key)).toEqual(["a", "b"]);
+    calls[1]?.resolve(1);
+    await tick(I);
+    expect(calls.map((c) => c.key), "no queued run for a").toEqual(["a", "b"]);
   });
 
   test("P10 under StrictMode: the first mount's fetch is aborted, then one per interval, no timers after unmount", async () => {

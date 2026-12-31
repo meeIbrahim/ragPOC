@@ -37,7 +37,8 @@ function asEvalError(e: unknown): EvalError {
  * Shared polling for the eval screens (eval-ui-shell A5, PD7). A setTimeout chain: the next fetch
  * is scheduled intervalMs after the previous one settles, so requests never overlap. It runs only
  * while key !== null, active and the page is visible; resuming fetches at once unless isDone holds.
- * A failure keeps data and lastOkAt. Unmount and key changes abort the in-flight request.
+ * A failure keeps data and lastOkAt. Unmount and key changes abort the in-flight request. A refresh()
+ * during a request is queued and runs once after it settles (eval-ui-run-control PD2).
  */
 export function usePoll<T>(fetcher: (signal: AbortSignal) => Promise<T>, options: PollOptions<T>): PollResult<T> {
   const { key, intervalMs, active, isDone } = options;
@@ -68,6 +69,8 @@ export function usePoll<T>(fetcher: (signal: AbortSignal) => Promise<T>, options
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const ctrl = useRef<AbortController | null>(null);
   const runRef = useRef<() => void>(() => {});
+  // A refresh() that arrived mid-request (PD2): run once more when that request settles.
+  const pendingRef = useRef(false);
 
   const done = useCallback((): boolean => {
     const data = dataRef.current;
@@ -122,6 +125,11 @@ export function usePoll<T>(fetcher: (signal: AbortSignal) => Promise<T>, options
       }
       ctrl.current = null;
       setLoading(false);
+      if (pendingRef.current) {
+        pendingRef.current = false;
+        runRef.current();
+        return;
+      }
       schedule();
     });
   }, [schedule]);
@@ -141,6 +149,7 @@ export function usePoll<T>(fetcher: (signal: AbortSignal) => Promise<T>, options
     }
     return () => {
       runningRef.current = false;
+      pendingRef.current = false;
       clearTimeout(timer.current);
       timer.current = undefined;
       if (ctrl.current) {
@@ -151,7 +160,13 @@ export function usePoll<T>(fetcher: (signal: AbortSignal) => Promise<T>, options
     };
   }, [key, active, visible, intervalMs, run, done]);
 
-  const refresh = useCallback(() => run(), [run]);
+  const refresh = useCallback(() => {
+    if (ctrl.current) {
+      pendingRef.current = true;
+      return;
+    }
+    run();
+  }, [run]);
 
   return { data: snap.data, error: snap.error, loading, lastOkAt: snap.lastOkAt, refresh };
 }
