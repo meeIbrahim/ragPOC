@@ -177,3 +177,37 @@ Data-layer and API tests: not applicable (no data or API change). UI component t
 - [x] Edge cases 1 to 13 mapped (Testing plan, Acceptance).
 
 Gate 2 passed.
+
+## Build notes (2026-12-31)
+
+**Status**: built, review PASS round 2, live gate G1 PASS (2026-12-31); merge pending owner go.
+
+Commits on `feature/eval-ui-acceptance` (from 25f85bb): 45c8ffa (Playwright setup + helpers), adbf2fc (slice-1d spec), Makefile/README commit, 54958a0 (review round 1).
+
+Checks:
+- V1: vitest 50 files / 668 tests (baseline 49 / 645; +`checks.test.ts`, 23 tests H1-H8). No `e2e/**/*.spec.ts` collected.
+- V2: `npm run build` green with `e2e/` and `playwright.config.ts` type-checked.
+- V3: `make test` green (Go ok, py 1009 + 1406, web 668, build).
+- V4: `npx playwright test --list` lists 1 test.
+- V5: no stack, `make web-acceptance` fails at L1 in 1.0 s: "center not reachable on http://localhost:8080 (... ECONNREFUSED ...): start the stack with make stack-b"; no docker call.
+- chromium-headless-shell 1260 downloaded once by `npx playwright install chromium` (103 MiB).
+
+Deviations from the plan:
+- PD15: the run card has no "Metrics" region; L5 uses the existing `data-testid="metrics-grid"` (no `src/` change).
+- PD4: UI catch-up timeout is 15 s (`UI_CATCHUP_MS`), not 10 s: S1 polls every 10 s, runs every 2 s.
+- PD4 / edge case 6: an INCOMPLETE / FAILED run fails with `failure_reason` from `GET /eval/runs/{id}` (same text the run card shows), not read from the DOM.
+- Recipe names default to `A` / `B` (the names `/eval/recipes` reports; first G1 attempt failed preflight on the old `recipe-a` / `recipe-b` defaults), overridable with `EVAL_RECIPE_A` / `EVAL_RECIPE_B`.
+
+Review round 1 (NEEDS CHANGES, 2H/1M/4L, all fixed in 54958a0):
+- H: QuestionList uses aria-activedescendant, so focus return is asserted on the listbox (`toBeFocused` + `aria-activedescendant` = clicked row id), not the option.
+- H: the "Flips at k" `<select>` options have role option inside region "Flips"; flip rows are now scoped to `getByRole("listbox")`.
+- M: `docker stop` moved inside the `try`, so the restart always runs.
+- L: `/documents` wait via `Promise.all` with `goto`; `PROBE_ERROR_MAX_CHARS`; question row filter anchored on the spoken outcome suffix; comment on `describe.serial`.
+
+G1 (2026-12-31, owner-started `make stack-b` from the worktree, compose project `eval-ui-acceptance`):
+- Attempt 1 failed at L1 preflight in 0.5 s: recipes are named `A` / `B` in `/eval/recipes`, not `recipe-a` / `recipe-b`. No run triggered, no docker call. Defaults fixed.
+- Attempt 2 PASS, 1 test, 9.0 min total. Step log: A run #1 triggered 0m0s; B run #2 queued behind A 0m0s (UI showed "Queued, position 1."); A COMPLETE 4m6s; B COMPLETE 8m46s; analytics stopped 8m47s; analytics back (`/eval/recipes` 200) 8m58s.
+- A duration on a freshly started stack: about 4m6s, well inside the 15 min run timeout (edge case 5).
+- Analytics container running and healthy afterwards.
+
+Pending: merge go (task 12).

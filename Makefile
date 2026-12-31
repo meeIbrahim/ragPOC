@@ -1,4 +1,4 @@
-.PHONY: grpc-generate proto-check run_migrations run_worker run_server run_analytics reset_index eval test test-analytics test-integration e2e e2e-faults up stack stack-b down demo demo-reset go_migrate go_migrate_down
+.PHONY: grpc-generate proto-check run_migrations run_worker run_server run_analytics reset_index eval test test-analytics test-integration e2e e2e-faults web-acceptance up stack stack-b down demo demo-reset go_migrate go_migrate_down
 
 # Compose project of this checkout: compose's own default (the folder name, normalized), set
 # explicitly so `make down` always matches what `make stack` started, and demo-reset only ever
@@ -121,6 +121,14 @@ e2e:
 # `make e2e-faults SCENARIOS=redis_outage_short` runs only that one.
 e2e-faults:
 	./scripts/e2e.sh --faults $(SCENARIOS)
+
+# Slice 1d UI acceptance in a real browser (Playwright) against the running `make stack-b`
+# (start it first: GROQ_API_KEY="$$GROQ" make stack-b). Installs the pinned chromium, then runs
+# e2e/slice-1d.spec.ts; it stops and restarts this project's analytics container at the end.
+# Not part of `make test`.
+web-acceptance:
+	@echo "compose project: $(COMPOSE_PROJECT_NAME)"
+	cd services/web && npx playwright install chromium && COMPOSE_PROJECT_NAME="$(COMPOSE_PROJECT_NAME)" npm run test:e2e
 
 go_migrate:
 	go build -C services/center -o ../../bin/migrate ./migrations
