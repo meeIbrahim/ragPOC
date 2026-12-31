@@ -1,0 +1,18 @@
+.icon {
+  display: inline-flex;
+  flex: none;
+}
+
+.hit {
+  color: var(--color-success);
+}
+
+.miss,
+.error {
+  color: var(--color-error);
+}
+
+.excluded,
+.notScored {
+  color: var(--color-text-muted);
+}
