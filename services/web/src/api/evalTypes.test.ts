@@ -328,6 +328,30 @@ describe("M3 fromQuestions", () => {
   });
 });
 
+describe("M3 hit flags arrive as 0/1 (analytics score.py stores int(hit))", () => {
+  test("fromQuestions maps 1/0 and true/false to booleans; anything else is dropped", () => {
+    const view = fromQuestions({
+      run_id: 1,
+      scorer_version: "s1",
+      metrics_status: "current",
+      golden_available: true,
+      questions: [
+        {
+          id: "q1",
+          question: null,
+          type: null,
+          latency_ms: null,
+          error: null,
+          excluded: false,
+          contexts: [],
+          scores: { hit: { "1": 0, "3": 1, "5": true, "10": false, "20": "yes" }, coverage: {}, rr: null, first_hit_rank: 3 },
+        },
+      ],
+    } as never);
+    expect(view.questions[0]?.scores?.hit).toEqual({ "1": false, "3": true, "5": true, "10": false });
+  });
+});
+
 describe("M4 fromCompare", () => {
   const pair = (a: number | null, b: number | null, delta: number | null) => ({ a, b, delta });
   const flips = {

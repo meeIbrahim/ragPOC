@@ -1,3 +1,13 @@
+/* S2 scrolls inside the right panel; the question drawer overlays it (eval-ui-questions PD2). */
+.scroll {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-height: 0;
+  overflow-y: auto;
+}
+
 .header {
   display: flex;
   flex-direction: column;

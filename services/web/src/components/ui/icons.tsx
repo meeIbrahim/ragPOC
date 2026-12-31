@@ -60,6 +60,19 @@ export const ChevronIcon = ({ open }: { open?: boolean }) => (
   </Svg>
 );
 
+export const ChevronLeftIcon = () => (
+  <Svg>
+    <path d="M10 4L6 8l4 4" />
+  </Svg>
+);
+
+/** Excluded and not-scored questions (eval-ui-questions PD12). */
+export const DashIcon = () => (
+  <Svg>
+    <path d="M4.5 8h7" />
+  </Svg>
+);
+
 export const SpinnerIcon = () => (
   <Svg className={styles.spin}>
     <path d="M8 2a6 6 0 1 1-6 6" />

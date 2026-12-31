@@ -130,7 +130,8 @@ export interface WireContext {
 }
 
 export interface WireQuestionScores {
-  hit: Record<string, boolean>;
+  /** analytics stores int(hit), so the wire carries 0/1 (booleans are accepted too). */
+  hit: Record<string, boolean | number>;
   coverage: Record<string, number>;
   rr: number | null;
   first_hit_rank: number | null;
@@ -533,12 +534,24 @@ function fromContext(w: WireContext): RetrievedContext {
   };
 }
 
+function hitFlags(w: Record<string, boolean | number> | null | undefined): PerK<boolean> {
+  const out: PerK<boolean> = {};
+  for (const [k, v] of Object.entries(w ?? {})) {
+    if (v === true || v === 1) {
+      out[k] = true;
+    } else if (v === false || v === 0) {
+      out[k] = false;
+    }
+  }
+  return out;
+}
+
 function fromQuestionScores(w: WireQuestionScores | null | undefined): QuestionScores | null {
   if (!w) {
     return null;
   }
   return {
-    hit: { ...(w.hit ?? {}) },
+    hit: hitFlags(w.hit),
     coverage: { ...(w.coverage ?? {}) },
     rr: orNull(w.rr),
     firstHitRank: orNull(w.first_hit_rank),

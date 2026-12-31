@@ -4,6 +4,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { useState } from "react";
 import { TOAST_TIMEOUT_MS } from "../../limits";
 import { Button } from "./Button";
+import { CrossIcon } from "./icons";
 import { InlineError } from "./InlineError";
 import { LiveRegionProvider, useAnnounce } from "./LiveRegion";
 import { RefreshStatus } from "./RefreshStatus";
@@ -28,6 +29,23 @@ describe("Button", () => {
     const b = screen.getByRole("button", { name: "Upload file" });
     expect(b).toHaveAttribute("type", "button");
     expect(b).toHaveAttribute("aria-busy", "true");
+  });
+
+  test("U4 icon-only ghost size exposes its aria-label; the default size is unchanged", () => {
+    render(
+      <>
+        <Button variant="ghost" size="icon" aria-label="Close">
+          <CrossIcon />
+        </Button>
+        <Button variant="ghost">Show more</Button>
+      </>,
+    );
+    const icon = screen.getByRole("button", { name: "Close" });
+    expect(icon.className).toMatch(/icon/);
+    expect(icon.className).toMatch(/ghost/);
+    expect(screen.getByRole("button", { name: "Show more" }).className).not.toMatch(/icon/);
+    // @ts-expect-error an icon-only button must have an aria-label
+    void (<Button size="icon">x</Button>);
   });
 });
 

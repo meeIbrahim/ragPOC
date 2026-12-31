@@ -1,0 +1,94 @@
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface-raised);
+}
+
+/* Rank, title (truncates), score. */
+.header {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.rank,
+.score,
+.hash {
+  font: var(--text-caption-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.rank {
+  flex: none;
+  color: var(--color-text-secondary);
+}
+
+.title,
+.hash {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.title {
+  font: var(--text-sm);
+  color: var(--color-text);
+}
+
+.hash,
+.score {
+  color: var(--color-text-muted);
+}
+
+.score {
+  flex: none;
+}
+
+.fullTitle {
+  font: var(--text-caption);
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.text {
+  font: var(--text-sm);
+  color: var(--color-text-secondary);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.beyond .text {
+  color: var(--color-text-muted);
+}
+
+.clamped {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 6;
+  line-clamp: 6;
+}
+
+/* Matched evidence (design §5): underline only, no background, so the text stays readable. */
+.match {
+  background: none;
+  color: var(--color-text);
+  text-decoration: underline;
+  text-decoration-color: var(--color-success);
+  text-decoration-thickness: var(--underline-match);
+  text-underline-offset: var(--underline-match);
+}
+
+.more {
+  align-self: flex-start;
+  min-height: auto;
+  padding: 0;
+  font: var(--text-sm);
+}

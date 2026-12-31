@@ -1,10 +1,13 @@
+import { useCallback, useEffect, useState } from "react";
 import type { Recipe, RunListItem } from "../../api/evalTypes";
 import { useNow } from "../../hooks/useNow";
+import { useQuestionSelection } from "../../hooks/useQuestionSelection";
 import { useRunActions } from "../../hooks/useRunActions";
 import { useRunHistory } from "../../hooks/useRunHistory";
 import { useRunSelection } from "../../hooks/useRunSelection";
 import { useShownRun } from "../../hooks/useShownRun";
 import { useShownRunRecovery } from "../../hooks/useShownRunRecovery";
+import { useRunQuestions } from "../../hooks/useRunQuestions";
 import { useActiveRunChange, useRunTransitions } from "../../hooks/useRunTransitions";
 import { refreshReason } from "../../lib/evalErrors";
 import { DASH } from "../../lib/format";
@@ -17,6 +20,9 @@ import { RefreshStatus } from "../ui/RefreshStatus";
 import { ServiceUnavailable } from "../ui/ServiceUnavailable";
 import { Skeleton } from "../ui/Skeleton";
 import { blockingRun, toHistoryRow, withSeed, withShownRun } from "./historyRowModel";
+import { QuestionDrawer } from "./QuestionDrawer";
+import { defaultK, scoredKs } from "./questionModel";
+import { QuestionsSection } from "./QuestionsSection";
 import { RunCard } from "./RunCard";
 import { seedDetail, toRunCard } from "./runCardModel";
 import { RunHistory } from "./RunHistory";
@@ -33,13 +39,16 @@ interface Props {
   active: boolean;
   /** S1's refresh, called after a trigger, a cancel or a run that ends (spec A3, A5, A6). */
   refreshRecipes: () => void;
+  /** The "hit @" k the owner picked: page state that outlives this keyed component (eval-ui-questions D2). */
+  preferredK: number | null;
+  onK: (k: number) => void;
 }
 
 /**
  * S2 (design §4; eval-ui-run-control). Mounted with key = recipe name, so switching recipes drops
  * this recipe's data, seed and in-flight requests (spec A11).
  */
-export function RecipeDetail({ recipe, currentGoldenVersion, active, refreshRecipes }: Props) {
+export function RecipeDetail({ recipe, currentGoldenVersion, active, refreshRecipes, preferredK, onK }: Props) {
   const history = useRunHistory(recipe.name, active);
   const actions = useRunActions(recipe.name, history.refresh, refreshRecipes);
   const items = history.data;
@@ -73,42 +82,87 @@ export function RecipeDetail({ recipe, currentGoldenVersion, active, refreshReci
     selection.pin(id);
   };
 
+  // Questions of the shown run, only once it is COMPLETE or INCOMPLETE (eval-ui-questions A5).
+  const shownRun = shown.data && shown.data.id === selection.shownId ? shown.data : undefined;
+  const questionable = shownRun ? shownRun.status === "COMPLETE" || shownRun.status === "INCOMPLETE" : undefined;
+  const questionsRunId = questionable && shownRun ? shownRun.id : null;
+  const questions = useRunQuestions(questionsRunId, {
+    enabled: questionable === true,
+    active,
+    metricsStatus: shownRun?.metricsStatus,
+  });
+  const ks = scoredKs(questions.data);
+  const k = defaultK(ks, preferredK);
+  // A fallback k replaces the preference, so the next run starts from it (spec D2, edge case 6).
+  useEffect(() => {
+    if (k !== null && k !== preferredK) {
+      onK(k);
+    }
+  }, [k, preferredK, onK]);
+
+  const ids = questions.data?.questions.map((q) => q.id);
+  const question = useQuestionSelection({ shownId: selection.shownId, questionable, ids, active });
+  const [focusRequest, setFocusRequest] = useState<{ id: string; n: number } | null>(null);
+  const { close } = question;
+  const closeQuestion = useCallback(
+    (id: string) => {
+      close();
+      setFocusRequest((r) => ({ id, n: (r?.n ?? 0) + 1 }));
+    },
+    [close],
+  );
+
   return (
     <>
-      <div className={styles.header}>
-        <div className={styles.titleRow}>
-          <h2 className={`${panel.heading} ${styles.title}`} dir="auto">
-            {recipe.name}
-          </h2>
-          {recipe.configured && (
-            <div className={styles.action}>
-              <Button
-                variant="primary"
-                busy={actions.triggering}
-                disabled={actions.triggering || blocking !== null}
-                aria-describedby={blocking ? HELPER_ID : undefined}
-                onClick={actions.trigger}
-              >
-                Run evaluation
-              </Button>
-              {blocking && (
-                <p id={HELPER_ID} className={styles.helper}>
-                  Run #{blocking.id} is {blocking.queued ? "queued" : "in progress"}
-                </p>
-              )}
-            </div>
+      <div className={styles.scroll}>
+        <div className={styles.header}>
+          <div className={styles.titleRow}>
+            <h2 className={`${panel.heading} ${styles.title}`} dir="auto">
+              {recipe.name}
+            </h2>
+            {recipe.configured && (
+              <div className={styles.action}>
+                <Button
+                  variant="primary"
+                  busy={actions.triggering}
+                  disabled={actions.triggering || blocking !== null}
+                  aria-describedby={blocking ? HELPER_ID : undefined}
+                  onClick={actions.trigger}
+                >
+                  Run evaluation
+                </Button>
+                {blocking && (
+                  <p id={HELPER_ID} className={styles.helper}>
+                    Run #{blocking.id} is {blocking.queued ? "queued" : "in progress"}
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
+          <p className={styles.meta}>Fingerprint {fingerprint ? shortId(fingerprint) : DASH}</p>
+          {recipe.reachable === false && (
+            <p className={styles.unreachable}>
+              <ErrorIcon />
+              <span>{recipe.probeError ? `Unreachable: ${recipe.probeError}` : "Unreachable"}</span>
+            </p>
           )}
+          {refreshError && <RefreshStatus reason={refreshReason(refreshError)} />}
         </div>
-        <p className={styles.meta}>Fingerprint {fingerprint ? shortId(fingerprint) : DASH}</p>
-        {recipe.reachable === false && (
-          <p className={styles.unreachable}>
-            <ErrorIcon />
-            <span>{recipe.probeError ? `Unreachable: ${recipe.probeError}` : "Unreachable"}</span>
-          </p>
-        )}
-        {refreshError && <RefreshStatus reason={refreshReason(refreshError)} />}
+        {body()}
       </div>
-      {body()}
+      {questionsRunId !== null && question.q !== null && ids !== undefined && (
+        <QuestionDrawer
+          runId={questionsRunId}
+          questionId={question.q}
+          questionIds={ids}
+          k={k}
+          goldenVersion={shownRun?.goldenVersion ?? null}
+          active={active}
+          metricsStatus={shownRun?.metricsStatus}
+          onNavigate={question.open}
+          onClose={closeQuestion}
+        />
+      )}
     </>
   );
 
@@ -141,6 +195,20 @@ export function RecipeDetail({ recipe, currentGoldenVersion, active, refreshReci
     return (
       <>
         {card()}
+        {questionsRunId !== null && (
+          <QuestionsSection
+            runId={questionsRunId}
+            questions={questions}
+            ks={ks}
+            k={k}
+            onK={onK}
+            goldenVersion={shownRun?.goldenVersion ?? null}
+            openId={question.q}
+            onOpen={question.open}
+            onEscape={() => question.q !== null && closeQuestion(question.q)}
+            focusRequest={focusRequest}
+          />
+        )}
         <section className={styles.history} aria-labelledby="run-history-title">
           <h3 id="run-history-title" className={styles.historyTitle}>
             History

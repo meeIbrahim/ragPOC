@@ -1,6 +1,9 @@
 import type {
+  WireContext,
   WireLatestCompleteRun,
   WireMetrics,
+  WireQuestion,
+  WireQuestions,
   WireRecipe,
   WireRecipes,
   WireRun,
@@ -155,4 +158,66 @@ export function wireTrigger(over: Partial<WireTrigger> = {}): WireTrigger {
     created: true,
     ...over,
   };
+}
+
+// ---- Questions (eval-ui-questions PD14) ----
+
+export const CHUNK_TEXT =
+  "When a pod is deleted the kubelet sends SIGTERM, then waits for the terminationGracePeriodSeconds, 30 seconds by default, before SIGKILL.";
+
+/** Rank 1 chunk with one matched span over "terminationGracePeriodSeconds, 30 seconds by default". */
+export function wireContext(over: Partial<WireContext> = {}): WireContext {
+  return {
+    rank: 1,
+    text: CHUNK_TEXT,
+    doc_hash: "9c1e44d0a7b3f2e1",
+    score: 0.71344,
+    title: "kubernetes-pods.md",
+    matched_spans: [[68, 120]],
+    ...over,
+  };
+}
+
+/** q-0003: a hit at rank 1 at every k. Hit flags are 0/1, as analytics sends them. */
+export function wireQuestion(over: Partial<WireQuestion> = {}): WireQuestion {
+  return {
+    id: "q-0003",
+    question: "What is the default termination grace period for a pod?",
+    type: "single_fact",
+    latency_ms: 182,
+    error: null,
+    excluded: false,
+    contexts: [wireContext()],
+    scores: {
+      hit: { "1": 1, "3": 1, "5": 1, "10": 1 },
+      coverage: { "1": 0.8, "3": 0.8, "5": 1.0, "10": 1.0 },
+      rr: 1.0,
+      first_hit_rank: 1,
+    },
+    ...over,
+  };
+}
+
+/** A miss at k <= 5 whose first hit is at rank 7. */
+export function wireMissQuestion(over: Partial<WireQuestion> = {}): WireQuestion {
+  return wireQuestion({
+    id: "q-0011",
+    question: "Which flag disables the borrow checker?",
+    latency_ms: 211,
+    contexts: [
+      wireContext({ rank: 1, title: "rust-book-ch04.md", score: 0.6012, matched_spans: null, text: "Ownership rules are checked at compile time." }),
+      wireContext({ rank: 7, title: "rust-reference-unsafe.md", score: 0.512, text: "There is no flag that turns off the borrow checker.", matched_spans: [[0, 50]] }),
+    ],
+    scores: {
+      hit: { "1": 0, "3": 0, "5": 0, "10": 1 },
+      coverage: { "1": 0, "3": 0, "5": 0, "10": 0.6 },
+      rr: 1 / 7,
+      first_hit_rank: 7,
+    },
+    ...over,
+  });
+}
+
+export function questionsBody(questions: WireQuestion[], over: Partial<WireQuestions> = {}): WireQuestions {
+  return { run_id: 7, scorer_version: "s1", metrics_status: "current", golden_available: true, questions, ...over };
 }

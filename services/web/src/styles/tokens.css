@@ -72,9 +72,11 @@
   --bar-selected: 3px;
   --border-dragover: 2px;
   --border-tab: 2px;
+  --underline-match: 2px;
   --size-docs-panel: 360px;
   --size-answer-max: 760px;
   --size-app-min: 1280px;
+  --size-drawer: 440px;
   /* icon size equals the caption line box, so icons sit on the text line */
   --size-icon: 14px;
 }
