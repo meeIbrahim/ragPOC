@@ -1,7 +1,7 @@
 # Spec: S4 Compare
 
 **Created**: 2026-12-31
-**Status**: draft
+**Status**: done (merge 48567c9)
 **Author**: Muhammad Ibrahim
 **Epic**: `rag-eval-ui`, feature 7
 **Source**: epic brief #7; `.planning/design/screens/rag-eval-ui.md` §2.2 (URL `compare`, `q`, push vs replace), §3.4 (Compare runs button), §6.1 (S4 layout), §6.2 (S4 states), §7 (RunPicker, DeltaTable, McNemarCard, FlipList), §9 (a11y); `specs/eval-compare.md` (the `GET /compare` body and 409 checks, epic 3 #11); `specs/eval-ui-questions.md` (generic `QuestionDrawer`, `QuestionsCacheProvider`, page-level k D2); `specs/eval-ui-run-control.md` (`useListboxNav`, PD2 queued refresh); `specs/eval-ui-shell.md` (`urlState`, `EvalError`)

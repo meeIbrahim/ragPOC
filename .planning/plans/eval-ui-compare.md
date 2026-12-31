@@ -3,7 +3,7 @@
 **Spec**: .planning/specs/eval-ui-compare.md
 **Epic**: rag-eval-ui (feature 7)
 **Created**: 2026-12-31
-**Status**: draft
+**Status**: done (merge 48567c9)
 **Stack**: React 19 + Vite + TypeScript SPA (`services/web`), Vitest + Testing Library. Frontend only; no server change.
 
 ---
