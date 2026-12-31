@@ -3,7 +3,7 @@
 **Spec**: .planning/specs/analytics-scaffold.md
 **Epic**: rag-eval-golden-set (feature 1)
 **Created**: 2026-12-17
-**Status**: draft
+**Status**: done (merge ef1da28)
 **Size**: S (0.5–1 day)
 
 ---

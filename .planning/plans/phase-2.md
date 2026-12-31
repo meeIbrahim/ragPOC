@@ -3,7 +3,7 @@
 **Spec**: .planning/specs/phase-2.md
 **Epic**: RAG POC (`docs/rag-poc-prd.md`)
 **Created**: 2026-11-03
-**Status**: draft (amended by `/spartan:think`, 2026-11-06: two PRs, see "Delivery split")
+**Status**: done (PRs #3 7fa5333 and #4 957fac0)
 
 Stack: the Go center service (`services/center`, `go test -race`), the compose e2e (`scripts/e2e.sh`, `services/center/e2e`, `e2e` build tag), and an audit of the Python tests. There is no Kotlin or Next.js, so the spartan layering maps to Go's: handlers → `upload.Service` → consumer-side `Store`/`Blob` interfaces → `store/sqlite` and the MinIO adapter. Workers (`hashing`, `outbox`) call only their own `Store`/`Blob`/`Producer` interfaces. The tests follow that layering: real SQLite below the interfaces, hand-written fakes above them.
 

@@ -3,7 +3,7 @@
 **Spec**: .planning/specs/center-eval-skip.md
 **Epic**: rag-eval-recipe-contracts (feature 3)
 **Created**: 2026-12-16
-**Status**: draft
+**Status**: done (merge cf7229b)
 **Size**: S
 
 ---

@@ -3,7 +3,7 @@
 **Spec**: .planning/specs/golden-schema.md
 **Epic**: rag-eval-golden-set (feature 4)
 **Created**: 2026-12-17
-**Status**: built, review PASS (2 rounds), merged into rag_eval
+**Status**: done (merge 55c7b09)
 **Size**: S (1 d)
 
 ---

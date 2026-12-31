@@ -1,7 +1,7 @@
 # Spec: ask-sse
 
 **Created**: 2026-11-12
-**Status**: draft
+**Status**: done (merge 55797cb)
 **Author**: Muhammad Ibrahim
 **Epic**: phase-3-query-and-ui (feature 4)
 **Size**: M

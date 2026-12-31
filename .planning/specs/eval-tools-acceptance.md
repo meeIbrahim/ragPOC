@@ -1,7 +1,7 @@
 # Spec: Tools `--namespace`, `run_eval` on `eval`, slice 1a acceptance
 
 **Created**: 2026-12-17
-**Status**: built (368700f)
+**Status**: done (merge 368700f)
 **Author**: Muhammad Ibrahim
 **Epic**: `rag-eval-recipe-contracts`, feature 9 (last feature of the epic)
 **Source**: `docs/rag-eval-prd.md` rev 3.1: section 11 slice 1a ("`rag.tools.ingest_file` gains `--namespace`" and its *Accept* line), section 10 row "Same bytes ingested as `user` and `eval`" (e2e part), S17 (center side, e2e proof); epic decisions 13, 14, 15

@@ -1,7 +1,7 @@
 # Spec: coverage-matcher
 
 **Created**: 2026-12-17
-**Status**: draft (Gate 1 passed; test-case list awaits owner approval)
+**Status**: done (merge 11c1206)
 **Author**: Muhammad Ibrahim
 **Epic**: rag-eval-golden-set (feature 3)
 **Size**: M (1.5–2 d)

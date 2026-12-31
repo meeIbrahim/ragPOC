@@ -3,7 +3,7 @@
 **Spec**: .planning/specs/phase-0-walking-skeleton.md
 **Epic**: RAG POC (`docs/rag-poc-prd.md`)
 **Created**: 2026-10-14
-**Status**: draft (amended by `/spartan:think`, 2026-10-14)
+**Status**: done (PR #1, 9297128)
 
 Stack: Go 1.26 center service (`services/center`, stdlib `net/http`, `database/sql` + modernc SQLite, go-redis v9, minio-go v7) and Python 3.13 RAG service (`services/rag-service`, uv). The Spartan Kotlin/Micronaut and Next.js rules do not apply. The plan follows the existing Go layering: `httpapi` -> feature package (`upload`, `hashing`, `outbox`, new `status`) -> consumer-side interfaces implemented by `store/sqlite` and `events/redis`. Interfaces live in the consumer package, as `hashing.Store` and `outbox.Store` do today.
 

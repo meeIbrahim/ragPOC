@@ -3,7 +3,7 @@
 **Spec**: .planning/specs/collection-namespace.md
 **Epic**: rag-eval-recipe-contracts (feature 6)
 **Created**: 2026-12-16
-**Status**: draft
+**Status**: done (merge c55290d)
 **Size**: M
 
 ---

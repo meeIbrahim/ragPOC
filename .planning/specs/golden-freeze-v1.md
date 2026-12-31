@@ -1,7 +1,7 @@
 # Spec: golden-freeze-v1
 
 **Created**: 2026-12-18
-**Status**: draft
+**Status**: done (merge 2524af8)
 **Author**: Muhammad Ibrahim
 **Epic**: `rag-eval-golden-set`, feature 11 (Unanswerable items, mix check, freeze v1)
 

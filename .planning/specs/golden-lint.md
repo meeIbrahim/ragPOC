@@ -1,7 +1,7 @@
 # Spec: golden-lint
 
 **Created**: 2026-12-17
-**Status**: approved (Gate T passed 2026-12-17; PD1 amendment applied)
+**Status**: done (merge 023f242)
 **Author**: Muhammad Ibrahim
 **Epic**: rag-eval-golden-set (feature 5)
 **Size**: M (2.5–3 d). The epic said 2–2.75 d; running the round-trip check inside lint (owner decision 1) adds about half a day.

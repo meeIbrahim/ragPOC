@@ -101,12 +101,13 @@ report is written to `services/web/playwright-report/`.
 | --- | --- |
 | `services/center` | Go service: `cmd/api`, `internal/*`, SQLite `migrations` |
 | `services/rag-service` | Python service: `rag.consumer`, `rag.server`, adapters, tools |
+| `services/analytics` | Python analytics service: golden set tooling, eval runs, scoring, compare API |
 | `services/web` | Web UI source |
 | `protos/rag/v1` | gRPC contract (`RagEngineService`) |
 | `contracts/events` | Event JSON schemas and golden fixtures shared by both services |
 | `deploy` | Compose, e2e and fault-test configs |
 | `config.toml` | Shared config for the host dev loop |
-| `evals` | Retrieval eval corpus, questions and results |
+| `evals` | Eval corpus, manifest and frozen golden set (`golden.jsonl`) |
 | `scripts` | e2e, demo and reset scripts |
 | `docs` | PRD, architecture, design decisions, demo runbook |
 
@@ -117,10 +118,25 @@ report is written to `services/web/playwright-report/`.
 - [docs/design-decisions.md](docs/design-decisions.md): key decisions, their reasoning, and lessons
 - [docs/rag-poc-prd.md](docs/rag-poc-prd.md): requirements, contracts, phases and backlog (the
   source of truth)
+- [docs/rag-eval-prd.md](docs/rag-eval-prd.md): multi-service RAG and analytics PRD (rev 3.1),
+  slices 1a to 6
+- [docs/spikes/](docs/spikes/): spike results
 - [docs/demo.md](docs/demo.md): demo runbook
 
 ## Status
 
-Phases 0 to 4 of the PRD are done: walking skeleton, real RAG with an eval (40/40 at rank 1),
-hardening and fault e2e, the UI backend, and the web UI. Open items are the PRD section 8 backlog,
-led by reconciling documents stuck in `PROCESSING` (B2) and dead-letter replay (B1).
+Phases 0 to 4 of the system PRD are done: walking skeleton, real RAG with an eval (40/40 at rank 1),
+hardening and fault e2e, the UI backend, and the web UI. Open system items are the PRD section 8
+backlog, led by reconciling documents stuck in `PROCESSING` (B2) and dead-letter replay (B1).
+
+Slice 1 of the eval PRD (`docs/rag-eval-prd.md`) is done on `rag_eval` (2026-12-31):
+
+- 1a recipe contracts: `Retrieve` and `IndexStatus` RPCs, `eval` namespace, config fingerprint.
+- Golden set v1: 25 reviewed items, frozen 2026-12-22.
+- 1b and 1c analytics: eval runs against recipes A and B, retrieval scoring, compare with flips
+  and exact McNemar.
+- 1d UI: Evaluation screens S1 to S4 behind the center `/eval/*` proxy, proven by
+  `make web-acceptance`.
+
+Next are slice 2 (service registry and heartbeats), 3 (per-service user indexing), 5 (automatic
+runs) and 6 (judge, calibration and CI gate). Epics and feature specs live in `.planning/`.

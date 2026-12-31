@@ -1,7 +1,7 @@
 # Spec: analytics-scaffold
 
 **Created**: 2026-12-17
-**Status**: draft
+**Status**: done (merge ef1da28)
 **Author**: Muhammad Ibrahim
 **Epic**: rag-eval-golden-set (feature 1)
 **Size**: S (0.5–1 d)

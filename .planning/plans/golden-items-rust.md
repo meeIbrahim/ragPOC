@@ -3,7 +3,7 @@
 **Spec**: .planning/specs/golden-items-rust.md
 **Epic**: rag-eval-golden-set (feature 8)
 **Created**: 2026-12-18
-**Status**: draft
+**Status**: done (merge 0fc6d72)
 
 ---
 

@@ -1,7 +1,7 @@
 # Spec: Center `/eval/*` reverse proxy
 
 **Created**: 2026-12-30
-**Status**: draft
+**Status**: done (merge 4cc9efc)
 **Author**: Muhammad Ibrahim
 **Epic**: `rag-eval-ui`, feature 1
 **Source**: epic brief #1; PRD rev 3.1 S12, section 5 diagram ("`/eval/*` reverse proxy, 503 if analytics down"), section 9 last bullet, section 10 row "Analytics service down"; design `.planning/design/screens/rag-eval-ui.md` §3.3 (503 states)

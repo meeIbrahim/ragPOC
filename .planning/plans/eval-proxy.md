@@ -3,7 +3,7 @@
 **Spec**: .planning/specs/eval-proxy.md
 **Epic**: `rag-eval-ui`, feature 1
 **Created**: 2026-12-30
-**Status**: draft
+**Status**: done (merge 4cc9efc)
 **Branch**: `feature/eval-proxy` from `rag_eval` (after the planning-docs commit, task 0), worktree `.worktrees/eval-proxy`
 
 Running `/spartan:plan` is taken as the owner's approval of the spec's test list (P/R/C/W/E/L) and agent defaults A1–A8, as for earlier features.

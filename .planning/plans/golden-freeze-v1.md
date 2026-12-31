@@ -3,7 +3,7 @@
 **Spec**: .planning/specs/golden-freeze-v1.md
 **Epic**: rag-eval-golden-set (feature 11)
 **Created**: 2026-12-18
-**Status**: draft
+**Status**: done (merge 2524af8)
 
 ---
 

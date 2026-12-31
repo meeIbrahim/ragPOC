@@ -1,7 +1,7 @@
 # Spec: Phase 1 — Real Basic RAG Service
 
 **Created**: 2026-10-23
-**Status**: draft (amended by `/spartan:think`, 2026-10-23)
+**Status**: done (PR #2, 10f0f7b)
 **Author**: Muhammad Ibrahim
 **Epic**: RAG POC (`docs/rag-poc-prd.md` is the epic; this spec is its Phase 1, section 7)
 **Source of truth**: `docs/rag-poc-prd.md` rev 2. Where this spec and the PRD differ, the PRD wins, except for the decisions in "Decisions Taken in This Spec".

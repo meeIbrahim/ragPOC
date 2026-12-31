@@ -1,7 +1,7 @@
 # Spec: golden-items-nist
 
 **Created**: 2026-12-18
-**Status**: draft
+**Status**: done (merge 1a2d2d9)
 **Author**: Muhammad Ibrahim
 **Epic**: `rag-eval-golden-set`, feature 10 (NIST PDF items)
 

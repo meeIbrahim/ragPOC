@@ -3,7 +3,7 @@
 **Spec**: .planning/specs/config-fingerprint.md
 **Epic**: rag-eval-recipe-contracts (feature 4)
 **Created**: 2026-12-16
-**Status**: draft
+**Status**: done (merge 74167aa)
 **Size**: S (about 1 day)
 
 ---

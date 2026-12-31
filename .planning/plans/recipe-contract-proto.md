@@ -3,7 +3,7 @@
 **Spec**: .planning/specs/recipe-contract-proto.md
 **Epic**: rag-eval-recipe-contracts (feature 1)
 **Created**: 2026-12-16
-**Status**: draft
+**Status**: done (merge 49af546)
 **Size**: S (about 1 day)
 
 ---

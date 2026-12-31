@@ -3,7 +3,7 @@
 **Spec**: .planning/specs/failure-reason.md, .planning/specs/document-list.md, .planning/specs/browser-readiness.md
 **Epic**: phase-3-query-and-ui (features 2, 3 and 5)
 **Created**: 2026-11-16
-**Status**: approved (Gate 3.5 plan review: 2 rounds, ACCEPT, 2026-11-16)
+**Status**: done (merge a6e1f68)
 
 Stack: Go center service (`services/center`, `go test -race`), the compose e2e (`scripts/e2e.sh`, `services/center/e2e`, `e2e` tag), and a small Python config change (`services/rag-service`, `uv run pytest`). No Kotlin or Next.js. Layering follows the existing Go shape: handler, then a consumer-side interface, then `store/sqlite` or a `storage/minio` adapter (same as `internal/ask`).
 

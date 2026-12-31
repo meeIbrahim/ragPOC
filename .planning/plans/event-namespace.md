@@ -3,7 +3,7 @@
 **Spec**: .planning/specs/event-namespace.md
 **Epic**: rag-eval-recipe-contracts (feature 2)
 **Created**: 2026-12-16
-**Status**: draft
+**Status**: done (merge f75c52b)
 **Size**: S (about 1 day)
 
 ---

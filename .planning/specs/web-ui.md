@@ -1,7 +1,7 @@
 # Spec: web-ui
 
 **Created**: 2026-11-18
-**Status**: draft (Gate 1 passed 2026-11-18; amended 2026-11-19 from the `phase-4-web-ui` think session, see "Think session amendments")
+**Status**: done (merge 24eb9f0)
 **Author**: Muhammad Ibrahim
 **Epic**: phase-3-query-and-ui (feature 7), PRD Phase 4
 **Size**: M (re-sized 2026-11-19: L together with feature 8)

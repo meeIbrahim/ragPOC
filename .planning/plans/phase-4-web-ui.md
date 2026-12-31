@@ -4,7 +4,7 @@
 **Design**: .planning/design/screens/web-ui.md (binding), .planning/design/system/tokens.md, components.md
 **Epic**: phase-3-query-and-ui (features 7 and 8)
 **Created**: 2026-11-18
-**Status**: approved (Gate 2 passed 2026-11-19, owner; build not started; amended 2026-11-19 from the `phase-4-web-ui` think session: tasks 0a and 12a added, tasks 3, 5, 8, 9, 11, 13, 16 and 17 extended; amended again 2026-11-19 from the Opus plan review round 1 (3 HIGH, 13 MEDIUM, 10 LOW): tasks 11 and 16 split, H1-H3 and M1-M13 folded in; round 2 (N1 HIGH, N2 MEDIUM, N3-N7 LOW) folded in; round 3 ACCEPT 2026-11-19, its two LOW notes folded in)
+**Status**: done (merge 24eb9f0)
 **Size**: L (3 to 5 days)
 
 Stack:

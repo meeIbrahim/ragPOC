@@ -3,7 +3,7 @@
 **Spec**: .planning/specs/golden-items-jekyll.md
 **Epic**: rag-eval-golden-set (feature 9)
 **Created**: 2026-12-18
-**Status**: built
+**Status**: done (merge 4b9e2e8)
 
 ---
 

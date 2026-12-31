@@ -3,7 +3,7 @@
 **Spec**: .planning/specs/golden-items-nist.md
 **Epic**: rag-eval-golden-set (feature 10)
 **Created**: 2026-12-18
-**Status**: built
+**Status**: done (merge 1a2d2d9)
 
 ---
 

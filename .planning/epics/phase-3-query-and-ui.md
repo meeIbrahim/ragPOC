@@ -14,9 +14,9 @@ Turn the POC into something a person can use end to end in a browser: upload a d
 
 ## Success Criteria
 
-- [ ] In a browser, a user uploads a `.pdf`, `.txt` or `.md` file and sees its status change live from uploading to processing to `INDEXED`, or to `FAILED` with a readable reason.
-- [ ] The user sees a list of documents (duplicates merged into one entry) and asks a question about all of them or a selected subset. The answer streams in token by token, with sources (filename and snippet) shown first.
-- [ ] The whole system runs with one `docker compose up` (UI served by Go, Go, Python, infra; Ollama stays on the host). A scripted demo runs without errors, including a duplicate upload, an unsupported type, and a question with nothing relevant.
+- [ ] In a browser, a user uploads a `.pdf`, `.txt` or `.md` file and sees its status change live from uploading to processing to `INDEXED`, or to `FAILED` with a readable reason. *Open (2026-12-31): INDEXED path passed in the browser demo (`docs/demo.md`); no recorded browser run of a server-side `FAILED` row with its reason (reason text is only unit-tested).*
+- [x] The user sees a list of documents (duplicates merged into one entry) and asks a question about all of them or a selected subset. The answer streams in token by token, with sources (filename and snippet) shown first.
+- [x] The whole system runs with one `docker compose up` (UI served by Go, Go, Python, infra; Ollama stays on the host). A scripted demo runs without errors, including a duplicate upload, an unsupported type, and a question with nothing relevant.
 - [x] The new backend code has Go tests, and `make e2e` and `make e2e-faults` still pass.
 
 Constraints: laptop width only (no mobile), single user (no auth, PRD L8), polished UI with few moving parts.

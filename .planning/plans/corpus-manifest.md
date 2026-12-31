@@ -3,7 +3,7 @@
 **Spec**: .planning/specs/corpus-manifest.md
 **Epic**: rag-eval-golden-set (feature 2)
 **Created**: 2026-12-17
-**Status**: draft (gate review round 1 folded in)
+**Status**: done (merge 4b46889)
 **Size**: S (1–1.25 day)
 
 ---

@@ -3,7 +3,7 @@
 **Spec**: .planning/specs/phase-1-real-rag.md
 **Epic**: RAG POC (`docs/rag-poc-prd.md`)
 **Created**: 2026-10-23
-**Status**: draft
+**Status**: done (PR #2, 10f0f7b)
 
 Stack: Python RAG service (`services/rag-service`, `uv`, pytest) plus one Go config touch. There is no Kotlin or Next.js, so the spartan layering maps to: transport (consumer loop, gRPC) → service (`IngestService`, `QueryService`) → ports → adapters (MinIO, Ollama, Qdrant, Groq, SQLite). The transport calls services only; services call ports only; nothing in `ingest/` or `query/` imports Redis, gRPC or a client SDK (PRD 5 principle).
 

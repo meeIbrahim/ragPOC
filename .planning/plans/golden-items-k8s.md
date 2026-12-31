@@ -3,7 +3,7 @@
 **Spec**: .planning/specs/golden-items-k8s.md
 **Epic**: rag-eval-golden-set (feature 7)
 **Created**: 2026-12-18
-**Status**: draft
+**Status**: done (merge 3d1af71)
 
 ---
 

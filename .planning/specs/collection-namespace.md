@@ -1,7 +1,7 @@
 # Spec: Collections per namespace, `pdf-fixed` alias, startup check
 
 **Created**: 2026-12-16
-**Status**: draft
+**Status**: done (merge c55290d)
 **Author**: Muhammad Ibrahim
 **Epic**: `rag-eval-recipe-contracts`, feature 6
 **Source**: `docs/rag-eval-prd.md` rev 3.1: S2, S21, C3, section 6.5 (collections, prefix config, alias), section 10 rows "Same bytes ingested as `user` and `eval`" and "Two recipes ingest the same document"; epic decisions 9, 10 and 11, with 10 and 11 amended below

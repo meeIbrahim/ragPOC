@@ -1,7 +1,7 @@
 # Spec: golden-items-rust
 
 **Created**: 2026-12-18
-**Status**: built
+**Status**: done (merge 0fc6d72)
 **Author**: Muhammad Ibrahim
 **Epic**: `rag-eval-golden-set`, feature 8 (Items: Rust ownership)
 

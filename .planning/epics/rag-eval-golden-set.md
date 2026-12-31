@@ -1,7 +1,7 @@
 # Epic: rag-eval-golden-set
 
 **Created**: 2026-12-16
-**Status**: planning
+**Status**: done (features 1-11, v1 frozen, last merge 2524af8, 2026-12-22)
 **Owner**: Muhammad Ibrahim
 **Source**: `docs/rag-eval-prd.md` rev 3.1, "Golden set" in section 11 (authored in parallel with slice 1a). Also E1, E2, E3, E7, E10 (3.2), 6.6, 7.1, Q9, Q10 and section 0.
 **Related epics**: `rag-eval-retrieval-e2e` (slices 1b and later) reuses the code built here; see "Dependency note" below.
@@ -19,12 +19,12 @@ Slice 1b cannot score a recipe without a golden set, and the existing `evals/que
 
 ## Success Criteria
 
-- [ ] `evals/golden.jsonl` holds 20–30 reviewed items (`provenance: human` or `synthetic_reviewed`) and `lint` exits 0 on it. The mix includes `single_fact`, `multi_sentence` and `unanswerable` items. `multi_doc` items are v2 (Decision 21); lint still enforces the `multi_doc` rule.
-- [ ] Every answerable item's evidence reaches coverage 1.0 in its own document's text, as extracted by `rag.adapters.parsers`.
-- [ ] The chunker round-trip test passes on the frozen golden set for every chunk config in compose (Decision 13).
-- [ ] The corpus manifest is committed with `path`, `doc_hash`, `source_url`, `license` and `title` and `text_sha256` per document, plus the reference parser version. The `corpus_hash` and golden version are computed from the files, not stored in them.
-- [ ] The matcher passes the approved test-case list. The list includes a passage split across two chunks (coverage 1.0 over the union) and a long chunk that shares the passage's vocabulary but not its text (coverage below τ, which starts at 0.8).
-- [ ] The NIST spike (Decision 19) ran before any item was authored, and NIST items were written only after lint passed on NIST passages.
+- [x] `evals/golden.jsonl` holds 20–30 reviewed items (`provenance: human` or `synthetic_reviewed`) and `lint` exits 0 on it. The mix includes `single_fact`, `multi_sentence` and `unanswerable` items. `multi_doc` items are v2 (Decision 21); lint still enforces the `multi_doc` rule.
+- [x] Every answerable item's evidence reaches coverage 1.0 in its own document's text, as extracted by `rag.adapters.parsers`.
+- [x] The chunker round-trip test passes on the frozen golden set for every chunk config in compose (Decision 13).
+- [x] The corpus manifest is committed with `path`, `doc_hash`, `source_url`, `license` and `title` and `text_sha256` per document, plus the reference parser version. The `corpus_hash` and golden version are computed from the files, not stored in them.
+- [x] The matcher passes the approved test-case list. The list includes a passage split across two chunks (coverage 1.0 over the union) and a long chunk that shares the passage's vocabulary but not its text (coverage below τ, which starts at 0.8).
+- [ ] The NIST spike (Decision 19) ran before any item was authored, and NIST items were written only after lint passed on NIST passages. *Open (2026-12-31): spike recorded in `evals/golden.README.md`, but the floor and the first seed items landed in one commit (`bfb2d7e`), so git cannot show the order; owner to confirm.*
 
 ---
 

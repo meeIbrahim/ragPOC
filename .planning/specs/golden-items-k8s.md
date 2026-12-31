@@ -1,7 +1,7 @@
 # Spec: golden-items-k8s
 
 **Created**: 2026-12-18
-**Status**: built
+**Status**: done (merge 3d1af71)
 **Author**: Muhammad Ibrahim
 **Epic**: `rag-eval-golden-set`, feature 7 (Items: Kubernetes pods)
 

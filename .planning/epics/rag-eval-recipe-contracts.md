@@ -21,11 +21,11 @@ PRD items in scope: S16 (recipe side only), S17, S18, S21, S22, S23, S24; challe
 
 From the slice 1a acceptance line (PRD section 11):
 
-- [ ] `rag.tools.ingest_file --namespace eval <file>` indexes the file into the recipe's eval collection (`<prefix>-<fingerprint>-eval`), and `IndexStatus(eval, [hash])` reports `INDEXED` while `IndexStatus(user, [hash])` reports `NOT_INDEXED`.
-- [ ] `Retrieve(query, k=10, namespace=eval, min_score=0)` returns the top 10 hits (rank from 1, best first, with `text`, `doc_hash`, `score`), makes no LLM call, and rejects `k < 1` or `k > max_k` with `INVALID_ARGUMENT`.
-- [ ] The existing e2e suite (`make e2e`, and `make e2e-faults`) stays green, with existing user documents still found through the `pdf-fixed` alias (no re-index).
-- [ ] Every slice 1a row in PRD section 10 has at least one test that was seen failing before the code that makes it pass (PRD section 0, item 4).
-- [ ] Center XACKs `namespace=eval` status events without touching its DB, and `/ask` sends `namespace=user` to the default recipe.
+- [x] `rag.tools.ingest_file --namespace eval <file>` indexes the file into the recipe's eval collection (`<prefix>-<fingerprint>-eval`), and `IndexStatus(eval, [hash])` reports `INDEXED` while `IndexStatus(user, [hash])` reports `NOT_INDEXED`.
+- [x] `Retrieve(query, k=10, namespace=eval, min_score=0)` returns the top 10 hits (rank from 1, best first, with `text`, `doc_hash`, `score`), makes no LLM call, and rejects `k < 1` or `k > max_k` with `INVALID_ARGUMENT`.
+- [ ] The existing e2e suite (`make e2e`, and `make e2e-faults`) stays green, with existing user documents still found through the `pdf-fixed` alias (no re-index). *Open (2026-12-31): e2e and e2e-faults green during #7 and #8, but the real-data `pdf-fixed` alias check (collection-namespace task 11) was never run and no `make e2e-faults` run is recorded after #9.*
+- [ ] Every slice 1a row in PRD section 10 has at least one test that was seen failing before the code that makes it pass (PRD section 0, item 4). *Open (2026-12-31): every row maps to a test (Notes), but the red step is only claimed in the plans' TDD records; owner to accept or not.*
+- [x] Center XACKs `namespace=eval` status events without touching its DB, and `/ask` sends `namespace=user` to the default recipe.
 
 ---
 

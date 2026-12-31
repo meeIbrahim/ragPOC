@@ -3,7 +3,7 @@
 **Spec**: .planning/specs/go-grpc-client.md, .planning/specs/ask-sse.md
 **Epic**: phase-3-query-and-ui (features 1 and 4)
 **Created**: 2026-11-12
-**Status**: built
+**Status**: done (merge 55797cb)
 
 Stack: Go center service (`services/center`, `go test -race`), the compose e2e (`scripts/e2e.sh`, `services/center/e2e`, `e2e` tag), the `integration` tag. No Kotlin or Next.js; the spartan layering maps to Go's existing one: `ask.Handlers` → `ask.Service` → consumer-side `Store`/`Asker` interfaces → `store/sqlite` and the `ragclient` adapter (same shape as `upload` → `storage/minio`).
 

@@ -1,7 +1,7 @@
 # Spec: Event `namespace` (schemas, fixtures, Go and Python codecs)
 
 **Created**: 2026-12-16
-**Status**: draft
+**Status**: done (merge f75c52b)
 **Author**: Muhammad Ibrahim
 **Epic**: `rag-eval-recipe-contracts`, feature 2
 **Source**: `docs/rag-eval-prd.md` rev 3.1: S6, S11, section 6.3 (ingest and status events), section 10 row "Status event without `namespace` (old producer)"; epic decisions 5 and 6

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft rev 3.1, for spec writing |
+| Status | Rev 3.1. Slices 1a to 1d and the golden set v1 delivered on `rag_eval` (2026-12-31); slices 2, 3, 5 and 6 open |
 | Date | 2026-12-16 |
 | Owner | Ibrahim |
 | Suggested repo path | `docs/rag-eval-prd.md`; analytics code in `services/analytics/`; recipe contract changes in `protos/`, `contracts/events/` and `services/rag-service/`; registry and indexing changes in `services/center/`; UI in `services/web/` |

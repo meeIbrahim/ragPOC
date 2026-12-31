@@ -1,7 +1,7 @@
 # Spec: Phase 0 — Walking Skeleton
 
 **Created**: 2026-10-14
-**Status**: draft (amended by `/spartan:think`, 2026-10-14)
+**Status**: done (PR #1, 9297128)
 **Author**: Muhammad Ibrahim
 **Epic**: RAG POC (`docs/rag-poc-prd.md` is the epic; this spec is its Phase 0, section 7)
 **Source of truth**: `docs/rag-poc-prd.md` rev 2. Where this spec and the PRD differ, the PRD wins, except for the three decisions in "Decisions taken in this spec".

@@ -3,7 +3,7 @@
 **Spec**: .planning/specs/eval-compare.md
 **Epic**: `rag-eval-retrieval-e2e`, feature 11 (closes slice 1c)
 **Created**: 2026-12-29
-**Status**: draft
+**Status**: done (merge 2370d97)
 **Branch**: `feature/eval-compare` from `rag_eval` (`fd8ef33`), worktree `.worktrees/eval-compare`
 
 Running `/spartan:plan` is taken as the owner's approval of the spec's test list (N/B/V/S/L) and agent defaults A1–A11, the same as for #9 and #10.

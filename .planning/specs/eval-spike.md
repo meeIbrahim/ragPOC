@@ -1,7 +1,7 @@
 # Spec: Determinism and timing spike
 
 **Created**: 2026-12-22
-**Status**: draft
+**Status**: done (merge 7b43429)
 **Author**: Muhammad Ibrahim
 **Epic**: `rag-eval-retrieval-e2e`, feature 0 (runs before #1)
 **Source**: epic Decisions 1, 13, 14, 16; PRD rev 3.1 sections 7.1 (coverage, Hit@k, MRR), 8 (readiness), 11 (slice 1b "identical metrics")

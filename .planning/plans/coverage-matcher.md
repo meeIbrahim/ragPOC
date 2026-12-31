@@ -3,7 +3,7 @@
 **Spec**: .planning/specs/coverage-matcher.md
 **Epic**: rag-eval-golden-set (feature 3)
 **Created**: 2026-12-17
-**Status**: draft
+**Status**: done (merge 11c1206)
 **Size**: M (1.5–2 d)
 
 ---

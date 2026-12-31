@@ -3,7 +3,7 @@
 **Spec**: .planning/specs/eval-spike.md
 **Epic**: `rag-eval-retrieval-e2e`, feature 0
 **Created**: 2026-12-22
-**Status**: draft
+**Status**: done (merge 7b43429)
 **Branch**: `feature/eval-spike` from `rag_eval`, worktree `.worktrees/eval-spike`; local `--no-ff` merge on the owner's go
 
 ---

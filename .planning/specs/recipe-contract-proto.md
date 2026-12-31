@@ -1,7 +1,7 @@
 # Spec: Recipe contract proto (spec and codegen)
 
 **Created**: 2026-12-16
-**Status**: draft
+**Status**: done (merge 49af546)
 **Author**: Muhammad Ibrahim
 **Epic**: `rag-eval-recipe-contracts`, feature 1
 **Source**: `docs/rag-eval-prd.md` rev 3.1: S6, S23, S24 (contract side), section 6.4 (Gate P decisions)

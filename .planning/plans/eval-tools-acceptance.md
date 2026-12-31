@@ -3,7 +3,7 @@
 **Spec**: .planning/specs/eval-tools-acceptance.md
 **Epic**: rag-eval-recipe-contracts (feature 9, last)
 **Created**: 2026-12-17
-**Status**: built (368700f)
+**Status**: done (merge 368700f)
 **Size**: M
 
 ---

@@ -1,7 +1,7 @@
 # Spec: Compare endpoint with flips and exact McNemar
 
 **Created**: 2026-12-29
-**Status**: draft
+**Status**: done (merge 2370d97)
 **Author**: Muhammad Ibrahim
 **Epic**: `rag-eval-retrieval-e2e`, feature 11 (**closes slice 1c; the JTBD is met**)
 **Source**: epic brief #11, Decisions 8, 9, 12, 20, 22; PRD rev 3.1 section 6.6 (`GET /compare`), section 7.4 (comparison), E4, E8, C5, user story U2, section 10 row "Golden set or corpus edited between runs"; #0 spike note for #11 (`docs/spikes/eval-e2e-spike.md`); #6 spec D2 (skipped re-scores); #8 spec D3 (`metrics_status`), A6, A7; #10 build notes (A and B tie on Hit@5, 18/21 each)

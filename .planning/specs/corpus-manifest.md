@@ -1,7 +1,7 @@
 # Spec: corpus-manifest
 
 **Created**: 2026-12-17
-**Status**: draft (Gate 1 passed; test-case list awaits owner approval)
+**Status**: done (merge 4b46889)
 **Author**: Muhammad Ibrahim
 **Epic**: rag-eval-golden-set (feature 2)
 **Size**: S (1–1.25 d)

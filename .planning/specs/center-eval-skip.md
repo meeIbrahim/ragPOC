@@ -1,7 +1,7 @@
 # Spec: Center skips eval status events, `/ask` sends `namespace=user`
 
 **Created**: 2026-12-16
-**Status**: draft
+**Status**: done (merge cf7229b)
 **Author**: Muhammad Ibrahim
 **Epic**: `rag-eval-recipe-contracts`, feature 3
 **Source**: `docs/rag-eval-prd.md` rev 3.1: S17, S18, sections 6.3 and 6.4, section 10 rows "Eval status event reaches center" and "Status event without `namespace`"; epic decisions 5 and 7

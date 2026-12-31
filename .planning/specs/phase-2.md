@@ -1,7 +1,7 @@
 # Spec: Phase 2 — Hardening and Test Backfill
 
 **Created**: 2026-11-03
-**Status**: draft (amended by `/spartan:think`, 2026-11-06: see "Think Session Amendments")
+**Status**: done (PRs #3 7fa5333 and #4 957fac0)
 **Author**: Muhammad Ibrahim
 **Epic**: RAG POC (`docs/rag-poc-prd.md` is the epic; this spec is its Phase 2, section 7)
 **Source of truth**: `docs/rag-poc-prd.md` rev 2. Where this spec and the PRD differ, the PRD wins, except for the decisions in "Decisions Taken in This Spec".

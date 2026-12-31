@@ -1,7 +1,7 @@
 # Epic: rag-eval-retrieval-e2e
 
 **Created**: 2026-12-16
-**Status**: planning
+**Status**: done (features 0-11, slices 1b and 1c closed, last merge 2370d97)
 **Owner**: Muhammad Ibrahim
 **Source**: `docs/rag-eval-prd.md` rev 3.1, slices 1b and 1c
 **Depends on epics**: `rag-eval-recipe-contracts` (slice 1a: `Retrieve`, `IndexStatus`, namespace routing, center skips eval status events), `rag-eval-golden-set` (the `services/analytics` uv package, golden item schema, normalization and coverage matcher, corpus manifest, `lint`)
@@ -37,8 +37,8 @@ Slice 1c (PRD section 11):
 **Slice 1c closed 2026-12-29** (#11 merge `2370d97`).
 
 Across both:
-- [ ] Every slice 1b–1c row of PRD section 10 has at least one test (mapping in Notes).
-- [ ] Each feature spec lists its test cases for owner approval before test code is written (PRD section 0.4).
+- [x] Every slice 1b–1c row of PRD section 10 has at least one test (mapping in Notes).
+- [x] Each feature spec lists its test cases for owner approval before test code is written (PRD section 0.4).
 
 ---
 

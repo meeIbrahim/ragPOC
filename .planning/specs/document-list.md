@@ -1,7 +1,7 @@
 # Spec: document-list
 
 **Created**: 2026-11-16
-**Status**: draft
+**Status**: done (merge a6e1f68)
 **Author**: Muhammad Ibrahim
 **Epic**: phase-3-query-and-ui (feature 3)
 **Size**: S

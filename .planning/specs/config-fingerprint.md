@@ -1,7 +1,7 @@
 # Spec: Config fingerprint and `CHUNKER_VERSION`
 
 **Created**: 2026-12-16
-**Status**: draft
+**Status**: done (merge 74167aa)
 **Author**: Muhammad Ibrahim
 **Epic**: `rag-eval-recipe-contracts`, feature 4
 **Source**: `docs/rag-eval-prd.md` rev 3.1: S2, S21, S22, section 6.5 (fingerprint rule, parser version string), section 10 row "Two recipes ingest the same document"; epic decisions 12 and 13

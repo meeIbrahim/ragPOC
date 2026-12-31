@@ -1,7 +1,7 @@
 # Spec: `Retrieve` and `IndexStatus` handlers, `max_k`, `namespace` on `Ask*`
 
 **Created**: 2026-12-17
-**Status**: built (071528c)
+**Status**: done (merge 071528c)
 **Author**: Muhammad Ibrahim
 **Epic**: `rag-eval-recipe-contracts`, feature 8
 **Source**: `docs/rag-eval-prd.md` rev 3.1: S18 (recipe side), S22, S23, S24, section 6.4, section 10 rows "`Retrieve` with `k > max_k`" and "Non-retryable failure" (recipe side); epic decisions 1–4 (Gate P)

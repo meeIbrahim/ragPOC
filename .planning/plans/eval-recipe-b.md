@@ -3,7 +3,7 @@
 **Spec**: .planning/specs/eval-recipe-b.md
 **Epic**: `rag-eval-retrieval-e2e`, feature 10
 **Created**: 2026-12-29
-**Status**: draft
+**Status**: done (merge 6e79b29)
 **Branch**: `feature/eval-recipe-b` from `rag_eval` (`73ddafd`), worktree `.worktrees/eval-recipe-b`
 
 Running `/spartan:plan` is taken as the owner's approval of the spec's test list (C/K/R/H/B/L) and agent defaults A1–A10, the same as for #9.

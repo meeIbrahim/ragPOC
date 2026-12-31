@@ -1,7 +1,7 @@
 # Spec: golden-authoring
 
 **Created**: 2026-12-17
-**Status**: draft
+**Status**: done (merge f00ad74)
 **Author**: Muhammad Ibrahim
 **Epic**: `rag-eval-golden-set`, feature 6 (Authoring workflow, review checklist and seed items)
 

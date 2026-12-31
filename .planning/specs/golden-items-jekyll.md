@@ -1,7 +1,7 @@
 # Spec: golden-items-jekyll
 
 **Created**: 2026-12-18
-**Status**: built
+**Status**: done (merge 4b9e2e8)
 **Author**: Muhammad Ibrahim
 **Epic**: `rag-eval-golden-set`, feature 9 (Items: Jekyll and Hyde)
 

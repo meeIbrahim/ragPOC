@@ -1,7 +1,7 @@
 # Spec: Recipe B compose profile and multi-recipe config
 
 **Created**: 2026-12-29
-**Status**: draft
+**Status**: done (merge 6e79b29)
 **Author**: Muhammad Ibrahim
 **Epic**: `rag-eval-retrieval-e2e`, feature 10
 **Source**: epic brief #10, Decisions 10, 16, 1, 13, 19, 22; epic risks "Slice 1a must land first" (S17) and "Shared host Ollama"; PRD rev 3.1 S2, S6, S17, S19, S20, S21, section 10 row "Two recipes ingest the same document", section 11 slice 1c; #9 spec D2 (analytics depends on infrastructure only, so B needs no new dependency rule) and A3 (K2 drift guard)

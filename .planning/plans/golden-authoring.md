@@ -3,7 +3,7 @@
 **Spec**: .planning/specs/golden-authoring.md
 **Epic**: rag-eval-golden-set (feature 6)
 **Created**: 2026-12-17
-**Status**: draft
+**Status**: done (merge f00ad74)
 **Size**: M (Part 1 about 1 d; Part 2 about 0.5 d plus Ibrahim's review)
 
 ---
