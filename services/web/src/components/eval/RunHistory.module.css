@@ -1,6 +1,7 @@
+/* Rows share one column grid through subgrid, so columns line up without fixed widths. */
 .list {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: max-content max-content max-content minmax(0, 1fr) max-content;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -10,7 +11,8 @@
 /* Columns: id, badge, time, metrics or reason (truncates), "shown" (design §4.1). */
 .row {
   display: grid;
-  grid-template-columns: calc(var(--space-8) + var(--space-2)) calc(var(--space-12) + var(--space-12) + var(--space-2)) calc(var(--space-12) + var(--space-6)) minmax(0, 1fr) calc(var(--space-12));
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   align-items: center;
   gap: var(--space-3);
   min-height: var(--size-row);

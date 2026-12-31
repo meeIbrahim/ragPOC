@@ -17,6 +17,8 @@ export function useRunTransitions(run: RunDetail | undefined, onTerminal: () => 
 
   useEffect(() => {
     if (!run) {
+      // The shown run is loading or failed: whatever comes next counts as a first load (A9).
+      prev.current = null;
       return;
     }
     const p = prev.current;
@@ -37,7 +39,9 @@ export function useRunTransitions(run: RunDetail | undefined, onTerminal: () => 
 /**
  * Spec D2 (plan PD8): S1 polls /recipes every 10 s. When this recipe's active_run changes between
  * two responses, a run started elsewhere may have appeared, so `onChange` refetches history once.
- * The first value only sets the baseline.
+ * The first value only sets the baseline. After a run ends this may refetch once more than A3's
+ * "once" (the terminal refresh changes S1's active_run too); the extra GET is accepted (review
+ * round 1, LOW 4).
  */
 export function useActiveRunChange(activeRun: ActiveRun | null, onChange: () => void): void {
   const sig = activeRun ? `${activeRun.id}:${activeRun.status}` : "none";

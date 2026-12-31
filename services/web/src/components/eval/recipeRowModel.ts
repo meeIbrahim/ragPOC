@@ -1,10 +1,7 @@
-import type { Recipe } from "../../api/evalTypes";
+import { HEADLINE_K, type Recipe } from "../../api/evalTypes";
 import { DASH, metric3 } from "../../lib/format";
 import { shortId } from "../../lib/shortId";
 import { formatRelative } from "../../lib/time";
-
-/** Headline k for S1 and S2 (design §3.1). */
-const HEADLINE_K = "5";
 
 export const STALE_SCORES_TEXT = "Scores stale · rescored when analytics restarts";
 

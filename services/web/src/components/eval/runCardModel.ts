@@ -1,12 +1,10 @@
-import type { RunDetail, RunStatus, TriggerResult } from "../../api/evalTypes";
+import { HEADLINE_K, withoutCreated, type RunDetail, type RunStatus, type TriggerResult } from "../../api/evalTypes";
 import { DASH, metric3, ms, seconds1 } from "../../lib/format";
 import { shortId } from "../../lib/shortId";
 import { formatRelative, formatUtc } from "../../lib/time";
 
 // Every S2 run-card rule (design §4.1, §4.2; eval-ui-run-control A8, A9). Pure, so it is tested
 // without the DOM; RunCard only lays the result out.
-
-const HEADLINE_K = "5";
 
 export type StepIcon = "check" | "clock" | "spinner" | "half" | "cross" | null;
 
@@ -215,6 +213,5 @@ export function statusAnnouncement(prev: SeenRun | null, run: RunDetail): string
 
 /** The run a trigger returned, shown before GET /runs/<id> answers (plan PD6). */
 export function seedDetail(t: TriggerResult): RunDetail {
-  const { created: _created, ...run } = t;
-  return { ...run, scorerVersion: null, metricsStatus: "none", metrics: null };
+  return { ...withoutCreated(t), scorerVersion: null, metricsStatus: "none", metrics: null };
 }

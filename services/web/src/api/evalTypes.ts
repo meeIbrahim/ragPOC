@@ -634,3 +634,12 @@ export function fromCompare(w: WireCompare): CompareView {
     mcnemarAbsentReason: orNull(w?.mcnemar_absent_reason),
   };
 }
+
+/** A trigger result as a plain run (eval-ui-run-control review round 1). */
+export function withoutCreated(t: TriggerResult): RunView {
+  const { created: _created, ...run } = t;
+  return run;
+}
+
+/** The headline k for recall and coverage on S1 and S2 (design §3.1, §4.1). */
+export const HEADLINE_K = "5";

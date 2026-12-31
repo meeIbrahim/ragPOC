@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { cancelRun, EvalError, triggerRun } from "../api/eval";
+import { cancelRun, toEvalError, triggerRun } from "../api/eval";
 import type { TriggerResult } from "../api/evalTypes";
 import { actionErrorText } from "../lib/evalErrors";
 import { useToast } from "../components/ui/Toast";
@@ -7,8 +7,6 @@ import { clearRunPin } from "./useRunSelection";
 
 const START_FALLBACK = "Couldn't start the run. Try again.";
 const CANCEL_FALLBACK = "Couldn't cancel the run. Try again.";
-
-const asEvalError = (e: unknown) => (e instanceof EvalError ? e : new EvalError("server", String(e)));
 
 export interface RunActions {
   /** The run the last trigger returned, until the caller sees it in history (plan PD6). */
@@ -63,10 +61,7 @@ export function useRunActions(
         refs.current.refreshHistory();
       }
     } catch (e) {
-      const error = asEvalError(e);
-      if (error.kind === "aborted") {
-        return;
-      }
+      const error = toEvalError(e);
       toast({ kind: "error", message: actionErrorText(error, START_FALLBACK) });
       if (error.kind === "notFound") {
         refs.current.refreshRecipes();
@@ -91,10 +86,10 @@ export function useRunActions(
           refs.current.refreshHistory();
         }
       } catch (e) {
-        const error = asEvalError(e);
+        const error = toEvalError(e);
         if (error.kind === "conflict") {
           toast({ kind: "info", message: `Run #${id} already started and can't be cancelled.` });
-        } else if (error.kind !== "aborted") {
+        } else {
           toast({ kind: "error", message: actionErrorText(error, CANCEL_FALLBACK) });
           if (error.kind === "notFound" && mounted.current) {
             refs.current.refreshHistory();

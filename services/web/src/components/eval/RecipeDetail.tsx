@@ -1,10 +1,10 @@
-import { useEffect } from "react";
 import type { Recipe, RunListItem } from "../../api/evalTypes";
 import { useNow } from "../../hooks/useNow";
 import { useRunActions } from "../../hooks/useRunActions";
 import { useRunHistory } from "../../hooks/useRunHistory";
-import { clearRunPin, useRunSelection } from "../../hooks/useRunSelection";
+import { useRunSelection } from "../../hooks/useRunSelection";
 import { useShownRun } from "../../hooks/useShownRun";
+import { useShownRunRecovery } from "../../hooks/useShownRunRecovery";
 import { useActiveRunChange, useRunTransitions } from "../../hooks/useRunTransitions";
 import { refreshReason } from "../../lib/evalErrors";
 import { DASH } from "../../lib/format";
@@ -43,7 +43,8 @@ export function RecipeDetail({ recipe, currentGoldenVersion, active, refreshReci
   const history = useRunHistory(recipe.name, active);
   const actions = useRunActions(recipe.name, history.refresh, refreshRecipes);
   const items = history.data;
-  const seed = actions.seed && !items?.some((r) => r.id === actions.seed?.id) ? actions.seed : null;
+  const seedListed = actions.seed !== null && items?.some((r) => r.id === actions.seed?.id) === true;
+  const seed = seedListed ? null : actions.seed;
   const selection = useRunSelection(items, active, seed?.id ?? null);
   const shown = useShownRun(selection.shownId, active);
   const now = useNow(EVAL_NOW_TICK_MS, active);
@@ -53,25 +54,14 @@ export function RecipeDetail({ recipe, currentGoldenVersion, active, refreshReci
     refreshRecipes();
   });
   useActiveRunChange(recipe.activeRun, history.refresh);
-
-  // A pinned run that is gone falls back to the newest; an unpinned one means history is stale
-  // (a cancel raced the refetch), spec A2 / plan PD5.
   const notFound = shown.error?.kind === "notFound";
-  const { pinned } = selection;
-  const { clearSeed } = actions;
-  const historyRefresh = history.refresh;
-  useEffect(() => {
-    if (!notFound) {
-      return;
-    }
-    if (seed) {
-      clearSeed();
-    } else if (pinned) {
-      clearRunPin();
-    } else {
-      historyRefresh();
-    }
-  }, [notFound, seed, pinned, clearSeed, historyRefresh]);
+  useShownRunRecovery({
+    notFound,
+    seed: actions.seed ? { listed: seedListed } : null,
+    pinned: selection.pinned,
+    clearSeed: actions.clearSeed,
+    refreshHistory: history.refresh,
+  });
 
   const merged: RunListItem[] | undefined = items && withShownRun(withSeed(items, seed), shown.data);
   const blocking = merged ? blockingRun(merged, recipe.activeRun) : null;
@@ -148,21 +138,9 @@ export function RecipeDetail({ recipe, currentGoldenVersion, active, refreshReci
         </p>
       );
     }
-    const run = shown.data ?? (seed && seed.id === selection.shownId ? seedDetail(seed) : undefined);
     return (
       <>
-        {run ? (
-          <RunCard
-            key={run.id ?? "none"}
-            card={toRunCard(run, currentGoldenVersion, now)}
-            onCancel={run.id === null ? undefined : () => actions.cancel(run.id ?? 0)}
-            cancelling={actions.cancelling !== null && actions.cancelling === run.id}
-          />
-        ) : shown.error && !notFound ? (
-          <Retry message={`Couldn't load run #${selection.shownId ?? DASH}.`} onRetry={shown.refresh} busy={shown.loading} />
-        ) : (
-          <Skeleton className={styles.skeletonCard} />
-        )}
+        {card()}
         <section className={styles.history} aria-labelledby="run-history-title">
           <h3 id="run-history-title" className={styles.historyTitle}>
             History
@@ -171,6 +149,25 @@ export function RecipeDetail({ recipe, currentGoldenVersion, active, refreshReci
         </section>
       </>
     );
+  }
+
+  function card() {
+    const run = shown.data ?? (seed && seed.id === selection.shownId ? seedDetail(seed) : undefined);
+    if (run) {
+      const runId = run.id;
+      return (
+        <RunCard
+          key={runId ?? "none"}
+          card={toRunCard(run, currentGoldenVersion, now)}
+          onCancel={runId === null ? undefined : () => actions.cancel(runId)}
+          cancelling={actions.cancelling !== null && actions.cancelling === runId}
+        />
+      );
+    }
+    if (shown.error && !notFound) {
+      return <Retry message={`Couldn't load run #${selection.shownId ?? DASH}.`} onRetry={shown.refresh} busy={shown.loading} />;
+    }
+    return <Skeleton className={styles.skeletonCard} />;
   }
 }
 

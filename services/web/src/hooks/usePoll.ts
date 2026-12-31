@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { EvalError } from "../api/eval";
+import { toEvalError, type EvalError } from "../api/eval";
 import { usePageVisible } from "./usePageVisible";
 
 export interface PollOptions<T> {
@@ -27,10 +27,6 @@ interface Snapshot<T> {
   data: T | undefined;
   error: EvalError | undefined;
   lastOkAt: number | undefined;
-}
-
-function asEvalError(e: unknown): EvalError {
-  return e instanceof EvalError ? e : new EvalError("server", e instanceof Error ? e.message : String(e));
 }
 
 /**
@@ -112,7 +108,7 @@ export function usePoll<T>(fetcher: (signal: AbortSignal) => Promise<T>, options
         setSnap({ key: k, data, error: undefined, lastOkAt: Date.now() });
       },
       (e: unknown) => {
-        const error = asEvalError(e);
+        const error = toEvalError(e);
         if (c.signal.aborted || keyRef.current !== k || error.kind === "aborted") {
           return;
         }

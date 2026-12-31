@@ -1,12 +1,18 @@
-import { isTerminal, type ActiveRun, type RunDetail, type RunListItem, type TriggerResult } from "../../api/evalTypes";
+import {
+  HEADLINE_K,
+  isTerminal,
+  withoutCreated,
+  type ActiveRun,
+  type RunDetail,
+  type RunListItem,
+  type TriggerResult,
+} from "../../api/evalTypes";
 import { metric3 } from "../../lib/format";
 import { formatRelative } from "../../lib/time";
 import type { EvalBadgeStatus, DocumentBadgeStatus } from "../ui/StatusBadge";
 
 // S2 history rules (design §4.1; eval-ui-run-control A5, A7, PD9). Pure, so they are tested
 // without the DOM.
-
-const HEADLINE_K = "5";
 
 export interface HistoryRowModel {
   id: number | null;
@@ -99,8 +105,7 @@ export function withSeed(items: RunListItem[], seed: TriggerResult | null): RunL
   if (seed === null || items.some((r) => r.id === seed.id)) {
     return items;
   }
-  const { created: _created, ...run } = seed;
-  return [{ ...run, headlineMetrics: null }, ...items];
+  return [{ ...withoutCreated(seed), headlineMetrics: null }, ...items];
 }
 
 /**

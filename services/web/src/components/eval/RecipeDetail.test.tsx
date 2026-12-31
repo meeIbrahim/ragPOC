@@ -2,7 +2,7 @@ import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { WireRecipe, WireRunDetail, WireRunListItem } from "../../api/evalTypes";
-import { EVAL_RECIPES_POLL_MS, EVAL_RUN_POLL_MS } from "../../limits";
+import { EVAL_HISTORY_RETRY_MS, EVAL_RECIPES_POLL_MS, EVAL_RUN_POLL_MS } from "../../limits";
 import {
   EVAL_T0,
   recipesBody,
@@ -288,6 +288,22 @@ describe("S panel states, shown run and URL", () => {
     expect(within(detail()).queryByText(/^Can't refresh/)).toBeNull();
   });
 
+  test("S9b a failed history refetch after data retries every EVAL_HISTORY_RETRY_MS; success clears the line (review round 1)", async () => {
+    routes[RUNS_A] = runs([PREPARING9, ITEM7]);
+    routes["GET /eval/runs/9"] = run(wireActiveDetail());
+    await setup();
+    routes[RUNS_A] = status(500, "boom");
+    routes["GET /eval/runs/9"] = run(wireRunDetail({ id: 9 }));
+    await tick(EVAL_RUN_POLL_MS);
+    expect(within(detail()).getByText("Can't refresh · retrying")).toBeInTheDocument();
+    const before = count(RUNS_A);
+    routes[RUNS_A] = runs([wireRunListItem({ id: 9 }), ITEM7]);
+    await tick(EVAL_HISTORY_RETRY_MS);
+    expect(count(RUNS_A) - before).toBe(1);
+    expect(within(detail()).queryByText(/^Can't refresh/)).toBeNull();
+    expect(screen.getByRole("option", { name: /^Run 9, complete/ })).toBeInTheDocument();
+  });
+
   test("S10 switching recipe removes the pin and never shows the old recipe's card", async () => {
     const B = wireRecipe({ name: "recipe-b", latest_complete_run: null });
     routes[RECIPES] = recipes([A, B]);
@@ -387,6 +403,49 @@ describe("X Run evaluation and Cancel", () => {
     expect(runButton()).not.toHaveAttribute("aria-describedby");
   });
 
+  test("X6 a trigger that resolves after a recipe switch toasts and refreshes S1 but leaves the new recipe alone (edge case 16)", async () => {
+    const B = wireRecipe({ name: "recipe-b", latest_complete_run: null });
+    routes[RECIPES] = recipes([A, B]);
+    routes["GET /eval/runs?recipe=recipe-b"] = runs([wireRunListItem({ id: 4, recipe: "recipe-b" })]);
+    routes["GET /eval/runs/4"] = run(wireRunDetail({ id: 4, recipe: "recipe-b" }));
+    const post = deferred();
+    routes["POST /eval/runs"] = post.reply;
+    const { user } = await setup();
+    await user.click(runButton());
+    await user.click(screen.getByRole("option", { name: /^recipe-b/ }));
+    await tick();
+    const recipesBefore = count(RECIPES);
+    const runsB = count("GET /eval/runs?recipe=recipe-b");
+    post.resolve(json(202, wireTrigger({ created: false })));
+    await tick();
+    expect(screen.getByText("Already queued as run #9.")).toBeInTheDocument();
+    expect(count(RECIPES) - recipesBefore).toBe(1);
+    expect(count("GET /eval/runs?recipe=recipe-b")).toBe(runsB);
+    expect(cardHeading()).toHaveTextContent("Run #4");
+    expect(count("GET /eval/runs/9")).toBe(0);
+  });
+
+  test("X7 a seed history has listed is dropped: if a later history loses the run, no ghost card comes back (review round 1)", async () => {
+    routes[RUNS_A] = runs([]);
+    routes["GET /eval/runs/9"] = run(wireActiveDetail({ status: "QUEUED", queue_position: 1 }));
+    routes["POST /eval/runs"] = () => json(202, wireTrigger());
+    const { user } = await setup();
+    routes[RUNS_A] = runs([QUEUED9]);
+    await user.click(runButton());
+    await tick();
+    expect(cardHeading()).toHaveTextContent("Run #9 · Queued");
+
+    // Cancelled elsewhere: S1's active_run changes and the refetched history no longer lists run 9.
+    routes[RECIPES] = recipes([wireRecipe({ active_run: { id: 9, status: "QUEUED", queue_position: 1 } })]);
+    await tick(EVAL_RECIPES_POLL_MS);
+    routes[RECIPES] = recipes([A]);
+    routes[RUNS_A] = runs([ITEM7]);
+    routes["GET /eval/runs/9"] = status(404, "run 9 not found");
+    await tick(EVAL_RECIPES_POLL_MS);
+    expect(cardHeading()).toHaveTextContent("Run #7 · Complete");
+    expect(screen.queryByRole("option", { name: /^Run 9/ })).toBeNull();
+  });
+
   test("X5 cancel succeeds: toast, history refetch, newest remaining run shown", async () => {
     routes[RUNS_A] = runs([QUEUED9, ITEM7]);
     routes["GET /eval/runs/9"] = run(wireActiveDetail({ status: "QUEUED", queue_position: 1 }));
@@ -424,7 +483,7 @@ describe("X Run evaluation and Cancel", () => {
     await second.user.click(within(detail()).getByRole("button", { name: "Cancel" }));
     await tick();
     expect(screen.getByRole("alert")).toHaveTextContent("run 9 not found");
-    expect(count(RUNS_A) - before).toBeGreaterThanOrEqual(1);
+    expect(count(RUNS_A) - before).toBe(1);
   });
 });
 
