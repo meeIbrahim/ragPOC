@@ -226,3 +226,31 @@ Spec edge cases → tests:
 - [x] All 17 spec edge cases mapped.
 
 Gate 2: **passed**.
+
+---
+
+## Build notes (2026-12-31)
+
+Branch `feature/eval-ui-compare`, worktree `.worktrees/eval-ui-compare`, from 27a954e (planning docs on `rag_eval`).
+
+| Commit | Tasks | What |
+|--------|-------|------|
+| 783ff01 | 1–4 | `listRuns(recipe?)`, compare fixtures, `compareModel` (K1–K8, PD3) |
+| 0e0c537 | 5–7 | `useCompareRuns`, `useCompare`, `useCompareSelection` (H1–H4, PD1, PD5) |
+| 80d81f7 | 8–11 | `RunPicker`, `DeltaTable`, `McNemarCard`, `FlipList` (U1–U4) |
+| 84c7c2c | 12–13 | `ComparePanel` (V3–V10, W1–W5) |
+| ea3d8db | 14–15 | Compare runs button, `select` clears `compare`, EvalView switch (V1, V2, V11–V14, W6, W7) |
+
+Results: web 642 tests (baseline 524), `npm run build` OK, `make test` green (py 1009 + 1406, Go ok). App.test T7 unchanged and passing.
+
+Deviations and choices made while building:
+
+- **S4 Close is named "Close compare"** (`aria-label`; visible text stays "Close"). With the drawer open there were two buttons named "Close". The name contains the visible word, so label-in-name holds.
+- **`useCompareSelection` doesn't take the resolved pair.** `ComparePanel` reads `compare` itself, resolves it (PD3), fetches, then passes the flip ids to the hook. This avoids a hook cycle (the selection needs flips, flips need the pair).
+- **Any pair rewrite clears `q`**, including the PD3 resolution rewrite (A3: "q is removed whenever the pair changes"). A deep link with a valid pair is never rewritten, so its `q` is kept (W5).
+- **On a compare error, or a result with no flip ks, the flip ids are `[]`**, so a deep-linked `q` is removed instead of waiting forever.
+- **The pair rewrite is skipped when `compare` is absent.** S4 was just closed and EvalView unmounts it; the panel must not write the pair back.
+- **`useCompareRuns` ignores a signature change from `""`** (no `/recipes` data yet). Otherwise a deep link would fetch `/eval/runs` twice.
+- **A single empty flip column shows "None at k = N."** The spec's no-flips message is only for both columns empty.
+- **A 404 whose detail can't be read** gives the note "Runs #7 and #8 no longer exist." and resets both sides (A10).
+- **`useCompare` aborts on tab hide and refetches on return** when the request hadn't settled. This matches `usePoll`, not the "in-flight request completes" wording in A13. A settled pair is never refetched.
