@@ -1,4 +1,14 @@
-import type { WireLatestCompleteRun, WireMetrics, WireRecipe, WireRecipes } from "../api/evalTypes";
+import type {
+  WireLatestCompleteRun,
+  WireMetrics,
+  WireRecipe,
+  WireRecipes,
+  WireRun,
+  WireRunDetail,
+  WireRunList,
+  WireRunListItem,
+  WireTrigger,
+} from "../api/evalTypes";
 
 /** "Now" for eval tests; the default latest run finished 2 h before it. */
 export const EVAL_T0 = Date.parse("2026-12-30T10:00:00Z");
@@ -63,4 +73,86 @@ export function wireHistoryRecipe(over: Partial<WireRecipe> = {}): WireRecipe {
 
 export function recipesBody(recipes: WireRecipe[], currentGoldenVersion: string | null = "v1"): WireRecipes {
   return { current_golden_version: currentGoldenVersion, recipes };
+}
+
+// ---- Runs (eval-ui-run-control PD16) ----
+
+/** Run 7 of recipe-a, COMPLETE, matching wireLatest (finished 2 h before EVAL_T0). */
+export function wireRun(over: Partial<WireRun> = {}): WireRun {
+  return {
+    id: 7,
+    recipe: "recipe-a",
+    status: "COMPLETE",
+    queue_position: null,
+    endpoint: "rag-server:50051",
+    fingerprint: "c988179f0a1b2c3d",
+    golden_version: "v1",
+    corpus_hash: "3f9a01c2aa",
+    analytics_sha: "2370d97e5f",
+    k: 10,
+    failure_reason: null,
+    progress: null,
+    created_at: "2026-12-30T07:50:00Z",
+    preparing_started_at: "2026-12-30T07:50:01Z",
+    first_xadd_at: "2026-12-30T07:54:00Z",
+    all_indexed_at: "2026-12-30T07:54:16Z",
+    finished_at: "2026-12-30T08:00:00Z",
+    ...over,
+  };
+}
+
+export function wireRunDetail(over: Partial<WireRunDetail> = {}): WireRunDetail {
+  return {
+    ...wireRun(),
+    scorer_version: "s1",
+    metrics_status: "current",
+    metrics: wireMetrics(),
+    ...over,
+  };
+}
+
+/** A not-yet-terminal run detail: no scores, no finish time. */
+export function wireActiveDetail(over: Partial<WireRunDetail> = {}): WireRunDetail {
+  return wireRunDetail({
+    id: 9,
+    status: "PREPARING",
+    created_at: "2026-12-30T09:59:00Z",
+    preparing_started_at: "2026-12-30T09:59:01Z",
+    first_xadd_at: null,
+    all_indexed_at: null,
+    finished_at: null,
+    scorer_version: null,
+    metrics_status: "none",
+    metrics: null,
+    ...over,
+  });
+}
+
+export function wireRunListItem(over: Partial<WireRunListItem> = {}): WireRunListItem {
+  return {
+    ...wireRun(),
+    headline_metrics: { recall_at: { "5": 0.857 }, mrr: 0.617 },
+    ...over,
+  };
+}
+
+export function runsBody(runs: WireRunListItem[]): WireRunList {
+  return { runs };
+}
+
+export function wireTrigger(over: Partial<WireTrigger> = {}): WireTrigger {
+  return {
+    ...wireRun({
+      id: 9,
+      status: "QUEUED",
+      queue_position: 1,
+      created_at: "2026-12-30T10:00:00Z",
+      preparing_started_at: null,
+      first_xadd_at: null,
+      all_indexed_at: null,
+      finished_at: null,
+    }),
+    created: true,
+    ...over,
+  };
 }

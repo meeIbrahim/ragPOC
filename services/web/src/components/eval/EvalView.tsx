@@ -1,30 +1,35 @@
 import { useRecipeSelection } from "../../hooks/useRecipeSelection";
 import { useRecipes } from "../../hooks/useRecipes";
 import { TwoPanelLayout } from "../ui/TwoPanelLayout";
+import { RecipeDetail } from "./RecipeDetail";
 import { RecipesPanel } from "./RecipesPanel";
 import styles from "./EvalView.module.css";
 
 /**
- * The Evaluation tab. `active` (this tab is selected) gates polling. `recipes.refresh` is the
- * handle #5 passes to S2, to refetch S1 once after a trigger or cancel (eval-ui-recipes A8).
+ * The Evaluation tab. `active` (this tab is selected) gates polling. S2 gets `recipes.refresh`, to
+ * refetch S1 after a trigger, a cancel or a run that ends (eval-ui-recipes A8, eval-ui-run-control).
  */
 export function EvalView({ active }: { active: boolean }) {
   const recipes = useRecipes(active);
   const { selected, select } = useRecipeSelection(recipes.data?.recipes, active);
   // A deep-linked name with no data yet (slow or failed first load) shows nothing selected (PD10).
-  const shown = recipes.data ? selected : null;
+  const recipe = recipes.data && selected !== null ? recipes.data.recipes.find((r) => r.name === selected) : undefined;
 
   return (
     <TwoPanelLayout
       left={<RecipesPanel recipes={recipes} active={active} selected={selected} onSelect={select} />}
       right={
         <section className={styles.panel} aria-label="Recipe details">
-          {shown === null ? (
-            <p className={styles.empty}>Select a recipe to see its runs.</p>
+          {recipe ? (
+            <RecipeDetail
+              key={recipe.name}
+              recipe={recipe}
+              currentGoldenVersion={recipes.data?.currentGoldenVersion ?? null}
+              active={active}
+              refreshRecipes={recipes.refresh}
+            />
           ) : (
-            <h2 className={styles.heading} dir="auto">
-              {shown}
-            </h2>
+            <p className={styles.empty}>Select a recipe to see its runs.</p>
           )}
         </section>
       }

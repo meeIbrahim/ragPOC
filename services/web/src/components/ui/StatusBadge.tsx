@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { CheckIcon, ClockIcon, CrossIcon, DotIcon, InfoIcon, RingIcon, SpinnerIcon } from "./icons";
+import { CheckIcon, ClockIcon, CrossIcon, DotIcon, HalfCircleIcon, InfoIcon, RingIcon, SpinnerIcon } from "./icons";
 import styles from "./StatusBadge.module.css";
 
 export type DocumentBadgeStatus = "queued" | "uploading" | "processing" | "indexed" | "failed";
@@ -11,7 +11,10 @@ export type EvalBadgeStatus =
   | "not-configured"
   | "run-queued"
   | "running"
-  | "golden-old";
+  | "golden-old"
+  // Run outcomes (eval-ui-run-control PD18); a FAILED run uses the document "failed" kind.
+  | "complete"
+  | "incomplete";
 
 export type BadgeStatus = DocumentBadgeStatus | EvalBadgeStatus;
 
@@ -27,6 +30,8 @@ const look: Record<BadgeStatus, { label: string; icon: ReactNode; tone: string }
   "run-queued": { label: "Queued", icon: <ClockIcon />, tone: "info" },
   running: { label: "Running", icon: <SpinnerIcon />, tone: "info" },
   "golden-old": { label: "Golden · old", icon: <InfoIcon />, tone: "info" },
+  complete: { label: "Complete", icon: <CheckIcon />, tone: "success" },
+  incomplete: { label: "Incomplete", icon: <HalfCircleIcon />, tone: "error" },
 };
 
 /**

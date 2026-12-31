@@ -9,6 +9,7 @@ import { LiveRegionProvider, useAnnounce } from "./LiveRegion";
 import { RefreshStatus } from "./RefreshStatus";
 import { ServiceUnavailable } from "./ServiceUnavailable";
 import { Skeleton } from "./Skeleton";
+import { ProgressBar } from "./ProgressBar";
 import { StatusBadge } from "./StatusBadge";
 import { Tabs } from "./Tabs";
 import { ToastProvider, useToast } from "./Toast";
@@ -54,6 +55,9 @@ describe("StatusBadge", () => {
     ["run-queued", "Queued #2", "Queued #2", "info"],
     ["running", undefined, "Running", "info"],
     ["golden-old", "Golden v0 · old", "Golden v0 · old", "info"],
+    // U1 (eval-ui-run-control PD18): run outcomes. Run FAILED reuses the document "failed" kind.
+    ["complete", undefined, "Complete", "success"],
+    ["incomplete", undefined, "Incomplete", "error"],
   ] as const)("B1 %s (label %s) shows an icon and %s with tone %s", (status, label, text, tone) => {
     const { container } = render(<StatusBadge status={status} label={label} />);
     const badge = screen.getByText(text);
@@ -256,5 +260,16 @@ describe("RefreshStatus (T8)", () => {
     const { container } = render(<RefreshStatus reason={reason} />);
     expect(screen.getByText(copy)).toBeInTheDocument();
     expect(container.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+  });
+});
+
+describe("ProgressBar (U2, eval-ui-run-control)", () => {
+  test("is a named progressbar with value, max and spoken text", () => {
+    render(<ProgressBar value={9} max={14} label="Indexing progress" valueText="9 of 14 documents indexed" />);
+    const bar = screen.getByRole("progressbar", { name: "Indexing progress" });
+    expect(bar).toHaveAttribute("aria-valuenow", "9");
+    expect(bar).toHaveAttribute("aria-valuemin", "0");
+    expect(bar).toHaveAttribute("aria-valuemax", "14");
+    expect(bar).toHaveAttribute("aria-valuetext", "9 of 14 documents indexed");
   });
 });

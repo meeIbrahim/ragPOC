@@ -43,5 +43,8 @@ export const EVAL_RECIPES_POLL_MS = 10_000;
 /** Poll period for a run that isn't terminal yet (design §4). */
 export const EVAL_RUN_POLL_MS = 2000;
 
+/** Retry period for a failed S2 history fetch (eval-ui-run-control review round 1). */
+export const EVAL_HISTORY_RETRY_MS = 10_000;
+
 /** S1 relative times ("2 h ago") re-render on this tick (eval-ui-recipes PD5). */
 export const EVAL_NOW_TICK_MS = 60_000;

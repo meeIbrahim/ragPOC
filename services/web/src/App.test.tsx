@@ -7,7 +7,7 @@ import { EVAL_RECIPES_POLL_MS, POLL_INTERVAL_MS } from "./limits";
 import { controlled } from "./test/fakeAsk";
 import { fakeFetch, json, networkError, type FetchCall } from "./test/fakeFetch";
 import { FakeXhr, installFakeXhr } from "./test/fakeXhr";
-import { recipesBody, wireRecipe } from "./test/evalFixtures";
+import { recipesBody, runsBody, wireRecipe } from "./test/evalFixtures";
 import { listBody, setVisibility, T0, wireDoc } from "./test/fixtures";
 
 let docs: WireDocument[];
@@ -26,6 +26,9 @@ function routes(call: FetchCall): Response {
   }
   if (call.url === "/eval/recipes") {
     return json(200, recipesBody([wireRecipe()]));
+  }
+  if (call.url === "/eval/runs?recipe=recipe-a") {
+    return json(200, runsBody([]));
   }
   throw new Error(`unexpected ${call.method} ${call.url}`);
 }
@@ -291,7 +294,8 @@ describe("Ask / Evaluation tabs (eval-ui-shell)", () => {
     expect(panel("Evaluation")).toHaveAttribute("hidden");
   });
 
-  test("T7 the Evaluation tab requests only /eval/recipes, and only while it is selected", async () => {
+  // eval-ui-run-control PD15: S2 adds the selected recipe's history.
+  test("T7 the Evaluation tab requests only /eval/recipes and its recipe's runs, and only while it is selected", async () => {
     const { user } = setup();
     await tick(EVAL_RECIPES_POLL_MS * 2);
     expect(fetchCalls.filter((c) => c.url.startsWith("/eval")), "none on the Ask tab").toEqual([]);
@@ -299,6 +303,6 @@ describe("Ask / Evaluation tabs (eval-ui-shell)", () => {
     await tick(POLL_INTERVAL_MS * 10);
     const evalUrls = fetchCalls.filter((c) => c.url.startsWith("/eval")).map((c) => c.url);
     expect(evalUrls.length).toBeGreaterThan(0);
-    expect(new Set(evalUrls)).toEqual(new Set(["/eval/recipes"]));
+    expect(new Set(evalUrls)).toEqual(new Set(["/eval/recipes", "/eval/runs?recipe=recipe-a"]));
   });
 });

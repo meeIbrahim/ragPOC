@@ -43,6 +43,11 @@ export class EvalError extends Error {
 
 const UNREACHABLE = "Couldn't reach the evaluation service.";
 
+/** Any thrown value as an EvalError (a non-EvalError becomes kind "server"). */
+export function toEvalError(e: unknown): EvalError {
+  return e instanceof EvalError ? e : new EvalError("server", e instanceof Error ? e.message : String(e));
+}
+
 function kindFor(status: number): EvalErrorKind {
   switch (status) {
     case 503:

@@ -37,6 +37,7 @@
   --text-sm: 400 13px/1.5 var(--font-sans);
   --text-caption: 500 12px/1.4 var(--font-sans);
   --text-caption-mono: 500 12px/1.4 var(--font-mono);
+  --text-metric: 500 22px/1.3 var(--font-mono);
 
   --space-1: 4px;
   --space-2: 8px;

@@ -238,3 +238,21 @@ No data layer, business logic or API tests apply: the feature is UI-only, and th
 - [x] Tasks small (≤ 3 source files), dependencies and parallel groups marked
 - [x] Data layer / API tests: not applicable (UI-only); business logic as pure-function tests; UI tests planned
 - [x] Every spec edge case mapped to a test
+
+## Build notes (2026-12-31)
+
+- Branch `feature/eval-ui-run-control` from 5cea5bb. Commits: eefd10f (foundations: badges, queued refresh, `useListboxNav`, formatters, fixtures), 9e434eb (models), fe800bc (card, stepper, metrics grid, run details, history listbox), 51c48fa (`RecipeDetail` wiring, test routers), a8db21c (review round 1).
+- Web: 36 files and 462 tests (baseline 362), `npm run build` OK, `make test` green.
+- **Deviation: P9 rewritten.** The #3 test asserted a refresh during a request is dropped; PD2 changes that, so it is now P9/U6 plus "a key change drops a queued refresh".
+- **Deviation: `RecipeDetail` keyed by recipe name.** A recipe switch remounts S2 (spec A11). `useRunActions` checks a mounted ref after each await: a late trigger or cancel still toasts and refreshes S1, but leaves the URL and history alone (test X6).
+- **Small additions:** `withShownRun` also overrides `finishedAt`; a cancel error with no better text reads "Couldn't cancel the run. Try again."; `lib/format.ts` has `seconds1`; fixtures have `wireActiveDetail`; `HEADLINE_K` and `withoutCreated` live in `api/evalTypes.ts`; `toEvalError` is exported from `api/eval.ts`.
+- **Review round 1: PASS, 2 MEDIUM, 7 LOW.**
+  - MEDIUM: a failed history refetch after data never retried, yet showed "retrying". `useRunHistory` now retries every `EVAL_HISTORY_RETRY_MS` (10 s, new in `limits.ts`) while active and visible (test S9b).
+  - MEDIUM: the trigger seed stayed in state after history listed it. New `useShownRunRecovery` clears it then, and owns the 404 recovery (seed, then pin, then history refetch); the card choice moved to a `card()` render function (test X7; X7 also passes through the 404 path alone, so it checks behaviour, not the mechanism).
+  - LOW, fixed: `prev` reset when the shown run is missing (no announcement after a failed switch, `useRunTransitions.test.tsx`); shared `toEvalError`, `HEADLINE_K`, `withoutCreated`; dead `aborted` branches removed; history columns use CSS subgrid instead of spacing-token width sums; X5 asserts an exact refetch count.
+  - LOW, accepted: after a run ends, S1's `active_run` change can refetch history once more than A3's "once" (documented in `useActiveRunChange`). Rows with a null run id would share a key (hypothetical; ids come from SQLite).
+- **Review round 2: PASS, no new issues.** Subgrid alignment can't be checked in jsdom; the visual check covers it.
+- **Mutation checks:** disabling the trigger seed fails X1, disabling the D2 watcher fails S7, disabling the history retry fails S9b.
+- **Extra tests beyond the approved list:** U6, S9b, X6, X7, the `useRunTransitions` reset test, and unit tests for `format`, `formatUtc`, `actionErrorText`.
+- **Patterns worth reusing in #6 and #7:** queued refresh in `usePoll` (PD2); optimistic seed run until history lists it (PD6); shown id derived on render from seed, URL pin and history, with the URL synced after (PD5); render functions, not nested components, inside a component with stateful children.
+- **Gotcha:** `npm run build` (tsc -b) type-checks test files too; vitest does not. Run the build before committing a new test file.

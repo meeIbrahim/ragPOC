@@ -1,10 +1,7 @@
-import type { Recipe } from "../../api/evalTypes";
+import { HEADLINE_K, type Recipe } from "../../api/evalTypes";
+import { DASH, metric3 } from "../../lib/format";
 import { shortId } from "../../lib/shortId";
 import { formatRelative } from "../../lib/time";
-
-/** Headline k for S1 and S2 (design §3.1). */
-const HEADLINE_K = "5";
-const DASH = "—";
 
 export const STALE_SCORES_TEXT = "Scores stale · rescored when analytics restarts";
 
@@ -23,10 +20,6 @@ export interface RecipeRowModel {
   staleText: string | null;
   goldenOld: string | null;
   accessibleName: string;
-}
-
-function decimals(v: number | null | undefined): string {
-  return typeof v === "number" && Number.isFinite(v) ? v.toFixed(3) : DASH;
 }
 
 export function toRecipeRow(recipe: Recipe, currentGoldenVersion: string | null, now: number): RecipeRowModel {
@@ -59,7 +52,7 @@ export function toRecipeRow(recipe: Recipe, currentGoldenVersion: string | null,
   }
 
   const metrics = latest?.metrics
-    ? { recall5: decimals(latest.metrics.recallAt[HEADLINE_K]), mrr: decimals(latest.metrics.mrr) }
+    ? { recall5: metric3(latest.metrics.recallAt[HEADLINE_K]), mrr: metric3(latest.metrics.mrr) }
     : null;
   const staleText = latest && !latest.metrics ? STALE_SCORES_TEXT : null;
 
