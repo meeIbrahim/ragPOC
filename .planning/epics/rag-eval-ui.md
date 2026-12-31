@@ -40,7 +40,7 @@ Across the epic:
 | 5 | S2 Recipe detail and run control | done (merge b03e2dc) | `specs/eval-ui-run-control.md` | `plans/eval-ui-run-control.md` | #4 | M |
 | 6 | S2 Questions list and S3 Question drawer | done (merge 64c17f1) | `specs/eval-ui-questions.md` | `plans/eval-ui-questions.md` | #2, #5 | M |
 | 7 | S4 Compare | done (merge 48567c9) | `specs/eval-ui-compare.md` | `plans/eval-ui-compare.md` | #5 | S–M |
-| 8 | Playwright setup and slice 1d acceptance | todo | — | — | #1–#7 | S–M |
+| 8 | Playwright setup and slice 1d acceptance | planned | `specs/eval-ui-acceptance.md` | `plans/eval-ui-acceptance.md` | #1–#7 | S–M |
 
 #0 and #1 can run in parallel. #6 and #7 can run in parallel after #5.
 
