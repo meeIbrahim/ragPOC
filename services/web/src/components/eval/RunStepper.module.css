@@ -1,0 +1,47 @@
+.steps {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font: var(--text-caption);
+}
+
+.step {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--color-text-muted);
+  transition: color var(--duration-base) var(--ease-out);
+}
+
+/* The connector between steps (design §4.1 "1 Queued ─ 2 Preparing"). */
+.step + .step::before {
+  content: "";
+  width: var(--space-3);
+  height: 1px;
+  margin-right: var(--space-1);
+  background: var(--color-border);
+}
+
+.number {
+  font: var(--text-caption-mono);
+}
+
+.done {
+  color: var(--color-text-secondary);
+}
+
+.current {
+  color: var(--color-info);
+}
+
+.success {
+  color: var(--color-success);
+}
+
+.error {
+  color: var(--color-error);
+}

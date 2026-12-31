@@ -9,6 +9,7 @@ import { LiveRegionProvider, useAnnounce } from "./LiveRegion";
 import { RefreshStatus } from "./RefreshStatus";
 import { ServiceUnavailable } from "./ServiceUnavailable";
 import { Skeleton } from "./Skeleton";
+import { ProgressBar } from "./ProgressBar";
 import { StatusBadge } from "./StatusBadge";
 import { Tabs } from "./Tabs";
 import { ToastProvider, useToast } from "./Toast";
@@ -259,5 +260,16 @@ describe("RefreshStatus (T8)", () => {
     const { container } = render(<RefreshStatus reason={reason} />);
     expect(screen.getByText(copy)).toBeInTheDocument();
     expect(container.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+  });
+});
+
+describe("ProgressBar (U2, eval-ui-run-control)", () => {
+  test("is a named progressbar with value, max and spoken text", () => {
+    render(<ProgressBar value={9} max={14} label="Indexing progress" valueText="9 of 14 documents indexed" />);
+    const bar = screen.getByRole("progressbar", { name: "Indexing progress" });
+    expect(bar).toHaveAttribute("aria-valuenow", "9");
+    expect(bar).toHaveAttribute("aria-valuemin", "0");
+    expect(bar).toHaveAttribute("aria-valuemax", "14");
+    expect(bar).toHaveAttribute("aria-valuetext", "9 of 14 documents indexed");
   });
 });
