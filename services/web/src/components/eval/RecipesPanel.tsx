@@ -14,6 +14,7 @@ import panel from "./EvalView.module.css";
 import styles from "./RecipesPanel.module.css";
 
 const SKELETON_ROWS = 2;
+const COMPARE_HELPER_ID = "compare-helper";
 
 interface Props {
   recipes: PollResult<RecipesView>;
@@ -21,10 +22,14 @@ interface Props {
   active: boolean;
   selected: string | null;
   onSelect: (name: string) => void;
+  /** Opens S4 (design §3.4, eval-ui-compare A2). */
+  onCompare: () => void;
+  /** No /recipes data yet, or no recipe has a latest COMPLETE run. */
+  compareDisabled: boolean;
 }
 
-/** S1 (design §3): title, refresh line, and the loading / empty / error / list states (spec A4). */
-export function RecipesPanel({ recipes, active, selected, onSelect }: Props) {
+/** S1 (design §3): title, refresh line, Compare runs, and the loading / empty / error / list states (spec A4). */
+export function RecipesPanel({ recipes, active, selected, onSelect, onCompare, compareDisabled }: Props) {
   const { data, error } = recipes;
   return (
     <section className={panel.panel} aria-labelledby="recipes-title">
@@ -33,6 +38,20 @@ export function RecipesPanel({ recipes, active, selected, onSelect }: Props) {
           Recipes
         </h2>
         {data && error && <RefreshStatus reason={refreshReason(error)} />}
+        <Button
+          variant="secondary"
+          className={styles.compare}
+          disabled={compareDisabled}
+          aria-describedby={compareDisabled ? COMPARE_HELPER_ID : undefined}
+          onClick={onCompare}
+        >
+          Compare runs
+        </Button>
+        {compareDisabled && (
+          <p id={COMPARE_HELPER_ID} className={styles.helper}>
+            No completed runs yet
+          </p>
+        )}
       </div>
       <div className={styles.body}>
         <RecipesBody recipes={recipes} active={active} selected={selected} onSelect={onSelect} />
@@ -41,7 +60,7 @@ export function RecipesPanel({ recipes, active, selected, onSelect }: Props) {
   );
 }
 
-function RecipesBody({ recipes, active, selected, onSelect }: Props) {
+function RecipesBody({ recipes, active, selected, onSelect }: Pick<Props, "recipes" | "active" | "selected" | "onSelect">) {
   const { data, error, loading, refresh } = recipes;
   const now = useNow(EVAL_NOW_TICK_MS, active);
 

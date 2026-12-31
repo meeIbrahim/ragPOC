@@ -226,3 +226,35 @@ Spec edge cases → tests:
 - [x] All 17 spec edge cases mapped.
 
 Gate 2: **passed**.
+
+---
+
+## Build notes (2026-12-31)
+
+Branch `feature/eval-ui-compare`, worktree `.worktrees/eval-ui-compare`, from 27a954e (planning docs on `rag_eval`).
+
+| Commit | Tasks | What |
+|--------|-------|------|
+| 783ff01 | 1–4 | `listRuns(recipe?)`, compare fixtures, `compareModel` (K1–K8, PD3) |
+| 0e0c537 | 5–7 | `useCompareRuns`, `useCompare`, `useCompareSelection` (H1–H4, PD1, PD5) |
+| 80d81f7 | 8–11 | `RunPicker`, `DeltaTable`, `McNemarCard`, `FlipList` (U1–U4) |
+| 84c7c2c | 12–13 | `ComparePanel` (V3–V10, W1–W5) |
+| ea3d8db | 14–15 | Compare runs button, `select` clears `compare`, EvalView switch (V1, V2, V11–V14, W6, W7) |
+
+Results: web 642 tests (baseline 524), `npm run build` OK, `make test` green (py 1009 + 1406, Go ok). App.test T7 unchanged and passing.
+
+Deviations and choices made while building:
+
+- **S4 Close is named "Close compare"** (`aria-label`; visible text stays "Close"). With the drawer open there were two buttons named "Close". The name contains the visible word, so label-in-name holds.
+- **`useCompareSelection` doesn't take the resolved pair.** `ComparePanel` reads `compare` itself, resolves it (PD3), fetches, then passes the flip ids to the hook. This avoids a hook cycle (the selection needs flips, flips need the pair).
+- **Any pair rewrite clears `q`**, including the PD3 resolution rewrite (A3: "q is removed whenever the pair changes"). A deep link with a valid pair is never rewritten, so its `q` is kept (W5).
+- **On a compare error, or a result with no flip ks, the flip ids are `[]`**, so a deep-linked `q` is removed instead of waiting forever.
+- **The pair rewrite is skipped when `compare` is absent.** S4 was just closed and EvalView unmounts it; the panel must not write the pair back.
+- **`useCompareRuns` ignores a signature change from `""`** (no `/recipes` data yet). Otherwise a deep link would fetch `/eval/runs` twice.
+- **A single empty flip column shows "None at k = N."** The spec's no-flips message is only for both columns empty.
+- **A 404 whose detail can't be read** gives the note "Runs #7 and #8 no longer exist." and resets both sides (A10).
+- **`useCompare` aborts on tab hide and refetches on return** when the request hadn't settled. This matches `usePoll`, not the "in-flight request completes" wording in A13. A settled pair is never refetched.
+
+Review round 1 (`phase-reviewer`): **PASS**, 0 HIGH, 0 MEDIUM, 4 LOW. All 4 fixed in one commit: `useCompareSelection` no longer returns the unused `param`/`pair`; `useCompare` uses `parsePair`; `identityLine` and `signatureOf` moved to `compareModel` (test K9); the "Run #N no longer exists." note now clears on any later pair change, Back/Forward included, not only a picker change. Added tests: the note clearing from the URL, and a 404 whose detail names neither run. Web 645 tests.
+
+**Visual check (task 18, 2026-12-31)**: stack `eval-ui-compare` started by the owner from this worktree; run #2 on A and run #1 on B, both COMPLETE (R@5 0.857 each, MRR 0.617 / 0.466). Live `/eval/compare?a=2&b=1`: metrics, flip ranks, counts and `mcnemar.p_value` are JSON numbers; a miss rank is `null` (`nist-target-profile-contents`, B rank null, shows as A-only at k 5 and 10). Headless Playwright at 1440 and 1280 (`/tmp/eval-ui-compare-shots/`): Compare runs opens with `compare=2,1` (A newest of A, B newest of B), identity line, 9 delta rows with U+2212 signs, McNemar `p = 1.000   n = 21   discordant 4 (A only 2, B only 2)`, no S1 row selected; flip k options 1,3,5,10, default 5 (A only 2 / B only 2), k 10 gives A only 1 and "None at k = 10." on B; a flip opens the drawer on run #2 with `q` written, Esc closes it, removes `q` and focuses the flip list; picking run #1 for A gives `compare=1,1` with zero deltas, the same-fingerprint note and the no-flips message (edge case 9); Back leaves S4 (picker changes replace), Forward returns; Close and an S1 recipe click both clear `compare`; deep link `compare=99,98` falls back to `2,1`. No page or console errors. Notes: the drawer slides in, so a screenshot taken at once can miss it; at 1280 it covers the right side of the panel (overlay by design).

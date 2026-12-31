@@ -1,0 +1,132 @@
+/* S4 scrolls inside the right panel; the question drawer overlays it (as RecipeDetail, PD7). */
+.scroll {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.titleRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.pickers {
+  display: flex;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.identity {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.meta {
+  font: var(--text-sm);
+  color: var(--color-text-secondary);
+}
+
+.info,
+.refusedTitle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font: var(--text-sm);
+  color: var(--color-info);
+}
+
+.note {
+  font: var(--text-sm);
+  color: var(--color-text);
+}
+
+/* The request was valid, the runs just aren't comparable: info, not error (design §6.2). */
+.refused {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-card);
+  background: var(--color-info-tint);
+}
+
+.refusedTitle {
+  font: var(--text-body-strong);
+}
+
+.detail {
+  font: var(--text-sm);
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+
+.hint {
+  font: var(--text-sm);
+  color: var(--color-text-secondary);
+}
+
+.flips {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+/* Same control as the "hit @" select (QuestionsSection.module.css). */
+.kLabel {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font: var(--text-sm);
+  color: var(--color-text-secondary);
+}
+
+.kSelect {
+  min-height: var(--size-control);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--color-border-control);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: var(--text-caption-mono);
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-4);
+}
+
+.column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.columnTitle {
+  font: var(--text-body-strong);
+}
+
+.empty {
+  font: var(--text-body);
+  color: var(--color-text-muted);
+}
+
+.error {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+}

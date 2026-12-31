@@ -1,5 +1,7 @@
 import type {
+  WireCompare,
   WireContext,
+  WireFlips,
   WireLatestCompleteRun,
   WireMetrics,
   WireQuestion,
@@ -216,6 +218,58 @@ export function wireMissQuestion(over: Partial<WireQuestion> = {}): WireQuestion
     },
     ...over,
   });
+}
+
+// ---- Compare (eval-ui-compare PD11) ----
+
+/** One flip column at k 5, as in the spec's API example. */
+export function wireFlips(over: Partial<WireFlips> = {}): WireFlips {
+  return {
+    a_only_count: 1,
+    b_only_count: 1,
+    a_only: [{ id: "q-0004", question: "How do I drain a node?", a_first_hit_rank: 4, b_first_hit_rank: null }],
+    b_only: [{ id: "q-0007", question: "How do I pin a crate version?", a_first_hit_rank: 7, b_first_hit_rank: 2 }],
+    ...over,
+  };
+}
+
+/** Run 7 (recipe-a) vs run 8 (recipe-b), comparable, flips at k 5 and 10. */
+export function wireCompare(over: Partial<WireCompare> = {}): WireCompare {
+  return {
+    a: { id: 7, recipe: "recipe-a", fingerprint: "c988179f0a1b2c3d", analytics_sha: "2370d97e5f", finished_at: "2026-12-30T08:00:00Z" },
+    b: { id: 8, recipe: "recipe-b", fingerprint: "5e6f7a8b9c0d1e2f", analytics_sha: "2370d97e5f", finished_at: "2026-12-30T09:00:00Z" },
+    golden_version: "3f9a01c2aa55bb66",
+    corpus_hash: "77aa88bb99cc00dd",
+    k: 10,
+    scorer_version: "s1",
+    same_fingerprint: false,
+    n_questions: 21,
+    metrics: {
+      recall_at: {
+        "1": { a: 0.524, b: 0.381, delta: -0.143 },
+        "3": { a: 0.762, b: 0.762, delta: 0 },
+        "5": { a: 0.857, b: 0.905, delta: 0.048 },
+        "10": { a: 0.905, b: 0.952, delta: 0.047 },
+      },
+      mrr: { a: 0.617, b: 0.466, delta: -0.151 },
+      mean_coverage_at: { "5": { a: 0.701, b: 0.688, delta: -0.013 }, "10": { a: 0.75, b: 0.76, delta: 0.01 } },
+      latency_p50_ms: { a: 182, b: 240, delta: 58 },
+      latency_p95_ms: { a: 340, b: 411, delta: 71 },
+      time_to_index_s: { a: 255.6, b: null, delta: null },
+    },
+    flips: {
+      "5": wireFlips(),
+      "10": wireFlips({
+        a_only_count: 1,
+        b_only_count: 0,
+        a_only: [{ id: "q-0004", question: "How do I drain a node?", a_first_hit_rank: 4, b_first_hit_rank: null }],
+        b_only: [],
+      }),
+    },
+    mcnemar: { k: 5, n_questions: 21, a_only: 1, b_only: 1, discordant: 2, p_value: 1.0 },
+    mcnemar_absent_reason: null,
+    ...over,
+  };
 }
 
 export function questionsBody(questions: WireQuestion[], over: Partial<WireQuestions> = {}): WireQuestions {
