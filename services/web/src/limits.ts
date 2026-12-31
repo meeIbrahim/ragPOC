@@ -48,3 +48,6 @@ export const EVAL_HISTORY_RETRY_MS = 10_000;
 
 /** S1 relative times ("2 h ago") re-render on this tick (eval-ui-recipes PD5). */
 export const EVAL_NOW_TICK_MS = 60_000;
+
+/** Chunk titles longer than this are middle-truncated in the drawer (eval-ui-questions A8). */
+export const TITLE_MAX_CHARS = 48;

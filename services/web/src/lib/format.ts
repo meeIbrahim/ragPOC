@@ -18,3 +18,8 @@ export function ms(v: number | null | undefined): string {
 export function seconds1(v: number | null | undefined): string {
   return finite(v) ? `${v.toFixed(1)} s` : DASH;
 }
+
+/** A fixed number of decimals: coverage (2), chunk scores (4) (eval-ui-questions PD4). */
+export function fixed(v: number | null | undefined, digits: number): string {
+  return finite(v) ? v.toFixed(digits) : DASH;
+}

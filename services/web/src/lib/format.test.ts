@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { DASH, metric3, ms, seconds1 } from "./format";
+import { DASH, fixed, metric3, ms, seconds1 } from "./format";
 
 test("metric3: 3 decimals, or a dash for null, undefined and non-finite values", () => {
   expect(metric3(0.857)).toBe("0.857");
@@ -19,4 +19,13 @@ test("seconds1: one decimal with a unit, or a dash", () => {
   expect(seconds1(255.6)).toBe("255.6 s");
   expect(seconds1(3)).toBe("3.0 s");
   expect(seconds1(null)).toBe(DASH);
+});
+
+test("fixed: the given decimals, or a dash (eval-ui-questions PD4)", () => {
+  expect(fixed(0.8, 2)).toBe("0.80");
+  expect(fixed(0.71344, 4)).toBe("0.7134");
+  expect(fixed(1, 2)).toBe("1.00");
+  expect(fixed(null, 2)).toBe(DASH);
+  expect(fixed(undefined, 4)).toBe(DASH);
+  expect(fixed(Number.POSITIVE_INFINITY, 2)).toBe(DASH);
 });
