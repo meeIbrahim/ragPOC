@@ -4,6 +4,17 @@
   gap: var(--space-1);
 }
 
+/* Full content width, above the list (design §3.4). */
+.compare {
+  width: 100%;
+  margin-top: var(--space-2);
+}
+
+.helper {
+  font: var(--text-sm);
+  color: var(--color-text-secondary);
+}
+
 .body {
   min-height: 0;
   overflow-y: auto;
