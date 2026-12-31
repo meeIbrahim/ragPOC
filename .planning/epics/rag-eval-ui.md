@@ -18,8 +18,8 @@ Since slice 1c the job to be done (compare two recipes fairly) works headless, t
 ## Success Criteria
 
 Slice 1d (PRD section 11):
-- [ ] The full loop works from the UI: pick a recipe, run evaluation, watch progress, see metrics when `COMPLETE`, compare two recipes. Proven by a Playwright test on the compose stack (A and B).
-- [ ] Center proxies `/eval/*` to analytics and returns `503` when analytics is down; upload, documents and Ask keep working (PRD section 10 row "Analytics service down").
+- [x] The full loop works from the UI: pick a recipe, run evaluation, watch progress, see metrics when `COMPLETE`, compare two recipes. Proven by a Playwright test on the compose stack (A and B).
+- [x] Center proxies `/eval/*` to analytics and returns `503` when analytics is down; upload, documents and Ask keep working (PRD section 10 row "Analytics service down").
 - [ ] Screens S1–S4 render every state from the design pass: empty, loading, error, offline recipe with results, latest run on a stale golden version, analytics down (`503`), queued with position and cancel, `INCOMPLETE` / `FAILED` with `failure_reason`, compare refusal with reason.
 
 Across the epic:
@@ -40,7 +40,7 @@ Across the epic:
 | 5 | S2 Recipe detail and run control | done (merge b03e2dc) | `specs/eval-ui-run-control.md` | `plans/eval-ui-run-control.md` | #4 | M |
 | 6 | S2 Questions list and S3 Question drawer | done (merge 64c17f1) | `specs/eval-ui-questions.md` | `plans/eval-ui-questions.md` | #2, #5 | M |
 | 7 | S4 Compare | done (merge 48567c9) | `specs/eval-ui-compare.md` | `plans/eval-ui-compare.md` | #5 | S–M |
-| 8 | Playwright setup and slice 1d acceptance | planned | `specs/eval-ui-acceptance.md` | `plans/eval-ui-acceptance.md` | #1–#7 | S–M |
+| 8 | Playwright setup and slice 1d acceptance | done (merge 211e59d) | `specs/eval-ui-acceptance.md` | `plans/eval-ui-acceptance.md` | #1–#7 | S–M |
 
 #0 and #1 can run in parallel. #6 and #7 can run in parallel after #5.
 

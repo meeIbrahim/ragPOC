@@ -1,7 +1,7 @@
 # Spec: Playwright setup and slice 1d acceptance
 
 **Created**: 2026-12-31
-**Status**: draft
+**Status**: done (merge 211e59d)
 **Author**: Muhammad Ibrahim
 **Epic**: `rag-eval-ui`, feature 8
 **Source**: epic brief #8 and success criteria; `docs/rag-eval-prd.md` rev 3.1 §11 slice 1d (accept: the full loop from the UI), §10 row "Analytics service down"; `specs/eval-proxy.md` (E1 already proves the proxy `503` in Go e2e); #5 to #7 specs and build notes (UI copy, drawer slide-in, push vs replace)

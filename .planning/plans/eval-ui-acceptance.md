@@ -3,7 +3,7 @@
 **Spec**: .planning/specs/eval-ui-acceptance.md
 **Epic**: rag-eval-ui (feature 8)
 **Created**: 2026-12-31
-**Status**: draft
+**Status**: done (merge 211e59d)
 **Stack**: React 19 + Vite + TypeScript SPA (`services/web`), Vitest; adds `@playwright/test`. Frontend test tooling plus one `Makefile` target; no `src/` or server change expected.
 
 ---
@@ -180,7 +180,7 @@ Gate 2 passed.
 
 ## Build notes (2026-12-31)
 
-**Status**: built, review PASS round 2, live gate G1 PASS (2026-12-31); merge pending owner go.
+**Status**: built, review PASS round 2, live gate G1 PASS (2026-12-31); merged 211e59d into rag_eval (2026-12-31).
 
 Commits on `feature/eval-ui-acceptance` (from 25f85bb): 45c8ffa (Playwright setup + helpers), adbf2fc (slice-1d spec), Makefile/README commit, 54958a0 (review round 1).
 
@@ -210,4 +210,4 @@ G1 (2026-12-31, owner-started `make stack-b` from the worktree, compose project 
 - A duration on a freshly started stack: about 4m6s, well inside the 15 min run timeout (edge case 5).
 - Analytics container running and healthy afterwards.
 
-Pending: merge go (task 12).
+Merged 211e59d (2026-12-31); `eval-ui-acceptance` stack torn down with `down -v`.
