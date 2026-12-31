@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { WireRecipe } from "../../api/evalTypes";
 import { EVAL_RECIPES_POLL_MS } from "../../limits";
-import { EVAL_T0, recipesBody, wireHistoryRecipe, wireRecipe } from "../../test/evalFixtures";
+import { EVAL_T0, recipesBody, runsBody, wireHistoryRecipe, wireRecipe } from "../../test/evalFixtures";
 import { fakeFetch, json, networkError, type FetchCall } from "../../test/fakeFetch";
 import { setVisibility } from "../../test/fixtures";
 import { EvalView } from "./EvalView";
@@ -45,6 +45,10 @@ beforeEach(() => {
   setVisibility("visible");
   reply = ok([A, B]);
   calls = fakeFetch((call) => {
+    // S2 asks for the selected recipe's history (eval-ui-run-control PD15); none here.
+    if (call.method === "GET" && call.url.startsWith("/eval/runs?recipe=")) {
+      return json(200, runsBody([]));
+    }
     if (call.url !== "/eval/recipes") {
       throw new Error(`unexpected ${call.method} ${call.url}`);
     }

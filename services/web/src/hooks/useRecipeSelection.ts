@@ -30,6 +30,7 @@ export function useRecipeSelection(
     }
   }, [active, recipes, selected, param]);
 
-  const select = useCallback((name: string) => writeParams({ [PARAM]: name }, "replace"), []);
+  // A run pin belongs to one recipe (eval-ui-run-control PD14).
+  const select = useCallback((name: string) => writeParams({ [PARAM]: name, run: null }, "replace"), []);
   return { selected, select };
 }
