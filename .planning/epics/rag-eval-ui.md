@@ -1,7 +1,7 @@
 # Epic: rag-eval-ui
 
 **Created**: 2026-12-29
-**Status**: planning
+**Status**: done (features 0-8, last merge 211e59d, 2026-12-31)
 **Owner**: Muhammad Ibrahim
 **Source**: `docs/rag-eval-prd.md` rev 3.1, slice 1d (sections 9, 10, 11; decisions S12, S15)
 **Depends on epics**: `rag-eval-retrieval-e2e` (slices 1b and 1c: analytics API, runs, compare, compose `recipe-b` profile)
@@ -20,11 +20,11 @@ Since slice 1c the job to be done (compare two recipes fairly) works headless, t
 Slice 1d (PRD section 11):
 - [x] The full loop works from the UI: pick a recipe, run evaluation, watch progress, see metrics when `COMPLETE`, compare two recipes. Proven by a Playwright test on the compose stack (A and B).
 - [x] Center proxies `/eval/*` to analytics and returns `503` when analytics is down; upload, documents and Ask keep working (PRD section 10 row "Analytics service down").
-- [ ] Screens S1–S4 render every state from the design pass: empty, loading, error, offline recipe with results, latest run on a stale golden version, analytics down (`503`), queued with position and cancel, `INCOMPLETE` / `FAILED` with `failure_reason`, compare refusal with reason.
+- [x] Screens S1–S4 render every state from the design pass: empty, loading, error, offline recipe with results, latest run on a stale golden version, analytics down (`503`), queued with position and cancel, `INCOMPLETE` / `FAILED` with `failure_reason`, compare refusal with reason.
 
 Across the epic:
-- [ ] Each feature spec lists its test cases for owner approval before test code is written (PRD section 0.4).
-- [ ] Design tokens in `.planning/design/system/tokens.md` are used; no new colors or fonts (design-config "Avoid" list).
+- [x] Each feature spec lists its test cases for owner approval before test code is written (PRD section 0.4).
+- [x] Design tokens in `.planning/design/system/tokens.md` are used; no new colors or fonts (design-config "Avoid" list).
 
 ---
 
