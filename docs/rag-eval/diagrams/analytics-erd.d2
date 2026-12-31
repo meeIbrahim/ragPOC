@@ -1,0 +1,78 @@
+title: |md
+  # Analytics store schema (SQLite, 3 migrations)
+  No foreign keys by design. The `run` row in status QUEUED is the run outbox.
+| {near: top-center}
+
+direction: right
+
+run: run {
+  shape: sql-table
+  style.fill: "#E8F1FB"
+  id: INTEGER {constraint: primary-key}
+  recipe_name: TEXT NOT NULL
+  endpoint: TEXT NOT NULL
+  golden_version: TEXT NOT NULL
+  corpus_hash: TEXT NOT NULL
+  analytics_sha: TEXT NOT NULL
+  k: INTEGER NOT NULL CHECK k > 0
+  fingerprint: TEXT NULL
+  status: TEXT NOT NULL CHECK 7 values
+  failure_reason: TEXT NULL
+  progress_indexed: INTEGER NULL CHECK >= 0
+  progress_total: INTEGER NULL CHECK >= 0
+  created_at: TEXT NOT NULL
+  preparing_started_at: TEXT NULL
+  progress_changed_at: TEXT NULL
+  first_xadd_at: TEXT NULL
+  all_indexed_at: TEXT NULL
+  finished_at: TEXT NULL
+}
+
+record: record {
+  shape: sql-table
+  style.fill: "#E8F1FB"
+  run_id: INTEGER NOT NULL {constraint: primary-key}
+  question_id: TEXT NOT NULL {constraint: primary-key}
+  contexts_json: TEXT NULL
+  latency_ms: REAL NOT NULL CHECK >= 0
+  error: TEXT NULL
+  created_at: TEXT NOT NULL
+  updated_at: TEXT NOT NULL
+}
+
+score: score {
+  shape: sql-table
+  style.fill: "#E8F1FB"
+  run_id: INTEGER NOT NULL {constraint: unique}
+  scorer_version: TEXT NOT NULL {constraint: unique}
+  question_id: TEXT NOT NULL {constraint: unique}
+  metrics_json: TEXT NOT NULL
+  created_at: TEXT NOT NULL
+}
+
+schema_version: schema_version {
+  shape: sql-table
+  style.fill: "#E8F1FB"
+  version: INTEGER {constraint: primary-key}
+  applied_at: TEXT NOT NULL
+}
+
+constraints: |md
+  **run table CHECKs**
+  - failure_reason NOT NULL iff status in (FAILED, INCOMPLETE)
+  - finished_at NOT NULL iff status in (COMPLETE, INCOMPLETE, FAILED)
+  - preparing_started_at NULL iff status = QUEUED
+  - progress_indexed <= progress_total when both set
+
+  **run indexes**
+  - `one_active_run` UNIQUE ON run((1)) WHERE status IN (PREPARING, COLLECTING, SCORING)
+  - `one_queued_per_recipe` UNIQUE (recipe_name) WHERE status = QUEUED
+  - `idx_run_recipe_name_status` (recipe_name, status)
+
+  **record CHECK**: exactly one of contexts_json / error is NULL
+
+  **score**: UNIQUE (run_id, scorer_version, question_id)
+|
+
+record.run_id -> run.id: "logical ref (no FK)" {style.stroke-dash: 4}
+score.run_id -> run.id: "logical ref (no FK)" {style.stroke-dash: 4}

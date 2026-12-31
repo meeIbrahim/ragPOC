@@ -1,0 +1,79 @@
+title: |md
+  # One full eval run (happy path, with ingest retry)
+  Actors: client/center, analytics API, run executor thread, store (SQLite), MinIO, Redis, rag-consumer, rag-server
+| {near: top-center}
+
+shape: sequence_diagram
+
+client: client / center proxy
+api: analytics API
+exec: run executor
+store: store (SQLite)
+minio: MinIO
+redis: Redis stream
+consumer: rag-consumer
+rag: rag-server (gRPC)
+
+# --- trigger ---
+trigger: "1. trigger" {
+  client -> api: "POST /runs (recipe)"
+  api -> api: "check recipe, golden (+ no drafts), manifest\nall before any write"
+  api -> store: "enqueue(identity) INSERT QUEUED\n(idempotent per recipe)"
+  api -> store: "promote_oldest()\nQUEUED -> PREPARING if no active run"
+  api -> exec: wake()
+  api -> client: "202 run view + created flag"
+}
+
+# --- executor pass ---
+pass: "2. executor pass" {
+  exec -> store: "runs_in_status(ACTIVE) else promote_oldest()"
+  exec -> store: get_run(id)
+  exec -> exec: "check golden_version and corpus_hash\nvs values stored at enqueue"
+}
+
+# --- PREPARING ---
+prep: "3. PREPARING (ReadinessLoop.prepare)" {
+  exec -> rag: "IndexStatus(eval, hashes) in batches of 100"
+  rag -> exec: "fingerprint + per-doc INDEXED|FAILED|NOT_INDEXED"
+  exec -> store: "record_fingerprint, set_progress(indexed, total)"
+  exec -> minio: "put_object aa/bb/<hash> (re-hash bytes first)"
+  exec -> redis: "XADD IngestionRequest namespace=eval attempts=0"
+  exec -> store: mark_first_xadd
+  redis -> consumer: deliver
+  consumer -> minio: get object
+  consumer -> rag: "index into eval collection\nrecord status / failure"
+  exec -> rag: "poll IndexStatus every readiness_poll_s"
+  rag -> exec: "doc FAILED retryable, or stalled"
+  exec -> minio: "retry: put again (same key, same bytes)"
+  exec -> redis: "XADD attempts+1 (cap max_attempts)"
+  rag -> exec: "all INDEXED"
+  exec -> store: "transition PREPARING -> COLLECTING\nsets all_indexed_at"
+}
+
+# --- COLLECTING ---
+col: "4. COLLECTING (Collector.collect)" {
+  exec -> rag: "probe(): IndexStatus([]) fingerprint matches?"
+  exec -> store: ok_question_ids (skip done)
+  exec -> rag: "Retrieve(question, k, eval, min_score=0) per question"
+  rag -> exec: hits (rank, text, doc_hash, score)
+  exec -> store: "upsert_record (fenced: run must be COLLECTING)"
+  exec -> store: "transition COLLECTING -> SCORING"
+}
+
+# --- SCORING ---
+sc: "5. SCORING (Scorer.score)" {
+  exec -> store: records(run_id)
+  exec -> exec: "3-gram coverage vs evidence, tau, Hit@k, rr"
+  exec -> store: "upsert_scores (one txn, fenced SCORING|COMPLETE)"
+  exec -> store: "transition SCORING -> COMPLETE\n(or INCOMPLETE 'N/M queries errored')"
+}
+
+# --- reads ---
+rd: "6. reads" {
+  client -> api: "GET /runs/:id"
+  api -> store: run, scorer_versions, scores, records
+  api -> api: "summarize() under current scorer_version"
+  api -> client: "run view + metrics"
+  client -> api: "GET /compare?a=&b="
+  api -> client: "metrics deltas, flips, exact McNemar (Hit@5)"
+}

@@ -1,0 +1,50 @@
+title: {
+  label: "Namespace flow: user vs eval documents across center, Redis, rag-consumer, Qdrant"
+  near: top-center
+  shape: text
+  style.font-size: 28
+}
+direction: right
+
+web: "web UI / client" { shape: cloud; style.fill: "#F2F2F2" }
+center: "center (Go)" {
+  upload: "upload + outbox worker\nwrites namespace=\"user\" always"
+  status: "status handler\nacks eval events, no DB write" { shape: hexagon; style.fill: "#F3EAFB" }
+  ask: "ragclient AskStream\nNAMESPACE_USER hard-wired"
+  proxy: "/eval/* reverse proxy"
+  db: "document_store (SQLite)\nuser documents only" { shape: cylinder; style.fill: "#E8F1FB" }
+  status -> db: user events only
+}
+analytics: "analytics (eval)" {
+  drv: "ingest_driver\nMinIO put then XADD namespace=\"eval\"\nRetrieve/IndexStatus eval-only" { shape: hexagon; style.fill: "#F3EAFB" }
+}
+minio: "ingestion bucket aa/bb/<hash>" { shape: stored-data; style.fill: "#EAF6EC" }
+docs: "ingest.docs\n(recipe B: ingest.docs.recipe-b)" { shape: queue; style.fill: "#FFF4E0" }
+stat: "ingest.status (shared)" { shape: queue; style.fill: "#FFF4E0" }
+
+rag: "rag-service (Python)" {
+  cons: "rag-consumer\nroutes by event.namespace" { shape: hexagon; style.fill: "#F3EAFB" }
+  srv: "rag-server (gRPC)\nroutes by request.namespace\n(unspecified = user)" { shape: hexagon; style.fill: "#F3EAFB" }
+  regdb: "registry <index>.db\nPK (hash, namespace)\n+ ingest_failures" { shape: cylinder; style.fill: "#E8F1FB" }
+  qu: "<index>-user" { shape: cylinder; style.fill: "#E8F1FB" }
+  qe: "<index>-eval" { shape: cylinder; style.fill: "#E8F1FB" }
+  cons -> regdb: register / record_failure
+  cons -> qu: user
+  cons -> qe: eval
+  srv -> regdb: IndexStatus (read-only)
+  srv -> qu: user
+  srv -> qe: eval
+}
+
+web -> center.upload: upload
+center.upload -> minio
+center.upload -> docs: namespace=user
+analytics.drv -> minio
+analytics.drv -> docs: namespace=eval
+docs -> rag.cons
+rag.cons -> stat: echoes namespace
+stat -> center.status
+web -> center.ask
+center.ask -> rag.srv: Namespace USER
+web -> center.proxy -> analytics.drv
+analytics.drv -> rag.srv: Retrieve / IndexStatus (NAMESPACE_EVAL)

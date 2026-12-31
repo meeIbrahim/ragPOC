@@ -1,0 +1,58 @@
+title: |md
+  # Run lifecycle state machine
+  Edges marked (store) are the only ones `Store.transition` accepts (`LEGAL_EDGES`); QUEUED to PREPARING is `promote_oldest` only.
+| {near: top-center}
+
+direction: right
+
+queued: QUEUED {
+  style.fill: "#FFF4E0"
+}
+preparing: PREPARING {
+  style.fill: "#E8F1FB"
+}
+collecting: COLLECTING {
+  style.fill: "#E8F1FB"
+}
+scoring: SCORING {
+  style.fill: "#E8F1FB"
+}
+complete: COMPLETE {
+  style.fill: "#EAF6EC"
+}
+incomplete: INCOMPLETE {
+  style.fill: "#FFF4E0"
+}
+failed: FAILED {
+  style.fill: "#F9D6D6"
+}
+gone: "row deleted (cancel)" {
+  shape: page
+  style.fill: "#F2F2F2"
+}
+
+start: "" {
+  shape: circle
+  width: 20
+  style.fill: black
+}
+start -> queued: "POST /runs: Store.enqueue\n(idempotent per recipe)"
+queued -> gone: "POST /runs/{id}/cancel\nDELETE WHERE status='QUEUED'"
+queued -> preparing: "promote_oldest (FIFO)\nsets preparing_started_at,\nprogress_changed_at\nblocked by one_active_run"
+preparing -> collecting: "Ready: all docs INDEXED\n(store) sets all_indexed_at"
+collecting -> scoring: "Collected (any errored count)\n(store)"
+scoring -> complete: "0 errored records\n(store) sets finished_at"
+scoring -> incomplete: "N/M queries errored\n(store) needs failure_reason"
+preparing -> failed: "readiness Failed, or golden /\nmanifest / corpus / recipe checks\n(store)"
+collecting -> failed: "Failed: fingerprint changed,\nrecipe unreachable x3,\ncheck failures (store)"
+scoring -> failed: "golden changed/invalid,\nunexpected exception\n(store; not in PRD 8)"
+preparing -> preparing: "Stopped / Abandoned / restart:\nresume from row status" {style.stroke-dash: 4}
+collecting -> collecting: "Stopped / restart:\nskip ok records" {style.stroke-dash: 4}
+scoring -> scoring: "Stopped / restart:\nre-score (idempotent)" {style.stroke-dash: 4}
+
+notes: |md
+  **Active** = PREPARING, COLLECTING, SCORING (at most one: `one_active_run`).
+  **Terminal** = COMPLETE, INCOMPLETE, FAILED (`finished_at` set).
+  **Failure reasons** (clipped to 500 chars) come from the stage outcome (`Failed.reason`) or the executor checks. See analytics-service.md section 4.
+  No transition leaves a terminal status; no active run is cancellable.
+| {near: bottom-center}

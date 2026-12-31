@@ -1,0 +1,61 @@
+title: {
+  label: "Qdrant collection naming, fingerprint and legacy alias"
+  near: top-center
+  shape: text
+  style.font-size: 28
+}
+direction: down
+
+cfg: "[rag] config\n(chunk_size, chunk_overlap, embedding_model,\nembedding_dim, query_instruction)" {
+  style.fill: "#F2F2F2"
+}
+pv: "parser_version()\n'pypdf==6.16.2;langchain-text-splitters==1.1.2'\n(importlib.metadata)" {
+  shape: cloud
+  style.fill: "#F2F2F2"
+}
+cv: "CHUNKER_VERSION = 1" { style.fill: "#F2F2F2" }
+canon: "canonical_json\n(sorted keys, no spaces, ascii)" 
+fp: "sha256(...)[:12] = fingerprint"
+idx: "index_name = '<collection_prefix>-<fp>'"
+cname: "collection_name = '<index_name>-<namespace>'"
+
+cfg -> canon
+pv -> canon
+cv -> canon
+canon -> fp
+fp -> idx
+idx -> cname
+
+reg: "SQLite registry file\n<db_dir>/<index_name>.db\n(indexed_documents, ingest_failures)" {
+  shape: cylinder
+  style.fill: "#E8F1FB"
+}
+idx -> reg: file name
+
+recA: "Recipe A  prefix=pdf-fixed  fp=c988179ffe06 (== LEGACY_FINGERPRINT)" {
+  style.fill: "#FFFFFF"
+  legacy: "pdf-fixed\n(legacy collection, real data)" { shape: cylinder; style.fill: "#E8F1FB" }
+  u: "pdf-fixed-c988179ffe06-user\nALIAS -> pdf-fixed" { shape: cylinder; style.fill: "#E8F1FB"; style.stroke-dash: 4 }
+  e: "pdf-fixed-c988179ffe06-eval\nreal collection (created)" { shape: cylinder; style.fill: "#E8F1FB" }
+  u -> legacy: alias
+}
+recB: "Recipe B  prefix=recipe-b  fp=18285e2cd920 (500/75)" {
+  style.fill: "#FFFFFF"
+  u: "recipe-b-18285e2cd920-user\nreal collection" { shape: cylinder; style.fill: "#E8F1FB" }
+  e: "recipe-b-18285e2cd920-eval\nreal collection" { shape: cylinder; style.fill: "#E8F1FB" }
+}
+cname -> recA: fp == legacy and 'pdf-fixed' exists:\nuser name becomes alias
+cname -> recB: otherwise\ncreate (COSINE, dim, hnsw m=4)
+
+mig: "make run_migrations\n(ONLY creator of collections)" {
+  shape: hexagon
+  style.fill: "#F3EAFB"
+}
+mig -> recA: ensure_collections
+mig -> recB: ensure_collections
+chk: "consumer + server startup\ncheck_collections: both names must resolve,\nelse exit 2 (nothing created)" {
+  shape: hexagon
+  style.fill: "#F3EAFB"
+}
+chk -> recA: exists?
+chk -> recB: exists?

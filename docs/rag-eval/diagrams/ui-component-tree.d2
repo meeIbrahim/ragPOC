@@ -1,0 +1,41 @@
+title: {
+  label: "Evaluation UI: component tree"
+  near: top-center
+  shape: text
+  style.font-size: 28
+}
+direction: down
+
+app: "App (App.tsx)\nLiveRegionProvider > ToastProvider > Page\ntab=eval via ?tab (useUrlParam)" 
+ask: "Ask tab: DocumentsPanel + AskPanel\n(stay mounted; unchanged)" {style.fill: "#F2F2F2"}
+view: "EvalView(active)\nuseRecipes, useRecipeSelection, preferredK state\nQuestionsCacheProvider > TwoPanelLayout"
+
+s1: "S1 RecipesPanel" {
+  list: "RecipeList > RecipeRow\n(recipeRowModel)"
+  states: "Skeleton / InlineError /\nServiceUnavailable / RefreshStatus"
+  btn: "Compare runs button"
+}
+s2: "S2 RecipeDetail (key=recipe.name)" {
+  hooks: "useRunHistory, useRunActions,\nuseRunSelection, useShownRun,\nuseRunTransitions, useActiveRunChange,\nuseShownRunRecovery, useRunQuestions"
+  card: "RunCard\n(RunStepper, ProgressBar,\nMetricsGrid, RunDetails)"
+  qs: "QuestionsSection > QuestionList\n(hit @ k select)"
+  hist: "RunHistory"
+  run: "Run evaluation / Cancel buttons"
+}
+s3: "S3 QuestionDrawer\n(aside, not modal)\nChunkCard + spans.ts highlight,\nOutcomeIcon" 
+s4: "S4 ComparePanel" {
+  hooks: "useCompareRuns, useCompare,\nuseCompareSelection"
+  pick: "RunPicker A / B"
+  delta: "DeltaTable"
+  mc: "McNemarCard"
+  flips: "FlipList (A only / B only)\n+ Flips at k select"
+}
+
+app -> ask
+app -> view: "EvalView active={view==='eval'}"
+view -> s1: left
+view -> s2: "right (default)"
+view -> s4: "right when ?compare present"
+s2.qs -> s3: "open ?q="
+s4.flips -> s3: "open ?q="
+s1.btn -> s4: "push ?compare="

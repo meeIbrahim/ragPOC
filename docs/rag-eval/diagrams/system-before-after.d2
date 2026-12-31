@@ -1,0 +1,68 @@
+title: "Baseline (main) vs rag_eval additions" {
+  near: top-center
+  shape: text
+  style.font-size: 28
+}
+classes: {
+  store: {shape: cylinder; style.fill: "#E8F1FB"}
+  stream: {shape: queue; style.fill: "#FFF4E0"}
+  bucket: {shape: stored-data; style.fill: "#EAF6EC"}
+  worker: {shape: hexagon; style.fill: "#F3EAFB"}
+  ext: {shape: cloud; style.fill: "#F2F2F2"}
+  new: {style.stroke: "#D9480F"; style.stroke-width: 3}
+}
+
+base: "Baseline on main (docs/architecture.md)" {
+  b_spa: "Web SPA\nAsk + documents"
+  b_center: "Center (Go)\nupload, hash, outbox,\nstatus consumer, Ask proxy"
+  b_cdb: "SQLite center.db" {class: store}
+  b_minio: "MinIO\nupload + ingestion" {class: bucket}
+  b_in: "ingest.docs" {class: stream}
+  b_st: "ingest.status" {class: stream}
+  b_cons: "rag-consumer" {class: worker}
+  b_srv: "rag-server\nAsk (gRPC)" {class: worker}
+  b_q: "Qdrant\nsingle collection pdf-fixed" {class: store}
+  b_reg: "SQLite registry\nindexed_documents(hash)" {class: store}
+  b_ollama: "Ollama (host)" {class: ext}
+  b_groq: "Groq" {class: ext}
+  b_spa -> b_center
+  b_center -> b_cdb
+  b_center -> b_minio
+  b_center -> b_in
+  b_in -> b_cons
+  b_cons -> b_st
+  b_st -> b_center
+  b_cons -> b_q
+  b_cons -> b_reg
+  b_cons -> b_ollama
+  b_center -> b_srv: AskStream
+  b_srv -> b_q
+  b_srv -> b_groq
+}
+
+after: "rag_eval (additions in orange)" {
+  a_spa: "Web SPA\nAsk + Evaluation tab (S1-S4)" {class: new}
+  a_center: "Center (Go)\n+ /eval/* reverse proxy (503/504)\n+ skips namespace=eval status events\n+ /ask sends namespace=user"
+  a_an: "Analytics (Python, FastAPI)\nruns, scoring, compare, golden tooling" {class: [worker; new]}
+  a_adb: "analytics.db\nrun, record, score" {class: [store; new]}
+  a_gold: "evals/: golden.jsonl,\ncorpus, manifest (ro mount)" {class: [bucket; new]}
+  a_rs: "rag-server\n+ Retrieve, IndexStatus RPCs\n+ namespace on Ask*" {class: worker}
+  a_cons: "rag-consumer\n+ routes by namespace, failure record" {class: worker}
+  a_q: "Qdrant\n+ <prefix>-<fp>-{user,eval} per namespace\n+ pdf-fixed alias for user" {class: store}
+  a_reg: "Registry keyed (hash, namespace)\n+ last-failure record" {class: store}
+  a_B: "Recipe B (profile recipe-b)\nconsumer + server, 500/75, own stream,\nregistry, collections" {class: [worker; new]}
+  a_in2: "ingest.docs.recipe-b" {class: [stream; new]}
+  a_spa -> a_center
+  a_center -> a_an: "/eval/*" {style.stroke: "#D9480F"}
+  a_an -> a_adb {style.stroke: "#D9480F"}
+  a_an -> a_gold {style.stroke: "#D9480F"}
+  a_an -> a_rs: "gRPC Retrieve, IndexStatus" {style.stroke: "#D9480F"}
+  a_an -> a_B: "gRPC" {style.stroke: "#D9480F"}
+  a_an -> a_in2: "XADD eval" {style.stroke: "#D9480F"; style.stroke-dash: 4}
+  a_in2 -> a_B {style.stroke-dash: 4}
+  a_cons -> a_q
+  a_cons -> a_reg
+  a_rs -> a_q
+  a_center -> a_rs: AskStream
+}
+base -> after: "unchanged contracts: ingest/status events (+namespace), gRPC (additive)" {style.stroke-dash: 3}

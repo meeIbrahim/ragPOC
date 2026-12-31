@@ -1,0 +1,39 @@
+shape: sequence_diagram
+title: "Retrieve and IndexStatus (analytics recipe client -> rag-server -> Qdrant / registry)"
+
+client: "analytics RecipeClient"
+srv: "rag-server\nRagEngineServicer"
+qs: "QueryService /\nIndexStatusService"
+emb: "Ollama embedder" { shape: cloud; style.fill: "#F2F2F2" }
+qd: "Qdrant\n<index>-eval" { shape: cylinder; style.fill: "#E8F1FB" }
+reg: "registry reader\n(mode=ro SQLite)" { shape: cylinder; style.fill: "#E8F1FB" }
+
+probe: "Reachability probe" {
+  client -> srv: "IndexStatus(namespace=EVAL, hashes=[])"
+  srv -> qs: "status(EVAL, [])"
+  qs -> srv: "fingerprint, no registry read"
+  srv -> client: "IndexStatusResponse{fingerprint, documents=[]}"
+}
+status: "Readiness" {
+  client -> srv: "IndexStatus(EVAL, hashes<=100)"
+  srv -> srv: "_namespace(): unknown number -> INVALID_ARGUMENT"
+  srv -> qs: "status(EVAL, hashes)"
+  qs -> reg: "states(EVAL, hashes): one read txn, both tables"
+  reg -> qs: "INDEXED wins; else FAILED(attempts, reason, retryable); else NOT_INDEXED"
+  qs -> srv: "IndexStatusResult"
+  srv -> client: "fingerprint + DocumentState per hash (request order)"
+}
+ret: "Retrieve" {
+  client -> srv: "Retrieve(query, k, EVAL, min_score=0.0)"
+  srv -> qs: "retrieve(query, k, EVAL, min_score)"
+  qs -> qs: "validate: query non-empty/<=max_query_chars,\n1<=k<=max_k, min_score finite >=0"
+  qs -> emb: "embed_query(query)"
+  emb -> qs: vector
+  qs -> qd: "search(vector, k, min_score, no hash filter)"
+  qd -> qs: hits
+  qs -> srv: "sorted by score desc"
+  srv -> client: "RetrieveResponse{hits[rank 1..n, text, doc_hash, score]}"
+}
+err: "Errors" {
+  srv -> client: "InvalidQuery -> INVALID_ARGUMENT\nQueryUnavailable -> UNAVAILABLE\nother -> INTERNAL (generic message)"
+}

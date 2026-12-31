@@ -1,0 +1,30 @@
+title: {
+  label: "Evaluation UI: screen map and URL state"
+  near: top-center
+  shape: text
+  style.font-size: 28
+}
+direction: right
+
+ask: "Ask tab\n(no ?tab)"
+s1: "S1 Recipes list\n(left panel, always visible\non Evaluation tab)"
+s2: "S2 Recipe detail\n?recipe=A &run=N\nrun card, questions, history"
+s3: "S3 Question drawer\n?q=Qxx"
+s4: "S4 Compare\n?compare=a,b &q=Qxx"
+down: "ServiceUnavailable state\n(503/504 from center)" {style.fill: "#F2F2F2"}
+
+ask -> s1: "click Evaluation tab\n?tab=eval (push)"
+s1 -> ask: "click Ask tab / Back"
+s1 -> s2: "select recipe (replace)\nclears run, q, compare"
+s2 -> s2: "History row pins ?run= (replace)"
+s2 -> s3: "click question row\n?q= (replace)"
+s3 -> s3: "Previous / Next"
+s3 -> s2: "Close / Esc, focus back to row"
+s1 -> s4: "Compare runs (push)\n?compare="
+s4 -> s4: "pick A / B (replace)"
+s4 -> s3: "click flip row\n(?q=, run = side's run)"
+s3 -> s4: "Close / Esc"
+s4 -> s2: "Close compare, or select recipe in S1\n(compare=null)"
+s1 -> down: "analytics 503/504 and no data" {style.stroke-dash: 4}
+s2 -> down: "history load 503" {style.stroke-dash: 4}
+s4 -> down: "compare/runs 503" {style.stroke-dash: 4}

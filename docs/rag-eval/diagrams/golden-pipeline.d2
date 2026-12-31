@@ -1,0 +1,45 @@
+title: {
+  label: "Golden set pipeline: authoring -> lint -> freeze -> manifest -> consumed by analytics"
+  near: top-center
+  shape: text
+  style.font-size: 28
+}
+direction: right
+
+corpus: "evals/corpus/\n4 public docs + README table" { shape: stored-data; style.fill: "#EAF6EC" }
+parse: "reference extractor\n(rag-service pypdf + splitter,\n'golden' dep group)" { shape: hexagon; style.fill: "#F3EAFB" }
+text: "analytics corpus text <file>\n(evidence copied from here)"
+man: "evals/corpus-manifest.json\n{path, doc_hash, text_sha256,\nsource_url, license, title}\n+ parser_version" { shape: stored-data; style.fill: "#EAF6EC" }
+drafts: "evals/golden.drafts.jsonl\nprovenance: draft" { shape: stored-data; style.fill: "#EAF6EC" }
+golden: "evals/golden.jsonl\nv1 frozen: 25 items" { shape: stored-data; style.fill: "#EAF6EC" }
+
+lint: "analytics golden lint [--drafts]" {
+  shape: hexagon
+  style.fill: "#F3EAFB"
+}
+rules: "lint rules\n1 schema  2 unique ids/questions\n3 type rules  4 doc_hash in manifest\n5 passage length + CONTIGUOUS containment\n6 chunker round-trip (per recipe config)\n7 leakage: no 5-gram shared" { style.fill: "#FFF4E0" }
+show: "analytics golden show ID\n(highlight in context)"
+review: "human review checklist\n(golden.README.md)"
+freeze: "freeze v1 (2026-12-22)\ngolden_version = sha256(canonical items by id)\ncorpus_hash = sha256(canonical manifest)" 
+
+an: "analytics service" {
+  load: "load_golden + load_manifest" 
+  runs: "run: Retrieve k per item (eval ns)\nmatcher 3-gram coverage >= tau 0.8" { shape: hexagon; style.fill: "#F3EAFB" }
+  store: "runs store: golden_version,\ncorpus_hash per run" { shape: cylinder; style.fill: "#E8F1FB" }
+  load -> runs -> store
+}
+
+corpus -> parse -> man: "manifest build"
+corpus -> text
+text -> drafts: author
+drafts -> lint
+lint -> rules
+lint -> show
+show -> review
+review -> golden: "move (not copy)\nprovenance -> human | synthetic_reviewed"
+golden -> lint: "lint again (exit 0)"
+golden -> freeze
+man -> freeze
+freeze -> an.load
+man -> lint: doc_hash / text
+man -> an.load: "corpus verify on drift"

@@ -1,0 +1,52 @@
+title: {
+  label: "Evaluation UI: request path (browser to analytics store)"
+  near: top-center
+  shape: text
+  style.font-size: 28
+}
+direction: right
+
+browser: Browser (React SPA)\nfetch("/eval/...") same origin {
+  shape: rectangle
+  style.fill: "#FFFFFF"
+}
+
+dev: "Vite dev server :5173\n(npm run dev only)" {
+  style.fill: "#F2F2F2"
+  proxy: "server.proxy\n/upload /documents /ask /eval\n-> http://localhost:8080\n(vite.config.ts:11-18)"
+}
+
+center: "center :8080 (Go)" {
+  static: "static UI handler\n[go.ui].static_dir=/srv/web\n(built SPA, compose)"
+  evalproxy: "evalproxy.New\nmux.Handle(\"/eval/\")\nstrips /eval, forwards method,\nheaders, body, query"
+  own: "center-own errors (JSON)\n503 unavailable / not configured\n504 timeout (no headers)\n{\"detail\": ...}"
+  evalproxy -> own: upstream failure
+}
+
+analytics: "analytics :8090 (FastAPI)" {
+  routes: "GET /recipes\nGET /runs?recipe=\nPOST /runs\nGET /runs/{id}\nGET /runs/{id}/questions\nPOST /runs/{id}/cancel\nGET /compare?a=&b=\nGET /healthz"
+  executor: "run executor thread\nprepare -> collect -> score" {
+    shape: hexagon
+    style.fill: "#F3EAFB"
+  }
+  routes -> executor: enqueue run
+}
+
+store: "analytics store\nSQLite (analytics_db volume /data)" {
+  shape: cylinder
+  style.fill: "#E8F1FB"
+}
+
+recipes: "Recipe services\n(A, B: rag-server over gRPC)\n+ ingest streams, MinIO, Redis" {
+  shape: cloud
+  style.fill: "#F2F2F2"
+}
+
+browser -> dev: "dev: :5173" {style.stroke-dash: 4}
+dev.proxy -> center.evalproxy: "/eval/* (dev)" {style.stroke-dash: 4}
+browser -> center.static: "GET / (built UI)"
+browser -> center.evalproxy: "/eval/* (compose, same origin, no CORS)"
+center.evalproxy -> analytics.routes: "/<path>?<query>"
+analytics.routes -> store: read/write runs, scores
+analytics.executor -> store
+analytics.executor -> recipes: "index corpus, ask golden questions"

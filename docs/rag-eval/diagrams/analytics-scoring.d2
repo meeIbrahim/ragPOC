@@ -1,0 +1,90 @@
+title: |md
+  # Scoring and comparison data flow
+  Scoring reads only stored data. Run-level metrics are computed on read, never stored.
+| {near: top-center}
+
+direction: right
+
+golden: "golden.jsonl\n(golden_version)" {
+  shape: cylinder
+  style.fill: "#E8F1FB"
+}
+records: "record table\ncontexts_json per question" {
+  shape: cylinder
+  style.fill: "#E8F1FB"
+}
+scores: "score table\n(run, scorer_version, question)" {
+  shape: cylinder
+  style.fill: "#E8F1FB"
+}
+cfg: "analytics.toml\nmatcher.tau = 0.8\nrun.k = 10" {
+  shape: cloud
+  style.fill: "#F2F2F2"
+}
+
+scorer: "Scorer.score (SCORING)\nscore.py:131" {
+  shape: hexagon
+  style.fill: "#F3EAFB"
+}
+
+pipeline: per answerable item {
+  passages: "prepare_passage(evidence.text)\nnormalize: NFKC, casefold,\nrejoin line-break hyphens, \\w+ tokens\nneeds >= 3 tokens"
+  chunks: "parse_chunks: ranks must be 1..n\nprepare_chunk: 3-grams per chunk\n(never across chunk boundary)"
+  cov: "coverage(passage, chunks[:k])\ncovered tokens inside a shared 3-gram\n/ passage tokens;\nunion of grams over top-k"
+  best: "best_coverage_at_k\n= max over evidence passages"
+  hit: "hit@k = best coverage >= tau\nk in {1,3,5,10} with k <= run.k"
+  rank: "first_hit_rank: smallest k\nover all stored chunks, else null\nrr = 1/rank or 0"
+  passages -> cov
+  chunks -> cov
+  cov -> best
+  best -> hit
+  best -> rank
+}
+
+skip: "No score row:\nerrored record, unanswerable item" {
+  shape: page
+  style.fill: "#FFF4E0"
+}
+
+metrics: "metrics_json (compact, sorted keys)\n{coverage{k}, hit{k}, first_hit_rank, rr}"
+
+summ: "summarize() on read\nscore.py:201" {
+  shape: hexagon
+  style.fill: "#F3EAFB"
+}
+runmetrics: "RunMetrics\nrecall@k, MRR, mean coverage@k,\nlatency p50/p95 (ok records),\nerrored, timeouts, excluded,\ntime_to_index_s = all_indexed_at - first_xadd_at"
+
+compare: "build_comparison\ncompare.py:69" {
+  shape: hexagon
+  style.fill: "#F3EAFB"
+}
+checks: "EvalService.compare checks (409 on fail)\nboth COMPLETE; same golden_version,\ncorpus_hash, k;\nboth have rows under CURRENT scorer_version;\nthen build_comparison: same scored\nquestion ids (else 500, data bug)"
+flips: "flips per k\na_only: hit A, miss B\nb_only: hit B, miss A"
+mcn: "mcnemar_exact(b, c)  k = 5 only\nn = b + c; p = min(1, 2 * sum C(n,i), i<=min(b,c) / 2^n)\nn = 0 -> p = 1.0"
+out: "GET /compare body\nmetric pairs (a, b, delta = b - a),\nflips, mcnemar, same_fingerprint"
+
+rescore: "rescore_complete_runs\non every start, before API serves\nCOMPLETE runs with no rows under\nscorer_version = s1-m1-tau0.8" {
+  shape: hexagon
+  style.fill: "#F3EAFB"
+}
+
+golden -> scorer: items + evidence
+records -> scorer
+cfg -> scorer: tau
+scorer -> pipeline
+pipeline -> metrics
+scorer -> skip
+metrics -> scores: "upsert_scores (1 txn)"
+scores -> summ
+records -> summ
+summ -> runmetrics
+scores -> compare
+records -> compare
+golden -> compare: question text (if version matches)
+compare -> checks
+checks -> flips
+flips -> mcn
+mcn -> out
+runmetrics -> out
+rescore -> scorer: "re-score from stored records"
+scores -> rescore: "missing rows detected"

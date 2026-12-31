@@ -1,0 +1,58 @@
+title: "rag_eval: compose containers, networks, ports and data stores" {
+  near: top-center
+  shape: text
+  style.font-size: 30
+}
+classes: {
+  store: {shape: cylinder; style.fill: "#E8F1FB"}
+  stream: {shape: queue; style.fill: "#FFF4E0"}
+  bucket: {shape: stored-data; style.fill: "#EAF6EC"}
+  worker: {shape: hexagon; style.fill: "#F3EAFB"}
+  ext: {shape: cloud; style.fill: "#F2F2F2"}
+  new: {style.stroke: "#D9480F"; style.stroke-width: 3}
+}
+
+
+ollama: "Ollama on host :11434\nqwen3-embedding:4b\n(host.docker.internal)" {class: ext}
+browser: "Browser\nlocalhost:8080" {shape: person}
+
+net: "compose network (project = checkout folder; services reached by name; ports bound to 127.0.0.1)" {
+  center: "center (Go) :8080\nAPI + SPA + /eval proxy\nvol center_db:/data\ncfg config.compose.toml\ndepends: center-migrate, redis" {class: worker}
+  an: "analytics :8090\nvol analytics_db:/data, ./evals:ro\ncfg analytics.compose.toml\ndepends: center-migrate, minio, redis" {class: worker}
+  rs: "rag-server :50051 gRPC\nvol rag_db (registry A)\ncfg config.compose.toml, GROQ_API_KEY env\ndepends: rag-migrate" {class: worker}
+  rc: "rag-consumer\nvol rag_db\ncfg config.compose.toml\ndepends: rag-migrate, redis" {class: worker}
+  rsb: "rag-server-b :50052->50051\nvol rag_db_b (registry B)\ncfg config.recipe-b.toml\nprofile recipe-b" {class: [worker; new]}
+  rcb: "rag-consumer-b\nvol rag_db_b\ncfg config.recipe-b.toml\nprofile recipe-b" {class: [worker; new]}
+  mig: "one-shot migrations\ncenter-migrate (SQLite, buckets; dep minio)\nrag-migrate (registry, collections; dep qdrant)\nrag-migrate-b (profile recipe-b)" {class: worker}
+  minio: "minio :9000 / :9001\nupload-bucket, ingestion-bucket\n./ingestion_docs/data" {class: bucket}
+  qdrant: "qdrant :6333\n./qdrant_data" {class: store}
+  redis: "redis 7.4 :6379\ningest.docs, ingest.docs.recipe-b, ingest.status" {class: stream}
+}
+
+browser -> net.center: "HTTP, SSE" {style.stroke: "#1864AB"}
+net.center -> net.an: "/eval/* proxy" {style.stroke: "#1864AB"}
+net.center -> net.rs: "gRPC AskStream" {style.stroke: "#1864AB"}
+net.an -> net.rs: "gRPC IndexStatus, Retrieve" {style.stroke: "#D9480F"}
+net.an -> net.rsb: "gRPC IndexStatus, Retrieve" {style.stroke: "#D9480F"}
+net.an -> net.minio: "put aa/bb/hash" {style.stroke: "#D9480F"}
+net.center -> net.minio: "presign, hash, copy" {style.stroke: "#1864AB"}
+net.rc -> net.minio: "get object" {style.stroke: "#1864AB"}
+net.rcb -> net.minio: "get object" {style.stroke: "#1864AB"}
+net.rs -> net.qdrant: "search" {style.stroke: "#1864AB"}
+net.rsb -> net.qdrant: "search" {style.stroke: "#1864AB"}
+net.rc -> net.qdrant: "upsert" {style.stroke: "#1864AB"}
+net.rcb -> net.qdrant: "upsert" {style.stroke: "#1864AB"}
+net.rc -> ollama: "embed" {style.stroke: "#1864AB"}
+net.rcb -> ollama: "embed" {style.stroke: "#1864AB"}
+net.rs -> ollama: "embed query" {style.stroke: "#1864AB"}
+net.rsb -> ollama: "embed query" {style.stroke: "#1864AB"}
+
+net.center -> net.redis: "XADD ingest.docs (user)" {style.stroke-dash: 5; style.stroke: "#E67700"}
+net.an -> net.redis: "XADD eval events (both streams)" {style.stroke-dash: 5; style.stroke: "#D9480F"}
+net.redis -> net.rc: "group rag-pdf-fixed" {style.stroke-dash: 5; style.stroke: "#E67700"}
+net.redis -> net.rcb: "group rag-recipe-b" {style.stroke-dash: 5; style.stroke: "#E67700"}
+net.rc -> net.redis: "ingest.status" {style.stroke-dash: 5; style.stroke: "#E67700"}
+net.rcb -> net.redis: "ingest.status" {style.stroke-dash: 5; style.stroke: "#E67700"}
+net.redis -> net.center: "status consumer (skips eval)" {style.stroke-dash: 5; style.stroke: "#E67700"}
+
+legend: "Solid blue = sync (HTTP/gRPC/S3). Dashed orange = async (Redis Streams, at-least-once). Dark orange = eval path / recipe B added on rag_eval. Migrations run once before dependants start.\nTest-only: e2e (profile e2e, Go test binary), blackhole (faults override, TCP sink :11434)." {shape: text}

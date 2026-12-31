@@ -1,0 +1,43 @@
+title: "rag_eval: delivery roadmap (delivered vs open slices, PRD rev 3.1)" {
+  near: top-center
+  shape: text
+  style.font-size: 28
+}
+direction: right
+classes: {
+  store: {shape: cylinder; style.fill: "#E8F1FB"}
+  stream: {shape: queue; style.fill: "#FFF4E0"}
+  bucket: {shape: stored-data; style.fill: "#EAF6EC"}
+  worker: {shape: hexagon; style.fill: "#F3EAFB"}
+  ext: {shape: cloud; style.fill: "#F2F2F2"}
+  new: {style.stroke: "#D9480F"; style.stroke-width: 3}
+}
+classes: {
+  done: {style.fill: "#D3F9D8"; style.stroke: "#2B8A3E"}
+  open: {style.fill: "#FFF9DB"; style.stroke: "#E67700"; style.stroke-dash: 4}
+}
+
+s1a: "Slice 1a  Recipe contracts\nmerged 2026-12-16..17 (9 features)\nlast merge 368700f\nRetrieve + IndexStatus RPCs, eval namespace,\nconfig fingerprint, center skips eval events" {class: done}
+gold: "Golden set v1\nmerged 2026-12-16..22 (11 features)\nfrozen 2026-12-22, merge 2524af8\n25 items (21 answerable, 4 unanswerable)\nmatcher, lint, corpus manifest" {class: done}
+spike: "#0 Spike  merge 7b43429\n2026-12-22\nindex time, determinism, ceiling" {class: done}
+s1b: "Slice 1b  Analytics core vs recipe A\nmerged 2026-12-24..29 (#1-#9)\nstore, ingest driver, readiness, collect, score,\nexecutor + run outbox, HTTP API\ncloses at e51c389 (analytics in compose)" {class: done}
+s1c: "Slice 1c  Recipe B + compare\nmerged 2026-12-29\n#10 recipe B profile 6e79b29\n#11 /compare + McNemar 2370d97\nJTBD met (headless)" {class: done}
+s1d: "Slice 1d  UI\nmerged 2026-12-30..31 (#0-#8)\n/eval proxy 4cc9efc, SPA S1-S4,\nPlaywright acceptance 211e59d\nepic closed c1cc263" {class: done}
+s2: "Slice 2  Registry + heartbeats\nrag_service table, register/heartbeat/list,\nhealth sweeper; analytics reads registry\nOPEN (retire deferred, Q3)" {class: open}
+s3: "Slice 3  Per-service user indexing\ndocument_index, outbox per service,\nbackfill, per-service streams, holding\nOPEN" {class: open}
+s5: "Slice 5  Automatic runs\nfingerprint worker enqueues runs\nOPEN" {class: open}
+s6: "Slice 6  Judge + CI gate\nDeepEval + local gpt-oss-20b, calibration,\nsignificance, pytest gate, golden set 80-120\nOPEN" {class: open}
+bucket: "Open criteria on done epics:\n2 'Across both' items in epic 3 (see epic file)" {shape: text}
+
+s1a -> s1b
+gold -> s1b
+spike -> s1b: "sets timeouts"
+s1b -> s1c
+s1c -> s1d
+s1d -> s2: "recipes from registry"
+s2 -> s3
+s2 -> s5: "new fingerprint trigger"
+s1b -> s5: "reuses run outbox" {style.stroke-dash: 3}
+s1c -> s6: "compare + run data" {style.stroke-dash: 3}
+s1d -> s6: "judged metrics in UI" {style.stroke-dash: 3}
+legend: "Green solid = delivered on rag_eval. Yellow dashed = open." {shape: text}

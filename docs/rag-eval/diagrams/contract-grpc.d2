@@ -1,0 +1,110 @@
+title: {
+  label: "rag.v1 RagEngineService: recipe contract (protos/rag/v1/rag.proto)"
+  near: top-center
+  shape: text
+  style.font-size: 28
+}
+direction: right
+
+svc: RagEngineService {
+  shape: class
+  style.fill: "#F3EAFB"
+  "Ask(AskRequest)": "AskResponse  :8"
+  "AskStream(AskStreamRequest)": "stream AskStreamResponse  :12"
+  "Retrieve(RetrieveRequest)": "RetrieveResponse  :16 (NEW)"
+  "IndexStatus(IndexStatusRequest)": "IndexStatusResponse  :21 (NEW)"
+}
+
+ns: Namespace {
+  shape: class
+  style.fill: "#FFF4E0"
+  NAMESPACE_UNSPECIFIED: "0 (= user)"
+  NAMESPACE_USER: "1"
+  NAMESPACE_EVAL: "2"
+}
+ds: DocumentStatus {
+  shape: class
+  style.fill: "#FFF4E0"
+  DOCUMENT_STATUS_UNSPECIFIED: "0 never sent"
+  DOCUMENT_STATUS_INDEXED: "1 registry row wins"
+  DOCUMENT_STATUS_FAILED: "2 last attempt failed"
+  DOCUMENT_STATUS_NOT_INDEXED: "3 unknown / pending"
+}
+
+askreq: AskRequest / AskStreamRequest {
+  shape: class
+  query: "string =1"
+  user_id: "string =2 (ignored)"
+  chat_history: "repeated string =3 (ignored)"
+  document_ids: "repeated string =4"
+  namespace: "Namespace =5 (NEW)"
+}
+askresp: AskResponse / AskStreamResponse {
+  shape: class
+  answer: "string =1"
+  context_used: "repeated Source =2"
+}
+source: Source {
+  shape: class
+  document_id: "string =1 (hash)"
+  snippet: "string =2"
+  similarity_score: "float =3"
+  filename: "string =4"
+}
+rr: RetrieveRequest {
+  shape: class
+  style.fill: "#EAF6EC"
+  query: "string =1"
+  k: "int32 =2 (1..max_k)"
+  namespace: "Namespace =3"
+  min_score: "float =4 (>=0, as given)"
+}
+rresp: RetrieveResponse {
+  shape: class
+  style.fill: "#EAF6EC"
+  hits: "repeated RetrieveHit =1"
+}
+hit: RetrieveHit {
+  shape: class
+  style.fill: "#EAF6EC"
+  rank: "int32 =1 (1-based)"
+  text: "string =2"
+  doc_hash: "string =3"
+  score: "float =4"
+}
+isr: IndexStatusRequest {
+  shape: class
+  style.fill: "#E8F1FB"
+  namespace: "Namespace =1"
+  hashes: "repeated string =2 (<= max_document_ids, 100)"
+}
+isresp: IndexStatusResponse {
+  shape: class
+  style.fill: "#E8F1FB"
+  fingerprint: "string =1"
+  documents: "repeated DocumentState =2"
+}
+doc: DocumentState {
+  shape: class
+  style.fill: "#E8F1FB"
+  hash: "string =1"
+  status: "DocumentStatus =2"
+  attempts: "int32 =3 (FAILED only)"
+  reason: "string =4 (FAILED only)"
+  retryable: "bool =5 (FAILED only)"
+}
+
+svc."Ask(AskRequest)" -> askreq
+svc."AskStream(AskStreamRequest)" -> askreq
+svc."Retrieve(RetrieveRequest)" -> rr
+svc."IndexStatus(IndexStatusRequest)" -> isr
+askreq -> askresp: returns
+askresp -> source
+rr -> rresp: returns
+rresp -> hit
+isr -> isresp: returns
+isresp -> doc
+askreq.namespace -> ns
+rr.namespace -> ns
+isr.namespace -> ns
+doc.status -> ds

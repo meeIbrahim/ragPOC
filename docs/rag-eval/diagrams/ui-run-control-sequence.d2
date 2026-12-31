@@ -1,0 +1,44 @@
+title: {
+  label: "Run control: trigger, poll until terminal, render"
+  near: top-center
+  shape: text
+  style.font-size: 28
+}
+shape: sequence_diagram
+
+user: Owner
+ui: "RecipeDetail\n(useRunActions, useShownRun)"
+api: "api/eval.ts"
+center: "center /eval proxy"
+an: "analytics :8090"
+
+user -> ui: "click Run evaluation"
+ui -> api: "triggerRun(recipe)"
+api -> center: "POST /eval/runs {recipe}"
+center -> an: "POST /runs"
+an -> center: "202 {id, status QUEUED, created, queue_position}"
+center -> api: "202, body unchanged"
+api -> ui: "TriggerResult"
+ui -> ui: "seed run, clearRunPin, toast if !created"
+ui -> api: "listRuns(recipe) (history.refresh)"
+api -> center: "GET /eval/runs?recipe=A (-> analytics /runs)"
+ui -> api: "refreshRecipes() => getRecipes"
+
+loop: "every 2 s (EVAL_RUN_POLL_MS) until QUEUED/PREPARING/COLLECTING/SCORING ends" {
+  ui -> api: "getRun(id, signal)"
+  api -> center: "GET /eval/runs/{id}"
+  center -> an: "GET /runs/{id}"
+  an -> center: "RunDetail (status, progress, queue_position)"
+  center -> api: "body"
+  api -> ui: "RunDetail"
+  ui -> user: "RunCard: stepper, progress bar, 'Queued, position N', live-region announce"
+}
+
+ui -> ui: "status COMPLETE/INCOMPLETE/FAILED: isDone stops polling"
+ui -> api: "useRunTransitions onTerminal: history.refresh + recipes.refresh"
+ui -> api: "COMPLETE/INCOMPLETE: getQuestions(id) (cached per run id)"
+api -> center: "GET /eval/runs/{id}/questions (-> analytics)"
+ui -> user: "MetricsGrid + Questions list, or failure_reason"
+user -> ui: "(QUEUED only) click Cancel"
+ui -> api: "cancelRun(id)"
+api -> center: "POST /eval/runs/{id}/cancel (409 => 'already started')"

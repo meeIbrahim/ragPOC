@@ -1,0 +1,148 @@
+title: |md
+  # Analytics service: components and external dependencies
+  `services/analytics` (one process, one uvicorn worker, one executor thread)
+| {near: top-center}
+
+direction: right
+
+web: Web SPA (services/web) {
+  shape: cloud
+  style.fill: "#F2F2F2"
+}
+center: center /eval/* reverse proxy {
+  shape: cloud
+  style.fill: "#F2F2F2"
+}
+
+analytics: analytics process {
+  cli: "cli.py\n`analytics serve | corpus | golden`"
+  serve: "api/serve.py\nstartup checks, builds deps"
+
+  api: HTTP API (FastAPI) {
+    app: "api/app.py\nroutes + lifespan"
+    service: "api/service.py\nEvalService"
+    views: "api/views.py\nJSON builders"
+    sanitise: "api/sanitise.py\nstrip recipe addresses"
+    sha: "api/sha.py\nanalytics_sha"
+    errors: "api/errors.py\nNotFound/Conflict/Unreadable"
+  }
+
+  executor: "executor.py\nRunExecutor (worker thread)" {
+    shape: hexagon
+    style.fill: "#F3EAFB"
+  }
+
+  stages: recipe stages (per run) {
+    readiness: "readiness.py\nReadinessLoop (PREPARING)"
+    ingest: "ingest_driver.py\nIngestDriver"
+    collect: "collect.py\nCollector (COLLECTING)"
+    rclient: "recipe_client.py\nRecipeClient (gRPC)"
+  }
+
+  scoring: scoring and comparison {
+    score: "score.py\nScorer, summarize, rescore"
+    matcher: "matcher.py\nnormalize, 3-grams, coverage"
+    spans: "spans.py\nmatched_spans"
+    compare: "compare.py\nflips + exact McNemar"
+  }
+
+  store: store package {
+    repo: "store/repository.py\nStore"
+    migrate: "store/migrate.py\nmigration runner"
+    models: "store/models.py\nRunStatus, LEGAL_EDGES"
+    db: "store/db.py\nconnect (WAL, busy 5 s)"
+  }
+
+  evaldata: eval inputs {
+    golden: "golden.py\nload_golden, golden_version"
+    manifest: "manifest.py\nload_manifest, corpus_hash"
+    paths: "paths.py\nEvalPaths"
+    config: "config.py\nanalytics.toml loader"
+  }
+
+  tools: "offline golden tools (not used by serve)" {
+    corpus: corpus.py
+    lint: lint.py
+    show: show.py
+    roundtrip: roundtrip.py
+    extractor: extractor.py
+  }
+}
+
+db: "SQLite file\n/data/analytics.db (volume)" {
+  shape: cylinder
+  style.fill: "#E8F1FB"
+}
+files: "evals/ on disk\ngolden.jsonl, corpus-manifest.json, corpus/" {
+  shape: cylinder
+  style.fill: "#E8F1FB"
+}
+bucket: "MinIO\ningestion-bucket  aa/bb/<hash>" {
+  shape: stored-data
+  style.fill: "#EAF6EC"
+}
+stream: "Redis stream per recipe\ningest.docs / ingest.docs.recipe-b" {
+  shape: queue
+  style.fill: "#FFF4E0"
+}
+consumer: "rag-consumer\n(per recipe)" {
+  shape: hexagon
+  style.fill: "#F3EAFB"
+}
+rag: "rag-server gRPC\nIndexStatus, Retrieve (namespace eval)" {
+  shape: cloud
+  style.fill: "#F2F2F2"
+}
+qdrant: "Qdrant eval collection\n(per recipe fingerprint)" {
+  shape: cylinder
+  style.fill: "#E8F1FB"
+}
+
+web -> center: HTTP
+center -> analytics.api.app: "/eval/* proxy (503 if down)"
+analytics.cli -> analytics.serve
+analytics.serve -> analytics.api.app: create_app(ApiDeps)
+analytics.serve -> analytics.executor: build + start via lifespan
+analytics.api.app -> analytics.api.service
+analytics.api.service -> analytics.api.views
+analytics.api.views -> analytics.api.sanitise
+analytics.api.service -> analytics.store.repo: trigger / cancel / reads
+analytics.api.service -> analytics.executor: wake()
+analytics.api.service -> analytics.scoring.compare
+analytics.api.service -> analytics.scoring.score: summarize, rescore_on_start
+analytics.api.views -> analytics.scoring.spans
+analytics.api.service -> analytics.evaldata.golden
+analytics.api.service -> analytics.evaldata.manifest
+analytics.serve -> analytics.api.sha
+analytics.serve -> analytics.evaldata.config
+
+analytics.executor -> analytics.stages.readiness: PREPARING
+analytics.executor -> analytics.stages.collect: COLLECTING
+analytics.executor -> analytics.scoring.score: SCORING
+analytics.executor -> analytics.store.repo: transition (guarded)
+analytics.executor -> analytics.evaldata.golden: check version
+analytics.executor -> analytics.evaldata.manifest: check corpus_hash
+
+analytics.stages.readiness -> analytics.stages.ingest: publish(doc, attempts)
+analytics.stages.readiness -> analytics.stages.rclient: index_status
+analytics.stages.collect -> analytics.stages.rclient: probe, retrieve
+analytics.stages.readiness -> analytics.store.repo: progress, fingerprint
+analytics.stages.collect -> analytics.store.repo: upsert_record
+analytics.scoring.score -> analytics.store.repo: upsert_scores
+analytics.scoring.score -> analytics.scoring.matcher
+analytics.scoring.spans -> analytics.scoring.matcher
+analytics.store.repo -> analytics.store.db
+analytics.store.repo -> analytics.store.migrate
+analytics.store.repo -> analytics.store.models
+
+analytics.store.db -> db: sqlite3 WAL
+analytics.evaldata.golden -> files
+analytics.evaldata.manifest -> files
+analytics.stages.ingest -> files: read bytes, re-hash
+analytics.stages.ingest -> bucket: put_object
+analytics.stages.ingest -> stream: XADD (namespace eval)
+stream -> consumer: consume
+consumer -> bucket: get
+consumer -> qdrant: index
+analytics.stages.rclient -> rag: gRPC
+rag -> qdrant: search

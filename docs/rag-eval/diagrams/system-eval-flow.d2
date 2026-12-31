@@ -1,0 +1,57 @@
+title: "rag_eval: one evaluation run, end to end (then compare)" {
+  near: top-center
+  shape: text
+  style.font-size: 28
+}
+shape: sequence_diagram
+
+web: "Web SPA\n(Evaluation tab)"
+center: "Center (Go)\n/eval/* proxy"
+an: "Analytics\nAPI + executor"
+adb: "analytics.db\n(SQLite)" {shape: cylinder; style.fill: "#E8F1FB"}
+minio: "MinIO\ningestion bucket" {shape: stored-data; style.fill: "#EAF6EC"}
+redis: "Redis\nrecipe ingest stream" {shape: queue; style.fill: "#FFF4E0"}
+cons: "Recipe consumer\n(A or B)" {shape: hexagon; style.fill: "#F3EAFB"}
+srv: "Recipe server\n(A or B)" {shape: hexagon; style.fill: "#F3EAFB"}
+qd: "Qdrant\n<prefix>-<fp>-eval" {shape: cylinder; style.fill: "#E8F1FB"}
+
+trigger: "1-3 Trigger and queue" {
+  web -> center: "1. POST /eval/runs {recipe}"
+  center -> an: "2. proxy POST /runs"
+  an -> adb: "3. insert run (identity: fingerprint, golden version, corpus hash, k, sha)"
+  adb -> an: "QUEUED, or PREPARING if no run active (one_active_run)"
+  an -> center: "202 {id, status, queue position}"
+  center -> web: "202 (503 if analytics down, 504 on timeout)"
+}
+
+prepare: "4-8 PREPARING: make the eval index ready" {
+  an -> srv: "4. IndexStatus(eval, manifest hashes) -> fingerprint"
+  an -> minio: "5. put aa/bb/<hash> for each hash not INDEXED"
+  an -> redis: "6. XADD ingest event namespace=eval, attempts=n"
+  redis -> cons: "7. XREADGROUP"
+  cons -> minio: "get object"
+  cons -> qd: "parse, chunk, embed (Ollama), upsert eval collection"
+  cons -> redis: "registry row + ingest.status event (center skips eval)"
+  an -> srv: "8. poll IndexStatus until all INDEXED (re-XADD attempts+1 on retryable FAILED / no progress; cap 3)"
+}
+
+collect: "9-10 COLLECTING and SCORING" {
+  an -> srv: "9. Retrieve(question, k=10, eval, min_score=0) per golden question"
+  srv -> qd: "vector search"
+  srv -> an: "top-10 hits (rank, text, doc_hash, score)"
+  an -> adb: "upsert record (contexts, latency, error)"
+  an -> adb: "10. coverage matcher (tau 0.8, 3-grams) -> Hit@k, Recall@k, MRR; upsert score; COMPLETE or INCOMPLETE"
+}
+
+watch: "11 Watch" {
+  web -> center: "11. poll GET /eval/runs/{id}"
+  center -> an: "proxy"
+  an -> web: "status, progress, metrics, failure_reason"
+}
+
+compare: "12-14 Second recipe and compare" {
+  web -> center: "12. run recipe B (queued behind A if A is active), same flow"
+  web -> center: "13. GET /eval/compare?a=<runA>&b=<runB>"
+  center -> an: "proxy"
+  an -> web: "14. per-metric deltas, flips per k, exact McNemar p on Hit@5 with n (409 if golden version, corpus hash or k differ)"
+}
