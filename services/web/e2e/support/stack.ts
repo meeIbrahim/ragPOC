@@ -35,6 +35,8 @@ const LEFT_QUEUED_CAP_MS = 10_000;
 const RESTART_POLL_MS = 2000;
 // A preflight request against a dead port fails at once; this caps a hung center (spec V5: 30 s).
 const PREFLIGHT_REQUEST_MS = 10_000;
+// Enough of an error body to name the cause without dumping an HTML page into the message.
+const PROBE_ERROR_MAX_CHARS = 200;
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -52,7 +54,7 @@ export async function probeRecipes(request: APIRequestContext): Promise<RecipesP
   try {
     const res = await request.get("/eval/recipes", { timeout: PREFLIGHT_REQUEST_MS, failOnStatusCode: false });
     if (res.status() !== 200) {
-      return { ok: false, status: res.status(), error: (await res.text()).slice(0, 200) };
+      return { ok: false, status: res.status(), error: (await res.text()).slice(0, PROBE_ERROR_MAX_CHARS) };
     }
     const body = (await res.json()) as { recipes: RecipeLite[] };
     return { ok: true, recipes: body.recipes };

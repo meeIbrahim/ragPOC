@@ -54,6 +54,7 @@ async function expectCompleteCard(page: Page, id: number): Promise<void> {
   await expect(details(page).getByText(/^Golden \S+ · corpus \S+ · k \d+ · analytics \S+$/)).toBeVisible();
 }
 
+// Serial with one worker in playwright.config.ts; describe.serial keeps that if more tests join.
 test.describe.serial("slice 1d", () => {
   test("full Evaluation loop, then analytics down", async ({ page, request, baseURL }) => {
     const t0 = Date.now();
@@ -118,10 +119,10 @@ test.describe.serial("slice 1d", () => {
       await selectRecipe(page, RECIPE_A);
       await expectCompleteCard(page, aId);
       // An excluded or errored question has no coverage or ranking; open the first scored one.
-      const row = details(page)
-        .getByRole("listbox", { name: "Questions" })
-        .getByRole("option", { name: /, (hit|miss)\b/ })
-        .first();
+      const list = details(page).getByRole("listbox", { name: "Questions" });
+      // Anchor on the spoken outcome suffix, so question text containing ", hit" can't match.
+      const row = list.getByRole("option", { name: /, (hit|hit at rank \d+|miss at k \d+)$/ }).first();
+      const rowId = await row.getAttribute("id");
       await row.click();
       const drawer = page.getByRole("complementary");
       await expect(drawer).toBeVisible();
@@ -131,7 +132,9 @@ test.describe.serial("slice 1d", () => {
       await expect(drawer.locator("article").first()).toBeVisible();
       await page.keyboard.press("Escape");
       await expect(drawer).toHaveCount(0);
-      await expect(row).toBeFocused();
+      // The list uses aria-activedescendant: DOM focus is on the listbox, not the option.
+      await expect(list).toBeFocused();
+      await expect(list).toHaveAttribute("aria-activedescendant", rowId ?? "");
     });
 
     await test.step("L7 compare", async () => {
@@ -168,7 +171,7 @@ test.describe.serial("slice 1d", () => {
 
       const flips = s4.getByRole("region", { name: "Flips" });
       await expect(flips).toBeVisible();
-      const flipRow = flips.getByRole("option").first();
+      const flipRow = flips.getByRole("listbox").getByRole("option").first();
       if ((await flipRow.count()) > 0) {
         const qid = (await flipRow.getAttribute("aria-label"))?.split(",")[0] ?? "";
         await flipRow.click();
@@ -190,17 +193,20 @@ test.describe.serial("slice 1d", () => {
       if (!project || analyticsId === "") {
         throw new Error("no analytics container id from preflight");
       }
-      await stopAnalytics(analyticsId);
-      logStep("analytics stopped", t0);
       try {
+        // Inside try: a docker stop that errors after stopping must still reach the restart.
+        await stopAnalytics(analyticsId);
+        logStep("analytics stopped", t0);
         await page.goto("/?tab=eval");
         await expect(page.getByRole("region", { name: "Recipes" }).getByText("Evaluation service unavailable")).toBeVisible({
           timeout: UI_CATCHUP_MS,
         });
 
-        const docs = page.waitForResponse((r) => r.request().method() === "GET" && new URL(r.url()).pathname === "/documents");
-        await page.goto("/");
-        expect((await docs).status(), "GET /documents with analytics down").toBe(200);
+        const [docs] = await Promise.all([
+          page.waitForResponse((r) => r.request().method() === "GET" && new URL(r.url()).pathname === "/documents"),
+          page.goto("/"),
+        ]);
+        expect(docs.status(), "GET /documents with analytics down").toBe(200);
         await expect(page.locator("#panel-ask")).toBeVisible();
       } finally {
         await startAnalytics(request, analyticsId, project);
