@@ -62,7 +62,8 @@ export function QuestionDrawer({ runId, questionId, questionIds, k, goldenVersio
   };
 
   return (
-    <aside aria-labelledby={headingId} className={styles.drawer} onKeyDown={onKeyDown}>
+    // Explicit role: an aside inside a sectioning element may not map to complementary (spec A6).
+    <aside role="complementary" aria-labelledby={headingId} className={styles.drawer} onKeyDown={onKeyDown}>
       <header className={styles.header}>
         <h3 id={headingId} ref={headingRef} tabIndex={-1} className={styles.heading}>
           {questionId} · run #{runId}
