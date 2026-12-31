@@ -178,7 +178,7 @@ export function wireContext(over: Partial<WireContext> = {}): WireContext {
   };
 }
 
-/** q-0003: a hit at rank 1 at every k, as in the spec's API example. */
+/** q-0003: a hit at rank 1 at every k. Hit flags are 0/1, as analytics sends them. */
 export function wireQuestion(over: Partial<WireQuestion> = {}): WireQuestion {
   return {
     id: "q-0003",
@@ -189,7 +189,7 @@ export function wireQuestion(over: Partial<WireQuestion> = {}): WireQuestion {
     excluded: false,
     contexts: [wireContext()],
     scores: {
-      hit: { "1": true, "3": true, "5": true, "10": true },
+      hit: { "1": 1, "3": 1, "5": 1, "10": 1 },
       coverage: { "1": 0.8, "3": 0.8, "5": 1.0, "10": 1.0 },
       rr: 1.0,
       first_hit_rank: 1,
@@ -209,7 +209,7 @@ export function wireMissQuestion(over: Partial<WireQuestion> = {}): WireQuestion
       wireContext({ rank: 7, title: "rust-reference-unsafe.md", score: 0.512, text: "There is no flag that turns off the borrow checker.", matched_spans: [[0, 50]] }),
     ],
     scores: {
-      hit: { "1": false, "3": false, "5": false, "10": true },
+      hit: { "1": 0, "3": 0, "5": 0, "10": 1 },
       coverage: { "1": 0, "3": 0, "5": 0, "10": 0.6 },
       rr: 1 / 7,
       first_hit_rank: 7,
