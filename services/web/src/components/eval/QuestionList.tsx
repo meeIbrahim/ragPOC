@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useImperativeHandle, useRef, type KeyboardEvent } from "react";
+import { useEffect, useRef, type KeyboardEvent } from "react";
 import { useListboxNav } from "../../hooks/useListboxNav";
 import { OutcomeIcon } from "./OutcomeIcon";
 import type { QuestionRowModel } from "./questionModel";
@@ -18,12 +18,10 @@ interface Props {
 const optionId = (i: number) => `q-opt-${i}`;
 
 /** S2 questions (design §4.4; eval-ui-questions A5, PD7): a single-select listbox like S1. */
-export const QuestionList = forwardRef<HTMLUListElement, Props>(function QuestionList(
-  { rows, openId, onOpen, onEscape, focusRequest },
-  ref,
-) {
+export function QuestionList({ rows, openId, onOpen, onEscape, focusRequest }: Props) {
   const listRef = useRef<HTMLUListElement>(null);
-  useImperativeHandle(ref, () => listRef.current as HTMLUListElement);
+  // Seeded on mount: a request made before this list mounted (another run's list) is not replayed.
+  const handledN = useRef(focusRequest?.n);
   const keys = rows.map((r) => r.id);
   const nav = useListboxNav(keys, openId, onOpen, optionId);
   const { activate } = nav;
@@ -39,7 +37,8 @@ export const QuestionList = forwardRef<HTMLUListElement, Props>(function Questio
 
   const requestN = focusRequest?.n;
   useEffect(() => {
-    if (focusRequest) {
+    if (focusRequest && focusRequest.n !== handledN.current) {
+      handledN.current = focusRequest.n;
       activate(focusRequest.id);
       listRef.current?.focus();
     }
@@ -94,4 +93,4 @@ export const QuestionList = forwardRef<HTMLUListElement, Props>(function Questio
       })}
     </ul>
   );
-});
+}

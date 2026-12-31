@@ -17,7 +17,8 @@ const createStore = (): Store => ({ cache: new Map(), inflight: new Map() });
  * a result that lands after its consumer left still fills the cache for the next one.
  */
 function load(store: Store, id: number, force: boolean): Promise<QuestionsView> {
-  const pending = store.inflight.get(id);
+  // A forced (rescore) refetch never reuses a pending request: it may predate the rescore.
+  const pending = force ? undefined : store.inflight.get(id);
   if (pending) {
     return pending;
   }
@@ -25,12 +26,19 @@ function load(store: Store, id: number, force: boolean): Promise<QuestionsView> 
   if (cached) {
     return Promise.resolve(cached);
   }
-  const request = getQuestions(id)
+  const request: Promise<QuestionsView> = getQuestions(id)
     .then((view) => {
-      store.cache.set(id, view);
+      // A request replaced by a forced refetch doesn't overwrite the newer result.
+      if (store.inflight.get(id) === request) {
+        store.cache.set(id, view);
+      }
       return view;
     })
-    .finally(() => store.inflight.delete(id));
+    .finally(() => {
+      if (store.inflight.get(id) === request) {
+        store.inflight.delete(id);
+      }
+    });
   store.inflight.set(id, request);
   return request;
 }
@@ -74,7 +82,8 @@ export function useRunQuestions(runId: number | null, { enabled, active, metrics
   const refetchedFor = useRef<string | null>(null);
 
   const mine = local.runId === runId ? local : undefined;
-  const data = runId === null ? undefined : (mine?.data ?? store.cache.get(runId));
+  // The shared cache wins over this hook's own copy, so a refresh by another consumer shows here too.
+  const data = runId === null ? undefined : (store.cache.get(runId) ?? mine?.data);
   const error = mine?.error;
   const wanted = enabled && active && runId !== null;
 

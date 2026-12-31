@@ -1,4 +1,4 @@
-import { useId, type Ref } from "react";
+import { useId } from "react";
 import type { RunQuestions } from "../../hooks/useRunQuestions";
 import { shortId } from "../../lib/shortId";
 import { Button } from "../ui/Button";
@@ -22,11 +22,10 @@ interface Props {
   onOpen: (id: string) => void;
   onEscape: () => void;
   focusRequest: { id: string; n: number } | null;
-  listRef: Ref<HTMLUListElement>;
 }
 
 /** S2 Questions (design §4.4; eval-ui-questions A4, A5), between the run card and History. */
-export function QuestionsSection({ runId, questions, ks, k, onK, goldenVersion, openId, onOpen, onEscape, focusRequest, listRef }: Props) {
+export function QuestionsSection({ runId, questions, ks, k, onK, goldenVersion, openId, onOpen, onEscape, focusRequest }: Props) {
   const titleId = useId();
   const data = questions.data;
 
@@ -81,7 +80,6 @@ export function QuestionsSection({ runId, questions, ks, k, onK, goldenVersion, 
       <>
         {!data.goldenAvailable && <p className={styles.note}>{golden} isn't on disk, so question text is hidden. Scores are still shown.</p>}
         <QuestionList
-          ref={listRef}
           rows={data.questions.map((q) => toQuestionRow(q, k, data.goldenAvailable))}
           openId={openId}
           onOpen={onOpen}

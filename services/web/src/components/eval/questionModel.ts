@@ -1,6 +1,7 @@
 import type { QuestionEntry, QuestionsView, RetrievedContext } from "../../api/evalTypes";
 import { DASH, fixed } from "../../lib/format";
 import { shortId } from "../../lib/shortId";
+import { DEFAULT_HIT_K } from "../../limits";
 
 // Questions list and drawer rules (design §4.4, §5; eval-ui-questions A3, A4, A5, A7, D2). Pure, so
 // they are tested without the DOM.
@@ -12,8 +13,6 @@ export interface Outcome {
   /** First hit rank for hits and misses; null otherwise or when the server has none. */
   rank: number | null;
 }
-
-const DEFAULT_K = 5;
 
 /** Checked in order: error, excluded, hit, miss, not scored (spec A3). k is null when nothing is scored. */
 export function outcome(entry: QuestionEntry, k: number | null): Outcome {
@@ -54,8 +53,8 @@ export function defaultK(ks: number[], preferred: number | null): number | null 
   if (preferred !== null && ks.includes(preferred)) {
     return preferred;
   }
-  if (ks.includes(DEFAULT_K)) {
-    return DEFAULT_K;
+  if (ks.includes(DEFAULT_HIT_K)) {
+    return DEFAULT_HIT_K;
   }
   return ks.length > 0 ? (ks[ks.length - 1] ?? null) : null;
 }
@@ -185,10 +184,11 @@ export function toDrawer(
   if (o.kind === "excluded") {
     notes.push({ tone: "plain", text: "Unanswerable question: excluded from Recall, MRR and coverage. Shown for inspection only." });
   }
-  if (entry.scores) {
-    model.coverage = numericKeys(entry.scores.coverage)
+  const scores = entry.scores;
+  if (scores) {
+    model.coverage = numericKeys(scores.coverage)
       .sort((a, b) => a - b)
-      .map((n) => ({ k: String(n), value: fixed(entry.scores?.coverage[String(n)], 2) }));
+      .map((n) => ({ k: String(n), value: fixed(scores.coverage[String(n)], 2) }));
   }
   const contexts = entry.contexts ?? [];
   if (contexts.length === 0) {

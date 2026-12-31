@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { Recipe, RunListItem } from "../../api/evalTypes";
 import { useNow } from "../../hooks/useNow";
 import { useQuestionSelection } from "../../hooks/useQuestionSelection";
@@ -102,7 +102,6 @@ export function RecipeDetail({ recipe, currentGoldenVersion, active, refreshReci
 
   const ids = questions.data?.questions.map((q) => q.id);
   const question = useQuestionSelection({ shownId: selection.shownId, questionable, ids, active });
-  const listRef = useRef<HTMLUListElement>(null);
   const [focusRequest, setFocusRequest] = useState<{ id: string; n: number } | null>(null);
   const { close } = question;
   const closeQuestion = useCallback(
@@ -208,7 +207,6 @@ export function RecipeDetail({ recipe, currentGoldenVersion, active, refreshReci
             onOpen={question.open}
             onEscape={() => question.q !== null && closeQuestion(question.q)}
             focusRequest={focusRequest}
-            listRef={listRef}
           />
         )}
         <section className={styles.history} aria-labelledby="run-history-title">

@@ -283,6 +283,19 @@ describe("W drawer in S2", () => {
     expect(drawer()).toBeNull();
   });
 
+  test("W4 after a close, another run's list does not take focus when it loads (review round 1)", async () => {
+    const { user } = await setup();
+    await user.click(row("q-0011"));
+    await user.keyboard("{Escape}");
+    expect(list()).toHaveFocus();
+    const run6 = within(detail()).getByRole("option", { name: /^Run 6/ });
+    await user.click(run6);
+    await tick();
+    expect(within(detail()).getByRole("heading", { level: 3, name: "Questions (1)" })).toBeInTheDocument();
+    expect(list()).not.toHaveFocus();
+    expect(within(detail()).getByRole("listbox", { name: "Runs" })).toHaveFocus();
+  });
+
   test("W5 a deep link opens the drawer once questions load; an unknown q is removed", async () => {
     const slow = deferred();
     routes[Q7] = slow.reply;

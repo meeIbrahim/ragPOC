@@ -62,7 +62,7 @@ export function QuestionDrawer({ runId, questionId, questionIds, k, goldenVersio
   };
 
   return (
-    <aside role="complementary" aria-labelledby={headingId} className={styles.drawer} onKeyDown={onKeyDown}>
+    <aside aria-labelledby={headingId} className={styles.drawer} onKeyDown={onKeyDown}>
       <header className={styles.header}>
         <h3 id={headingId} ref={headingRef} tabIndex={-1} className={styles.heading}>
           {questionId} · run #{runId}
