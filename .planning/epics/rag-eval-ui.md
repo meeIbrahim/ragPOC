@@ -37,7 +37,7 @@ Across the epic:
 | 2 | Analytics API additions for the UI | done (merge ef53695) | `specs/eval-ui-api.md` | `plans/eval-ui-api.md` | #0 | S–M |
 | 3 | SPA shell and eval API client | done (merge 63a54dd) | `specs/eval-ui-shell.md` | `plans/eval-ui-shell.md` | #0, #1 | S |
 | 4 | S1 Recipes list | done (merge 7dffb81) | `specs/eval-ui-recipes.md` | `plans/eval-ui-recipes.md` | #2, #3 | S |
-| 5 | S2 Recipe detail and run control | planned | `specs/eval-ui-run-control.md` | `plans/eval-ui-run-control.md` | #4 | M |
+| 5 | S2 Recipe detail and run control | done | `specs/eval-ui-run-control.md` | `plans/eval-ui-run-control.md` | #4 | M |
 | 6 | S2 Questions list and S3 Question drawer | todo | — | — | #2, #5 | M |
 | 7 | S4 Compare | todo | — | — | #5 | S–M |
 | 8 | Playwright setup and slice 1d acceptance | todo | — | — | #1–#7 | S–M |

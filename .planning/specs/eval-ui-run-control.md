@@ -1,7 +1,7 @@
 # Spec: S2 Recipe detail and run control
 
 **Created**: 2026-12-31
-**Status**: draft
+**Status**: done (merge b03e2dc)
 **Author**: Muhammad Ibrahim
 **Epic**: `rag-eval-ui`, feature 5
 **Source**: epic brief #5; `.planning/design/screens/rag-eval-ui.md` §2.2 (URL), §4 intro (data, polling), §4.1 (layout), §4.2 (run states), §4.3 (Run evaluation button, Cancel), §4.5 (panel states), §4.6 (server text), §7 (RunStepper, ProgressBar, MetricsGrid, RunDetails, StatusBadge), §8 (motion), §9 (a11y); `specs/eval-ui-shell.md` (`usePoll`, `urlState`, `EvalError`, shared states); `specs/eval-ui-recipes.md` (A5 selection, A8 `refresh`, `lib/shortId.ts`)
