@@ -71,6 +71,24 @@ stack: `cd services/web && npm run dev`, then open http://localhost:5173.
 | `make e2e-faults` | Failure injection: Redis outages, killed workers, concurrent duplicates |
 | `make eval` | Retrieval eval over `evals/corpus` (hit@k; no Groq calls) |
 
+### Slice 1d UI acceptance
+
+`make web-acceptance` drives the Evaluation tab in a real browser (Playwright, chromium) against
+a running stack with recipe B:
+
+```sh
+GROQ_API_KEY=... make stack-b
+make web-acceptance
+```
+
+It runs recipe A, queues recipe B behind it, waits for both to complete, opens a question,
+compares the two runs, then stops analytics to check the Evaluation tab's unavailable state and
+starts it again. Expect about 10 to 15 minutes on cold indexes. The first run downloads the
+pinned chromium build. Run it from the checkout whose stack is up: it controls that compose
+project's analytics container. If the run is interrupted while analytics is stopped, start it
+with `docker start <id>` (the id is in the failure message) or rerun `make stack-b`. The HTML
+report is written to `services/web/playwright-report/`.
+
 ## Host dev loop
 
 `make up` starts only MinIO, Redis and Qdrant. Then `make go_migrate` (SQLite and buckets),
