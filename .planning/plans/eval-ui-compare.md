@@ -254,3 +254,5 @@ Deviations and choices made while building:
 - **A single empty flip column shows "None at k = N."** The spec's no-flips message is only for both columns empty.
 - **A 404 whose detail can't be read** gives the note "Runs #7 and #8 no longer exist." and resets both sides (A10).
 - **`useCompare` aborts on tab hide and refetches on return** when the request hadn't settled. This matches `usePoll`, not the "in-flight request completes" wording in A13. A settled pair is never refetched.
+
+Review round 1 (`phase-reviewer`): **PASS**, 0 HIGH, 0 MEDIUM, 4 LOW. All 4 fixed in one commit: `useCompareSelection` no longer returns the unused `param`/`pair`; `useCompare` uses `parsePair`; `identityLine` and `signatureOf` moved to `compareModel` (test K9); the "Run #N no longer exists." note now clears on any later pair change, Back/Forward included, not only a picker change. Added tests: the note clearing from the URL, and a 404 whose detail names neither run. Web 645 tests.

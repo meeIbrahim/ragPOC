@@ -187,6 +187,35 @@ describe("V S4 panel", () => {
     expect(screen.queryByText("Run #8 no longer exists.")).toBeNull();
   });
 
+  test("V7 the note also clears on a pair change from the URL (Back / Forward)", async () => {
+    compareReply = (call) => (call.url === "/eval/compare?a=7&b=8" ? json(404, { detail: "run 8 not found" }) : compareFor(call));
+    await setup();
+    await tick();
+    expect(screen.getByText("Run #8 no longer exists.")).toBeInTheDocument();
+    act(() => {
+      history.replaceState(null, "", "/?tab=eval&compare=6,7");
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    await tick();
+    expect(screen.queryByText("Run #8 no longer exists.")).toBeNull();
+  });
+
+  test("V7 a 404 whose detail names neither run resets both sides", async () => {
+    let first = true;
+    compareReply = (call) => {
+      if (first) {
+        first = false;
+        return json(404, { detail: "not found" });
+      }
+      return compareFor(call);
+    };
+    routes[RUNS] = () => json(200, runsBody([...RUN_LIST, item(5, "recipe-b")]));
+    await setup("?tab=eval&compare=7,8");
+    await tick();
+    expect(screen.getByText("Runs #7 and #8 no longer exist.")).toBeInTheDocument();
+    expect(param("compare")).toBe("6,5");
+  });
+
   test("V8 a 500 offers Try again, which resends; a 503 shows the unavailable card", async () => {
     compareReply = () => json(500, { detail: "boom" });
     const { user } = await setup();

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getCompare, toEvalError, type EvalError } from "../api/eval";
 import type { CompareView } from "../api/evalTypes";
-import { pairString, type Pair } from "../components/eval/compareModel";
+import { pairString, parsePair, type Pair } from "../components/eval/compareModel";
 import type { PollResult } from "./usePoll";
 
 export type CompareResult = Omit<PollResult<CompareView>, "lastOkAt">;
@@ -27,10 +27,10 @@ export function useCompare(pair: Pair | null, active: boolean): CompareResult {
   const settled = useRef<{ key: string; attempt: number } | null>(null);
 
   useEffect(() => {
-    if (key === null || !active || (settled.current?.key === key && settled.current.attempt === attempt)) {
+    const p = parsePair(key);
+    if (key === null || p === null || !active || (settled.current?.key === key && settled.current.attempt === attempt)) {
       return;
     }
-    const [a = 0, b = 0] = key.split(",").map(Number);
     const ctrl = new AbortController();
     setLoading(true);
     const settle = (next: Snapshot) => {
@@ -38,7 +38,7 @@ export function useCompare(pair: Pair | null, active: boolean): CompareResult {
       setSnap(next);
       setLoading(false);
     };
-    getCompare(a, b, ctrl.signal).then(
+    getCompare(p.a, p.b, ctrl.signal).then(
       (data) => {
         if (!ctrl.signal.aborted) {
           settle({ key, data });

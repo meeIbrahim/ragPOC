@@ -1,5 +1,5 @@
 import { useCallback, useEffect } from "react";
-import { pairString, parsePair, type Pair, type Side } from "../components/eval/compareModel";
+import { pairString, type Pair, type Side } from "../components/eval/compareModel";
 import { useUrlParam, writeParams } from "../lib/urlState";
 
 interface Args {
@@ -14,9 +14,9 @@ interface Args {
  * `compare=a,b` is the pair; `q` is the open flip. q is removed once the flips are known and it
  * isn't one: a reload at another k, a k change and an unknown deep link all go through that one
  * rule. Its column is the drawer's run: a question never changes column across k (spec D1).
+ * ComparePanel reads and resolves `compare` itself: it needs the pair before the flips exist.
  */
 export function useCompareSelection({ flipIds, active }: Args) {
-  const param = useUrlParam("compare");
   const raw = useUrlParam("q");
 
   const known = raw !== null && flipIds !== undefined && (flipIds.a.includes(raw) || flipIds.b.includes(raw));
@@ -38,5 +38,5 @@ export function useCompareSelection({ flipIds, active }: Args) {
   const openQuestion = useCallback((id: string) => writeParams({ q: id }, "replace"), []);
   const closeQuestion = useCallback(() => writeParams({ q: null }, "replace"), []);
 
-  return { param, pair: parsePair(param), q, side, setPair, close, openQuestion, closeQuestion };
+  return { q, side, setPair, close, openQuestion, closeQuestion };
 }

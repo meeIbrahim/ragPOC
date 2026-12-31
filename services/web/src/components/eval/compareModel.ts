@@ -1,4 +1,4 @@
-import type { CompareView, FlipEntry, Mcnemar, MetricPair, RunListItem } from "../../api/evalTypes";
+import type { CompareView, FlipEntry, Mcnemar, MetricPair, RecipesView, RunListItem } from "../../api/evalTypes";
 import { DASH, metric3, ms, seconds1 } from "../../lib/format";
 import { shortId } from "../../lib/shortId";
 import { formatRelative } from "../../lib/time";
@@ -29,6 +29,25 @@ export function parsePair(param: string | null): Pair | null {
 
 export function pairString(p: Pair): string {
   return `${p.a},${p.b}`;
+}
+
+// ---- Panel text and refetch signature (A6, D3) ----
+
+/** S1's latestCompleteRun ids; a change refetches the picker runs (spec D3, PD9). */
+export function signatureOf(recipes: RecipesView | undefined): string {
+  return recipes?.recipes.map((r) => `${r.name}:${r.latestCompleteRun?.id ?? ""}`).join("|") ?? "";
+}
+
+/** Golden, corpus, k and n; a null part is left out (spec A6). */
+export function identityLine(v: CompareView): string {
+  return [
+    v.goldenVersion === null ? null : `Golden ${shortId(v.goldenVersion)}`,
+    v.corpusHash === null ? null : `corpus ${shortId(v.corpusHash)}`,
+    v.k === null ? null : `k ${v.k}`,
+    v.nQuestions === null ? null : `${v.nQuestions} scored questions`,
+  ]
+    .filter((p): p is string => p !== null)
+    .join(" · ");
 }
 
 // ---- Pickers (A4, A5, PD3) ----

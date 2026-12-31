@@ -22,16 +22,6 @@ beforeEach(() => at("tab=eval&compare=7,8"));
 afterEach(() => at(""));
 
 describe("useCompareSelection", () => {
-  test("reads the pair and the raw param", () => {
-    const { result } = render({ flipIds: undefined, active: true });
-    expect(result.current.param).toBe("7,8");
-    expect(result.current.pair).toEqual({ a: 7, b: 8 });
-    at("tab=eval&compare=");
-    const empty = render({ flipIds: undefined, active: true });
-    expect(empty.result.current.param).toBe("");
-    expect(empty.result.current.pair).toBeNull();
-  });
-
   test("setPair replaces compare and clears q; close clears both", () => {
     at("tab=eval&compare=7,8&q=q-0004");
     const len = window.history.length;

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
-import { fromCompare, fromRunList, type CompareView, type RunListItem, type WireRunListItem } from "../../api/evalTypes";
-import { EVAL_T0, runsBody, wireCompare, wireFlips, wireRunListItem } from "../../test/evalFixtures";
+import { fromCompare, fromRecipes, fromRunList, type CompareView, type RunListItem, type WireRunListItem } from "../../api/evalTypes";
+import { EVAL_T0, recipesBody, runsBody, wireCompare, wireFlips, wireLatest, wireRecipe, wireRunListItem } from "../../test/evalFixtures";
 import {
   defaultPair,
   deltaRows,
@@ -11,11 +11,13 @@ import {
   formatMs,
   formatRate,
   goneRunId,
+  identityLine,
   mcnemarLines,
   pairString,
   parsePair,
   pickerGroups,
   resolvePair,
+  signatureOf,
   type PickerGroup,
 } from "./compareModel";
 
@@ -316,5 +318,19 @@ describe("K8 goneRunId", () => {
     ["run 3 not found", 7, 8, ["a", "b"]],
   ] as const)("%j with a=%i b=%i → %j", (detail, a, b, sides) => {
     expect(goneRunId(detail, a, b)).toEqual(sides);
+  });
+});
+
+describe("K9 identityLine and signatureOf (A6, D3)", () => {
+  test("identity: short hashes, k and n; null parts left out", () => {
+    expect(identityLine(view())).toBe("Golden 3f9a01c2 · corpus 77aa88bb · k 10 · 21 scored questions");
+    expect(identityLine(view({ corpus_hash: null, n_questions: null }))).toBe("Golden 3f9a01c2 · k 10");
+  });
+
+  test("signature: recipe name and latest COMPLETE id per recipe; empty without data", () => {
+    const recipes = fromRecipes(recipesBody([wireRecipe(), wireRecipe({ name: "recipe-b", latest_complete_run: null })]));
+    expect(signatureOf(recipes)).toBe("recipe-a:7|recipe-b:");
+    expect(signatureOf(fromRecipes(recipesBody([wireRecipe({ latest_complete_run: wireLatest({ id: 9 }) })])))).toBe("recipe-a:9");
+    expect(signatureOf(undefined)).toBe("");
   });
 });

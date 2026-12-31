@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import type { CompareView, RecipesView } from "../../api/evalTypes";
+import type { RecipesView } from "../../api/evalTypes";
 import { useCompare } from "../../hooks/useCompare";
 import { useCompareRuns } from "../../hooks/useCompareRuns";
 import { useCompareSelection } from "../../hooks/useCompareSelection";
 import { useNow } from "../../hooks/useNow";
 import { refreshReason } from "../../lib/evalErrors";
-import { shortId } from "../../lib/shortId";
 import { useUrlParam } from "../../lib/urlState";
 import { EVAL_NOW_TICK_MS } from "../../limits";
 import { Button } from "../ui/Button";
@@ -18,10 +17,12 @@ import {
   flipKs,
   flipRows,
   goneRunId,
+  identityLine,
   pairString,
   parsePair,
   pickerGroups,
   resolvePair,
+  signatureOf,
   type Pair,
   type Side,
 } from "./compareModel";
@@ -44,22 +45,6 @@ interface Props {
   onK: (k: number) => void;
 }
 
-/** S1's latestCompleteRun ids; a change refetches the picker runs (spec D3, PD9). */
-function signatureOf(recipes: RecipesView | undefined): string {
-  return recipes?.recipes.map((r) => `${r.name}:${r.latestCompleteRun?.id ?? ""}`).join("|") ?? "";
-}
-
-function identityLine(v: CompareView): string {
-  return [
-    v.goldenVersion === null ? null : `Golden ${shortId(v.goldenVersion)}`,
-    v.corpusHash === null ? null : `corpus ${shortId(v.corpusHash)}`,
-    v.k === null ? null : `k ${v.k}`,
-    v.nQuestions === null ? null : `${v.nQuestions} scored questions`,
-  ]
-    .filter((p): p is string => p !== null)
-    .join(" · ");
-}
-
 /**
  * S4 (design §6; eval-ui-compare). The pair comes from `compare=a,b`, resolved against the
  * COMPLETE runs (PD3); a run gone with a 404 is excluded so its side falls back (PD4). A flip row
@@ -70,7 +55,8 @@ export function ComparePanel({ active, recipes, preferredK, onK }: Props) {
   const runs = useCompareRuns(active, signatureOf(recipes));
   const now = useNow(EVAL_NOW_TICK_MS, active);
   const [gone, setGone] = useState<ReadonlySet<number>>(() => new Set());
-  const [goneNote, setGoneNote] = useState<string | null>(null);
+  // key: the pair the note shows for; null until the reset pair is known (spec A10: until the next pair change).
+  const [goneNote, setGoneNote] = useState<{ text: string; key: string | null } | null>(null);
 
   const order = useMemo(() => recipes?.recipes.map((r) => r.name) ?? [], [recipes]);
   const currentGolden = recipes?.currentGoldenVersion ?? null;
@@ -118,13 +104,20 @@ export function ComparePanel({ active, recipes, preferredK, onK }: Props) {
     handled.current = error;
     const ids = [...new Set(goneRunId(error.message, pair.a, pair.b).map((s) => pair[s]))];
     setGone((g) => new Set([...g, ...ids]));
-    setGoneNote(ids.length === 1 ? `Run #${ids[0]} no longer exists.` : `Runs #${pair.a} and #${pair.b} no longer exist.`);
+    setGoneNote({ text: ids.length === 1 ? `Run #${ids[0]} no longer exists.` : `Runs #${pair.a} and #${pair.b} no longer exist.`, key: null });
     refreshRuns();
   }, [compare.error, pair, refreshRuns]);
 
+  // The first pair after the 404 is the reset one; any later pair change (picker, Back) clears the note.
+  useEffect(() => {
+    if (goneNote === null || pairKey === null || goneNote.key === pairKey) {
+      return;
+    }
+    setGoneNote(goneNote.key === null ? { ...goneNote, key: pairKey } : null);
+  }, [goneNote, pairKey]);
+
   const choose = (side: Side, id: number) => {
     if (pair) {
-      setGoneNote(null);
       setPair({ ...pair, [side]: id });
     }
   };
@@ -198,7 +191,7 @@ export function ComparePanel({ active, recipes, preferredK, onK }: Props) {
     return (
       <>
         {pickers(pair, false)}
-        {goneNote !== null && <p className={styles.note}>{goneNote}</p>}
+        {goneNote !== null && <p className={styles.note}>{goneNote.text}</p>}
         {result(pair)}
       </>
     );
