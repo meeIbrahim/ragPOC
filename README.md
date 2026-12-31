@@ -58,7 +58,9 @@ make demo-reset               # delete this checkout's stack data after you type
 ```
 
 The compose project is named after the checkout folder, and only one stack can run at a time
-(ports 8080, 9000, 50051 on `127.0.0.1`). To work on the UI with hot reload against the running
+because it binds fixed ports on `127.0.0.1`: 8080 (center and UI), 8090 (analytics), 50051 (recipe A
+gRPC), 50052 (recipe B gRPC), 9000/9001 (MinIO API/console), 6333 (Qdrant) and 6379 (Redis). To work
+on the UI with hot reload against the running
 stack: `cd services/web && npm run dev`, then open http://localhost:5173.
 
 ## Test

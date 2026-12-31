@@ -219,6 +219,5 @@ Do not run `make run_analytics` next to `make stack`: both bind 8090.
   (epic Decision 5 amendment).
 - **Collection creation.** PRD 6.5 first says collections are created at startup; amended (D1): only
   `make run_migrations` / `rag-migrate` creates them, consumer and server only check.
-- **README.** "Only one stack at a time (ports 8080, 9000, 50051)" omits 8090 and 50052.
 - Pending verification: the recipe B fingerprint value was not read from a running stack; the web UI
   internals and analytics store schema are covered by other documents.

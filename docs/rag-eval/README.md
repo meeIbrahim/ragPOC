@@ -60,5 +60,5 @@ The detail is in each doc's last section. The most important ones:
 - Readiness timings differ by source. The PRD says 10 min / 45 min, the spike and epic amendment say 5 / 7 min, and compose config sets 300 s / 480 s.
 - The 100-hash cap is config (`[rag].max_document_ids`), not part of the proto.
 - The recipe registry file is `<prefix>-<fingerprint>.db`. PRD §6.5 says it is named after the collection.
-- The SPA has no web container; it is built into the center image. The root `README.md` omits ports 8090 (analytics) and 50052 (recipe B).
+- The SPA has no web container; it is built into the center image.
 - Code gaps no spec covers: INCOMPLETE runs are never re-scored after a scorer bump. A crash during the initial send wave is repaired only by the stall resend.
