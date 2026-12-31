@@ -60,3 +60,17 @@ describe("splitSpans", () => {
     expect(joined(splitSpans(TEXT, [[Number.NaN, 3], [1.5, 4.2]]))).toBe(TEXT);
   });
 });
+
+describe("splitSpans offsets are code points (analytics computes them on a Python str)", () => {
+  test("a span after an astral character still covers the right text", () => {
+    const text = "🙂 grace period 30s";
+    // Code points: "🙂"=0, " "=1, "grace"=2..7, so "grace period" is [2, 14).
+    expect(splitSpans(text, [[2, 14]])).toEqual([
+      { text: "🙂 ", matched: false },
+      { text: "grace period", matched: true },
+      { text: " 30s", matched: false },
+    ]);
+    expect(joined(splitSpans(text, [[0, 1], [15, 99]]))).toBe(text);
+    expect(splitSpans(text, [[0, 1]])[0]).toEqual({ text: "🙂", matched: true });
+  });
+});
