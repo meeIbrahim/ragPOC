@@ -1,0 +1,53 @@
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.title {
+  font: var(--text-body-strong);
+}
+
+.kLabel {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font: var(--text-sm);
+  color: var(--color-text-secondary);
+}
+
+.kSelect {
+  min-height: var(--size-control);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--color-border-control);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: var(--text-caption-mono);
+}
+
+.loading {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.error {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.note,
+.empty {
+  font: var(--text-sm);
+  color: var(--color-text-muted);
+}

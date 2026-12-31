@@ -1,9 +1,12 @@
 /* The same card as the Ask view's panels (DocumentsPanel.module.css). */
+/* position and overflow: the question drawer overlays this panel only (eval-ui-questions PD2). */
 .panel {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
   min-height: 0;
+  overflow: hidden;
   padding: var(--space-6);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-panel);

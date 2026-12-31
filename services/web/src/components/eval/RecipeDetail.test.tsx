@@ -5,6 +5,7 @@ import type { WireRecipe, WireRunDetail, WireRunListItem } from "../../api/evalT
 import { EVAL_HISTORY_RETRY_MS, EVAL_RECIPES_POLL_MS, EVAL_RUN_POLL_MS } from "../../limits";
 import {
   EVAL_T0,
+  questionsBody,
   recipesBody,
   runsBody,
   wireActiveDetail,
@@ -36,6 +37,7 @@ const runs = (list: WireRunListItem[]): Reply => () => json(200, runsBody(list))
 const run = (d: WireRunDetail): Reply => () => json(200, d);
 const status = (code: number, detail?: string): Reply => () => json(code, detail === undefined ? {} : { detail });
 const pending: Reply = () => new Promise<Response>(() => {});
+const questions: Reply = () => json(200, questionsBody([]));
 
 /** A reply the test resolves later. */
 function deferred() {
@@ -101,7 +103,8 @@ beforeEach(() => {
     "GET /eval/runs/7": run(wireRunDetail()),
   };
   calls = fakeFetch((call) => {
-    const reply = routes[`${call.method} ${call.url}`];
+    // Shown COMPLETE runs load their questions (eval-ui-questions PD15); these tests don't look at them.
+    const reply = routes[`${call.method} ${call.url}`] ?? (/^\/eval\/runs\/\d+\/questions$/.test(call.url) ? questions : undefined);
     if (!reply) {
       throw new Error(`unexpected ${call.method} ${call.url}`);
     }

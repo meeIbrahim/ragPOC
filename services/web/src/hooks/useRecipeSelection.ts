@@ -30,7 +30,7 @@ export function useRecipeSelection(
     }
   }, [active, recipes, selected, param]);
 
-  // A run pin belongs to one recipe (eval-ui-run-control PD14).
-  const select = useCallback((name: string) => writeParams({ [PARAM]: name, run: null }, "replace"), []);
+  // A run pin and an open question belong to one recipe (eval-ui-run-control PD14, eval-ui-questions A9).
+  const select = useCallback((name: string) => writeParams({ [PARAM]: name, run: null, q: null }, "replace"), []);
   return { selected, select };
 }
