@@ -102,6 +102,15 @@ describe("C1 requests", () => {
     await caught(listRuns(""));
     expect(calls[1]?.url).toBe("/eval/runs?recipe=");
   });
+
+  test("G1 listRuns() with no recipe sends no query (every recipe's runs, eval-ui-compare)", async () => {
+    const { calls } = fakeFetch(() => json(200, { runs: [] }));
+    const ctrl = new AbortController();
+    expect(await listRuns(undefined, ctrl.signal)).toEqual([]);
+    await listRuns("a");
+    expect(calls.map((c) => c.url)).toEqual(["/eval/runs", "/eval/runs?recipe=a"]);
+    expect(calls[0]?.signal).toBe(ctrl.signal);
+  });
 });
 
 describe("C2 error kinds", () => {

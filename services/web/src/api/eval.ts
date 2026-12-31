@@ -142,9 +142,10 @@ export async function getRecipes(signal?: AbortSignal): Promise<RecipesView> {
   return fromRecipes((await get("/eval/recipes", signal)) as WireRecipes);
 }
 
-export async function listRuns(recipe: string, signal?: AbortSignal): Promise<RunListItem[]> {
-  const q = new URLSearchParams({ recipe });
-  return fromRunList((await get(`/eval/runs?${q}`, signal)) as WireRunList);
+/** No recipe: every recipe's runs (S4 pickers, eval-ui-compare). An empty string is still sent. */
+export async function listRuns(recipe?: string, signal?: AbortSignal): Promise<RunListItem[]> {
+  const path = recipe === undefined ? "/eval/runs" : `/eval/runs?${new URLSearchParams({ recipe })}`;
+  return fromRunList((await get(path, signal)) as WireRunList);
 }
 
 export async function getRun(id: number, signal?: AbortSignal): Promise<RunDetail> {
