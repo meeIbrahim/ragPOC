@@ -1,7 +1,7 @@
 # Spec: S2 Questions list and S3 Question drawer
 
 **Created**: 2026-12-31
-**Status**: draft
+**Status**: done (merge 64c17f1)
 **Author**: Muhammad Ibrahim
 **Epic**: `rag-eval-ui`, feature 6
 **Source**: epic brief #6; `.planning/design/screens/rag-eval-ui.md` §2.2 (URL, `q`), §4.1 (S2 layout, Questions section between card and History), §4.4 (Questions list), §5 (S3 drawer), §7 (QuestionRow, QuestionDrawer, ChunkCard, icon-only ghost Button), §8 (drawer motion), §9 (a11y, focus order, `<mark>`); `specs/eval-ui-run-control.md` (shown run, D3 pin, A2, A11, `useListboxNav`); `specs/eval-ui-shell.md` (`urlState`, `EvalError`); `specs/eval-ui-api.md` (`matched_spans`, `title`, `excluded`, `golden_available`)
