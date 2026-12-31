@@ -1,0 +1,65 @@
+.list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-radius: var(--radius-card);
+}
+
+/* Id, question (truncates), rank of the hitting run (design §6.1). Rows as in QuestionList. */
+.row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--size-row);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-card);
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-out);
+}
+
+.row:hover,
+.active,
+.open {
+  background: var(--color-surface-raised);
+}
+
+/* The open flip carries the amber bar (spec A12). */
+.open::before {
+  content: "";
+  position: absolute;
+  inset: var(--space-2) auto var(--space-2) 0;
+  width: var(--bar-selected);
+  border-radius: var(--radius-badge);
+  background: var(--color-accent);
+}
+
+.id {
+  flex: none;
+  font: var(--text-caption-mono);
+  color: var(--color-text-secondary);
+}
+
+.text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font: var(--text-sm);
+  color: var(--color-text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rank {
+  font-variant-numeric: tabular-nums;
+  flex: none;
+  font: var(--text-caption);
+  color: var(--color-text-secondary);
+}
+
+.empty {
+  font: var(--text-sm);
+  color: var(--color-text-muted);
+}
