@@ -2,8 +2,8 @@
 // status classes, docker arguments and failure messages. No Playwright or Node I/O here, so vitest
 // covers it (checks.test.ts); stack.ts does the I/O.
 
-export const RECIPE_A = process.env.EVAL_RECIPE_A ?? "recipe-a";
-export const RECIPE_B = process.env.EVAL_RECIPE_B ?? "recipe-b";
+export const RECIPE_A = process.env.EVAL_RECIPE_A ?? "A";
+export const RECIPE_B = process.env.EVAL_RECIPE_B ?? "B";
 
 /** The fields of a `/eval/recipes` entry the preflight reads (wire names). */
 export interface RecipeLite {
