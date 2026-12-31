@@ -38,7 +38,7 @@ Across the epic:
 | 3 | SPA shell and eval API client | done (merge 63a54dd) | `specs/eval-ui-shell.md` | `plans/eval-ui-shell.md` | #0, #1 | S |
 | 4 | S1 Recipes list | done (merge 7dffb81) | `specs/eval-ui-recipes.md` | `plans/eval-ui-recipes.md` | #2, #3 | S |
 | 5 | S2 Recipe detail and run control | done | `specs/eval-ui-run-control.md` | `plans/eval-ui-run-control.md` | #4 | M |
-| 6 | S2 Questions list and S3 Question drawer | todo | — | — | #2, #5 | M |
+| 6 | S2 Questions list and S3 Question drawer | planned | `specs/eval-ui-questions.md` | `plans/eval-ui-questions.md` | #2, #5 | M |
 | 7 | S4 Compare | todo | — | — | #5 | S–M |
 | 8 | Playwright setup and slice 1d acceptance | todo | — | — | #1–#7 | S–M |
 
@@ -73,7 +73,7 @@ Table of recipes: name, short fingerprint, reachability, latest `COMPLETE` metri
 Metrics card with run identity (golden version, corpus hash, `k`, analytics sha), progress through the run states, `failure_reason`, run history. (Owner 2026-12-31: the S2 Questions list, design §4.4, moves to #6.) "Run evaluation" posts `POST /runs`; while another run is active it shows "Queued, position N" with a cancel action. The button is disabled only while this recipe already has a queued or active run. Progress uses the #3 polling hook.
 
 ### Feature 6: S2 Questions list and S3 Question drawer
-The S2 Questions list (design §4.4: hit@k selector, per-question outcome, golden-not-on-disk note; moved from #5 by owner 2026-12-31) and the per-question drawer it opens: evidence coverage per k, top-k chunks with matched spans highlighted (from #2a), latency and error, `unanswerable` items shown as excluded. Handles `metrics_status` not current and golden set not available.
+The S2 Questions list (design §4.4: hit@k selector, per-question outcome, golden-not-on-disk note; moved from #5 by owner 2026-12-31) and the per-question drawer it opens: evidence coverage per k, top-k chunks with matched spans highlighted (from #2a), latency and error, `unanswerable` items shown as excluded. Handles `metrics_status` not current and golden set not available. (Owner 2026-12-31: #6 builds the drawer and a per-run questions cache generically, with fetch-on-demand loading and error states, so #7 only wires its flip rows to it.)
 
 ### Feature 7: S4 Compare
 Pick two runs, call `GET /compare?a=&b=`: per-metric deltas (b − a), per-question flips per k, McNemar p-value with question count (null with reason when k < 5). A `409` shows the refusal reason (golden version, corpus hash, `k` mismatch, run not `COMPLETE`, stale scores).
